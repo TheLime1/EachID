@@ -1,0 +1,35 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "EashID fixture API", "version": "0.1.0" },
+  "servers": [{ "url": "http://127.0.0.1:3100" }],
+  "paths": {
+    "/v1/identities": {
+      "get": {
+        "operationId": "listDemoIdentities",
+        "responses": {
+          "200": {
+            "description": "Fictional identities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "name", "email", "agent", "domain"],
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": "string" },
+                      "email": { "type": "string", "format": "email" },
+                      "agent": { "type": "string" },
+                      "domain": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

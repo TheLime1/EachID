@@ -1,0 +1,11 @@
+{
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "name": "@eashid/sdk",
+  "private": true,
+  "dependencies": {
+    "@eashid/contracts": "workspace:*"
+  },
+  "exports": "./index.ts"
+}

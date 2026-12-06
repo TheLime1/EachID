@@ -1,0 +1,11 @@
+{
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "name": "@eashid/contracts",
+  "private": true,
+  "dependencies": {
+    "zod": "latest"
+  },
+  "exports": "./index.ts"
+}
