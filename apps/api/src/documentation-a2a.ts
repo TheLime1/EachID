@@ -20,7 +20,7 @@ const topics = [
   [/\b(openapi|schema|api reference)\b/i, "openapi"],
   [/\b(domain\w*|dns|txt)\b/i, "domains"],
   [/\b(auth\w*|sign[ -]?in|clerk|token\w*)\b/i, "authentication"],
-  [/\b(overview|guide|start\w*|documentation|docs)\b/i, "overview"],
+  [/\b(overview|guide|start\w*|documentation|docs|agents?|inbox(?:es)?)\b/i, "overview"],
 ] as const;
 
 const handler: A2ARequestHandler = {

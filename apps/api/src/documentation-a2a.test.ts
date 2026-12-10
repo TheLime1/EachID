@@ -23,6 +23,7 @@ test("the official A2A client discovers the card and receives a direct documenta
     ["How do I authenticate?", "# REST authentication"],
     ["Show me the OpenAPI specification.", '"openapi":"3.1.0"'],
     ["Overview", "# EachID developer guide"],
+    ["How do I create an agent with an inbox?", "POST /v1/agents"],
     ["What is the weather?", "Available EachID documentation topics"],
   ]) {
     const request = SendMessageRequest.fromJSON({
