@@ -16,7 +16,7 @@ The frontend uses TanStack Start and React, with prerendered pages at `/`, `/wor
 1. Sign in to the workspace and select or create an organization. As an administrator, open **Domains** and add the exact hostname that will follow `@` in your inbox addresses. Domain registration here records a claim to an existing domain you control.
 2. Publish the displayed TXT name and value at the domain's authoritative DNS provider. Select **Verify DNS** after propagation. EachID checks the full record through Cloudflare DNS over HTTPS. Keep the TXT record in place. A later verification that finds no matching record clears verified status.
 3. Open **Inboxes** and create an address on the verified hostname. To receive mail, configure Cloudflare Email Routing for that hostname, publish its prescribed MX and TXT records, and route the address to the `eachid-email` Email Worker. Preserve the existing MX records on any parent domain used by another mail provider.
-4. Send a message to the address and open **Messages**. The Worker accepts MIME messages up to 8 MiB and forwards the envelope, subject and up to 32,768 UTF-16 code units of plain text to the API. The detail view indicates truncation. Attachments and HTML parts are discarded. Mail to an unknown recipient or an unverified domain is rejected.
+4. Send a message to the address and open **Messages**. The Worker accepts MIME messages up to 8 MiB and forwards the envelope, subject and up to 32,768 UTF-16 code units of plain text to the API. The detail view indicates truncation. For HTML-only mail, the Worker converts the body to readable text. Raw markup and attachments are discarded. Mail to an unknown recipient or an unverified domain is rejected.
 
 The canonical frontend hostname is `eachid.dev`. The intended inbound hostname is `inbox.eachid.dev`. The provider frontend URL above works independently of the custom-domain cutover. Inbound delivery requires active Cloudflare DNS delegation, Email Routing records, a Worker route, a verified EachID domain and an existing inbox at that hostname.
 
@@ -56,7 +56,7 @@ bun packages/cli/index.ts identities --json
 bun packages/mcp/index.ts
 ```
 
-Configure an MCP client to launch the second command over stdio and inherit the two environment variables. Its read-only tool is `list_identities`. The TypeScript client exports `listIdentities(baseUrl, token)` and `workspaceRequest`. The Python client exports `list_identities()`. The installable [agent guide](skills/eachid/SKILL.md) and [OpenAPI specification](apps/web/public/openapi.json) describe the same organization-scoped API.
+Configure an MCP client to launch the second command over stdio and inherit the two environment variables. Its read-only tool is `list_identities`. Each result includes an `inboxUrl` that opens incoming mail for that address in the signed-in workspace. The TypeScript client exports `listIdentities(baseUrl, token)` and `workspaceRequest`. The Python client exports `list_identities()`. The installable [agent guide](skills/eachid/SKILL.md) and [OpenAPI specification](apps/web/public/openapi.json) describe the same organization-scoped API.
 
 ## Encryption and recovery
 

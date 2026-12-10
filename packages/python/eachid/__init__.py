@@ -1,7 +1,7 @@
 """Read inbox identities in the active EachID organization."""
 import json
 import os
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -20,4 +20,8 @@ def list_identities(base_url=None, token=None):
         raise ValueError("Set EACHID_TOKEN to a Clerk session token for an active organization.")
     request = Request(f"{base.scheme}://{base.netloc}/v1/identities", headers={"Authorization": f"Bearer {token}"})
     with build_opener(_NoRedirect()).open(request, timeout=10) as response:
-        return json.load(response)
+        identities = json.load(response)
+    for identity in identities:
+        query = urlencode({"view": "Messages", "inbox": identity["id"]})
+        identity["inboxUrl"] = f"https://eachid.dev/workspace?{query}"
+    return identities

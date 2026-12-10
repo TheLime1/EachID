@@ -22,8 +22,8 @@ const guides = [
   ],
   [
     "Receive mail",
-    "Point Cloudflare Email Routing for your verified hostname at the eachid-email Worker. The inbox list returns up to 200 recent message headers. Open a message by ID to read its decrypted plain text. The truncated field indicates that the original text exceeded the stored length.",
-    "GET /v1/messages\nGET /v1/messages/{id}",
+    "Route each registered address to the eachid-email Worker. Your inbox receives mail from external services regardless of their sign-in provider. Choose Open inbox to read the latest messages for that address. HTML-only mail is displayed as text.",
+    "GET /v1/messages?inbox={identityId}\nGET /v1/messages/{id}",
   ],
   [
     "Vault",

@@ -143,6 +143,17 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     ]);
     expect(deliveries.map((r) => r.status).sort()).toEqual([200, 201]);
     const list = await (await request("/v1/messages", "member")).json();
+    const inboxPath = "/v1/messages?inbox=" + identity.id;
+    expect(await (await request(inboxPath, "member")).json()).toEqual(list);
+    expect(await (await request(inboxPath, "other")).json()).toEqual([]);
+    expect(
+      await (
+        await request("/v1/messages?inbox=" + crypto.randomUUID(), "member")
+      ).json(),
+    ).toEqual([]);
+    expect((await request("/v1/messages?inbox=invalid", "member")).status).toBe(
+      400,
+    );
     expect(list).toHaveLength(1);
     expect(list[0].text).toBeUndefined();
     const messageId = list[0].id;

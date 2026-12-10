@@ -34,7 +34,10 @@ const sections = {
 };
 type Section = keyof typeof sections;
 export const Route = createFileRoute("/workspace")({
-  validateSearch: (s): { view: Section } => ({
+  validateSearch: (s): { view: Section; inbox?: string } => ({
+    ...(s.view === "Messages" && typeof s.inbox === "string" && s.inbox
+      ? { inbox: s.inbox }
+      : {}),
     view:
       typeof s.view === "string" && Object.hasOwn(sections, s.view)
         ? (s.view as Section)
@@ -105,6 +108,8 @@ function Workspace() {
 }
 function Session() {
   const { isLoaded, isSignedIn, userId, orgId } = useAuth();
+  const search = Route.useSearch();
+  const returnTo = "/workspace?" + new URLSearchParams(search).toString();
   if (!isLoaded)
     return (
       <Gate>
@@ -114,7 +119,11 @@ function Session() {
   if (!isSignedIn)
     return (
       <Gate>
-        <SignIn routing="hash" fallbackRedirectUrl="/workspace" />
+        <SignIn
+          routing="hash"
+          fallbackRedirectUrl={returnTo}
+          signUpFallbackRedirectUrl={returnTo}
+        />
       </Gate>
     );
   if (!orgId)
@@ -124,7 +133,7 @@ function Session() {
         <OrganizationSwitcher hidePersonal />
         <CreateOrganization
           routing="hash"
-          afterCreateOrganizationUrl="/workspace"
+          afterCreateOrganizationUrl={returnTo}
         />
       </Gate>
     );
@@ -151,7 +160,7 @@ function OrganizationWorkspace() {
         defaultOptions: { queries: { retry: false, staleTime: 10000 } },
       }),
   );
-  const { view } = Route.useSearch();
+  const { view, inbox } = Route.useSearch();
   return (
     <QueryClientProvider client={client}>
       <section className="shell">
@@ -187,7 +196,7 @@ function OrganizationWorkspace() {
             {tokenNotice && <small role="status">{tokenNotice}</small>}
             <UserButton />
           </div>
-          <Panel key={view} view={view} />
+          <Panel key={view + ":" + (inbox ?? "")} view={view} />
         </div>
       </section>
     </QueryClientProvider>
@@ -240,6 +249,7 @@ function VaultEntry({ entry }: { entry: Entry }) {
   );
 }
 function Panel({ view }: { view: Section }) {
+  const { inbox } = Route.useSearch();
   const { getToken, orgRole } = useAuth();
   const admin = orgRole === "org:admin";
   const call = <T,>(path: string, method = "GET", body?: unknown) =>
@@ -255,8 +265,16 @@ function Panel({ view }: { view: Section }) {
     enabled: view === "Inboxes" || view === "Overview",
   });
   const messages = useQuery({
-    queryKey: ["messages"],
-    queryFn: () => call<Message[]>("/v1/messages"),
+    queryKey: ["messages", inbox],
+    queryFn: () =>
+      workspaceRequest<Message[]>(
+        api,
+        getToken,
+        "/v1/messages",
+        "GET",
+        undefined,
+        inbox ? new URLSearchParams({ inbox }) : undefined,
+      ),
     enabled: view === "Messages" || view === "Overview",
   });
   const vault = useQuery({
@@ -336,6 +354,22 @@ function Panel({ view }: { view: Section }) {
   return (
     <main className="panel">
       <h1>{view}</h1>
+      {view === "Messages" && (
+        <div>
+          {inbox && (
+            <Link to="/workspace" search={{ view: "Messages" }}>
+              All workspace messages
+            </Link>
+          )}
+          <button
+            className="secondary"
+            disabled={messages.isFetching}
+            onClick={() => messages.refetch()}
+          >
+            Refresh messages
+          </button>
+        </div>
+      )}
       {pending && <p role="status">Loading workspace records…</p>}
       {error && <p role="alert">{errorText(error)}</p>}
       {view === "Overview" && !error && !pending && (
@@ -470,6 +504,9 @@ function Panel({ view }: { view: Section }) {
               <p>
                 {i.email} · {i.agent}
               </p>
+              <Link to="/workspace" search={{ view: "Messages", inbox: i.id }}>
+                Open inbox
+              </Link>
             </article>
           ))}
         {view === "Messages" &&

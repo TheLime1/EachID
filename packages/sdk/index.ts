@@ -24,6 +24,7 @@ export async function workspaceRequest<T>(
   path: string,
   method = "GET",
   data?: unknown,
+  query?: URLSearchParams,
 ): Promise<T> {
   if (!/^\/v1\/[a-z0-9/-]+$/i.test(path))
     throw new Error("Invalid workspace API path.");
@@ -33,7 +34,9 @@ export async function workspaceRequest<T>(
     throw new Error(
       "Sign in and select an organization to access the workspace.",
     );
-  const response = await fetch(origin + path, {
+  const url = new URL(path, origin);
+  if (query) url.search = query.toString();
+  const response = await fetch(url, {
     method,
     headers: {
       Authorization: "Bearer " + token,
@@ -61,5 +64,13 @@ export async function listIdentities(baseUrl: string, token: string) {
     async () => token,
     "/v1/identities",
   );
-  return identitySchema.array().parse(result);
+  return identitySchema
+    .array()
+    .parse(result)
+    .map((identity) => ({
+      ...identity,
+      inboxUrl:
+        "https://eachid.dev/workspace?" +
+        new URLSearchParams({ view: "Messages", inbox: identity.id }),
+    }));
 }

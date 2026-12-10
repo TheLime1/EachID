@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import PostalMime from "postal-mime";
+import { compile } from "html-to-text";
 
 interface InboundEmail {
   readonly from: string;
@@ -18,6 +19,16 @@ interface EmailBindings {
 // PostalMime retains both the incoming MIME and decoded parts in Worker memory.
 const maxMimeBytes = 8 * 1024 * 1024;
 const maxTextLength = 32768;
+const readableHtml = compile({
+  wordwrap: false,
+  limits: { maxInputLength: maxMimeBytes, maxDepth: 128 },
+  selectors: [
+    { selector: "a", options: { ignoreHref: true } },
+    { selector: "img", format: "skip" },
+    { selector: "script", format: "skip" },
+    { selector: "style", format: "skip" },
+  ],
+});
 
 type Deliver = (url: URL, init: RequestInit) => Promise<Response>;
 
@@ -41,8 +52,9 @@ export async function receive(message: InboundEmail, env: EmailBindings, deliver
     throw error;
   }
   const { subject = "", text: plainText = "" } = parsed;
-  const truncated = plainText.length > maxTextLength;
-  const text = truncated ? plainText.slice(0, maxTextLength).replace(/[\uD800-\uDBFF]$/, "") : plainText;
+  const readable = plainText.trim() || !parsed.html ? plainText : readableHtml(parsed.html);
+  const truncated = readable.length > maxTextLength;
+  const text = truncated ? readable.slice(0, maxTextLength).replace(/[\uD800-\uDBFF]$/, "") : readable;
   const recipient = message.to.toLowerCase();
   const messageId = message.headers.get("message-id");
   const date = message.headers.get("date");

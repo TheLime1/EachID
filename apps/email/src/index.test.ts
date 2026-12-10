@@ -57,13 +57,13 @@ test("long plain text is truncated without splitting a surrogate pair", async ()
   });
 });
 
-test("HTML-only mail does not forward HTML", async () => {
+test("HTML-only mail produces readable text without markup or remote image URLs", async () => {
   const message = makeMessage("hop", "");
-  message.raw = new Response("Content-Type: text/html\r\n\r\n<html>private HTML</html>").body!;
+  message.raw = new Response("Content-Type: text/html\r\n\r\n<p>Project &amp; team</p><img src='https://example.test/pixel'><script>hiddenScript()</script>").body!;
   await receive(message, env, async (_url, request) => {
     const body = JSON.parse(String(request.body));
-    expect(body.text).toBe("");
-    expect(request.body).not.toContain("private HTML");
+    expect(body.text.trim()).toBe("Project & team");
+    expect(request.body).not.toContain("https://example.test/pixel");
     return Response.json({ accepted: true }, { status: 201 });
   });
 });

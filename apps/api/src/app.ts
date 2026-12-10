@@ -260,17 +260,23 @@ export function createApp({
       : c.json({ error: "Identity not found" }, 404);
   });
 
-  app.get("/v1/messages", async (c) =>
-    c.json(
+  app.get("/v1/messages", async (c) => {
+    const inbox = c.req.query("inbox");
+    return c.json(
       await db
         .select(messageMetadata)
         .from(messages)
         .innerJoin(identities, eq(messages.identityId, identities.id))
-        .where(eq(identities.workspaceId, c.get("workspaceId")))
+        .where(
+          and(
+            eq(identities.workspaceId, c.get("workspaceId")),
+            inbox === undefined ? undefined : eq(identities.id, idParam(inbox)),
+          ),
+        )
         .orderBy(desc(messages.receivedAt), desc(messages.id))
         .limit(200),
-    ),
-  );
+    );
+  });
   app.get("/v1/messages/:id", async (c) => {
     const workspaceId = c.get("workspaceId");
     const [row] = await db

@@ -1,5 +1,12 @@
 import { test, expect } from "@playwright/test";
 
+test("an inbox link preserves the selected inbox at the sign-in gate", async ({ page }) => {
+  const inbox = "d9ce8b44-40b5-4419-976a-3e176ee25c3f";
+  await page.goto("/workspace?view=Messages&inbox=" + inbox);
+  await expect(page.getByRole("button", { name: "Continue to workspace" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp("inbox=" + inbox));
+});
+
 test("workspace navigation leads to Clerk access", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("EachID · Agent identity infrastructure");

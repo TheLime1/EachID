@@ -8,10 +8,12 @@
     "test": "bun test src"
   },
   "dependencies": {
+    "html-to-text": "^10.0.1",
     "postal-mime": "^4.2.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",
+    "@types/html-to-text": "^9.0.4",
     "cf": "1.0.0",
     "vite": "^8.0.0"
   }
