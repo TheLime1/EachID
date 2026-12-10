@@ -25,6 +25,29 @@ export const workspaces = pgTable("workspaces", {
   clerkOrganizationId: text("clerk_organization_id").notNull().unique(),
 });
 
+export const agentClients = pgTable(
+  "agent_clients",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    secretDigest: text("secret_digest").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("agent_clients_created_at").on(t.createdAt)],
+);
+
+export const agentTokens = pgTable(
+  "agent_tokens",
+  {
+    digest: text().primaryKey(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => agentClients.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("agent_tokens_client_expiry").on(t.clientId, t.expiresAt)],
+);
+
 export const domains = pgTable(
   "domains",
   {

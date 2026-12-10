@@ -49,6 +49,10 @@ Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` o
 
 ## Developer clients
 
+Agents can register a standalone profile without browser sign-in. The [authentication guide](https://eachid.dev/auth.md) documents registration, the OAuth client credentials grant, profile access and account closure. Agent profiles are independent of Clerk organizations.
+
+The homepage and developer guide support `Accept: text/markdown`. Public resources include the [API catalog](https://eachid.dev/.well-known/api-catalog), [downloadable skills](https://eachid.dev/.well-known/agent-skills/index.json), [documentation search](https://eachid.dev/.well-known/search?q=authentication) and [remote documentation MCP endpoint](https://api.eachid.dev/mcp). The workspace CLI and local MCP server described below use a Clerk organization session.
+
 The CLI, Python client and MCP server read `EACHID_TOKEN` from their process environment. Supply a short-lived Clerk **session token** for a signed-in user with an active organization. Use **Copy CLI session token** in the workspace to copy a fresh token. Refresh it after expiration. `EACHID_API_URL` overrides the Railway API origin for local development.
 
 ```sh

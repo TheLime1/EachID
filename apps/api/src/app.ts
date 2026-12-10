@@ -7,6 +7,9 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { decryptValue, encryptValue } from "./crypto";
 import { domainRoutes } from "./domains";
+import { agentAccountRoutes } from "./agent-accounts";
+import { documentationRoutes } from "./documentation-mcp";
+import { documentationAgentRoutes } from "./documentation-a2a";
 import {
   domains,
   identities,
@@ -155,6 +158,9 @@ export function createApp({
       onError: (c) => c.json({ error: "Request too large" }, 413),
     }),
   );
+  app.route("/", documentationRoutes(origins));
+  app.route("/", documentationAgentRoutes());
+  app.route("/", agentAccountRoutes(db));
   app.use("/v1/*", async (c, next) => {
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);

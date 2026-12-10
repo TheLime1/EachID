@@ -1,6 +1,7 @@
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
 
 import appCss from "../styles.css?url";
+import { PublicSearchTool } from "../components/public-search-tool";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -15,6 +16,10 @@ export const Route = createRootRoute({
       {
         title: "EachID · Agent identity infrastructure",
       },
+      { name: "agent:instructions", content: "Search public EachID developer documentation by keyword. Request application/json for structured results." },
+      { name: "agent:endpoint", content: "https://eachid.dev/.well-known/search?q={query}" },
+      { name: "agent:method", content: "GET" },
+      { name: "agent:documentation", content: "https://eachid.dev/docs" },
     ],
     links: [
       {
@@ -33,6 +38,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        <PublicSearchTool />
         {children}
 
         <Scripts />

@@ -1,0 +1,97 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { ReadResourceResult } from "@modelcontextprotocol/sdk/types.js";
+import { createApp } from "./app";
+import type { Database } from "./types";
+import staticCard from "../../web/public/.well-known/mcp/server-card.json";
+
+const origin = "https://eachid.dev";
+let listener: Bun.Server<undefined>;
+let endpoint: URL;
+
+beforeAll(async () => {
+  const app = createApp({
+    db: new Proxy({} as Database, { get() { throw new Error("Unexpected database access"); } }),
+    authenticate: async () => { throw new Error("Unexpected Clerk request"); },
+    origins: [origin],
+    kek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt"]),
+    ingestSecret: crypto.randomUUID(),
+  });
+  listener = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: app.fetch });
+  endpoint = new URL(new URL(staticCard.transport.endpoint).pathname, listener.url);
+});
+afterAll(() => listener.stop(true));
+
+function textContent(result: ReadResourceResult) {
+  const content = result.contents[0];
+  if (!("text" in content)) throw new Error("Expected a text document");
+  return content.text;
+}
+
+test("a remote MCP client discovers and reads every published document without a session", async () => {
+  const discovery = await fetch(new URL("/.well-known/mcp/server-card.json", listener.url));
+  expect(discovery.status).toBe(200);
+  expect(discovery.headers.get("content-type")).toContain("application/json");
+  expect(discovery.headers.get("access-control-allow-origin")).toBe("*");
+  expect(await discovery.json()).toEqual(staticCard);
+  const client = new Client({ name: "eachid-smoke", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(endpoint);
+  try {
+    await client.connect(transport);
+    expect(transport.sessionId).toBeUndefined();
+    expect(client.getServerVersion()).toEqual(staticCard.serverInfo);
+    expect(client.getServerCapabilities()).toMatchObject(staticCard.capabilities);
+    const { tools } = await client.listTools();
+    expect<unknown>(tools).toEqual(staticCard.tools);
+    const { resources } = await client.listResources();
+    expect(resources).toEqual(staticCard.resources);
+    const tool = staticCard.tools[0];
+    for (const topic of tool.inputSchema.properties.topic.enum) {
+      const resource = resources.find(({ name }) => name === topic)!;
+      const result = await client.readResource({ uri: resource.uri });
+      const text = textContent(result);
+      expect(text.length).toBeGreaterThan(80);
+      if (topic === "openapi") expect(JSON.parse(text).info.title).toBe("EachID workspace API");
+      const response = await client.callTool({ name: tool.name, arguments: { topic } });
+      expect(response.content).toEqual([{ type: "text", text }]);
+    }
+    const cardResource = await client.readResource({ uri: "mcp://server-card.json" });
+    expect(JSON.parse(textContent(cardResource))).toEqual(staticCard);
+    await expect(client.callTool({ name: tool.name, arguments: { topic: "mailbox" } })).rejects.toThrow();
+    await expect(client.callTool({ name: tool.name, arguments: { topic: "domains", url: "unknown" } })).rejects.toThrow();
+    await expect(client.callTool({ name: "list_identities", arguments: {} })).rejects.toThrow();
+    await expect(client.readResource({ uri: "https://example.invalid/" })).rejects.toThrow();
+  } finally {
+    await client.close();
+  }
+});
+
+test("MCP enforces its HTTP methods, origin allowlist and protocol headers", async () => {
+  for (const method of ["GET", "DELETE"]) {
+    const response = await fetch(endpoint, { method });
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("POST, OPTIONS");
+  }
+  const headers = { origin, "access-control-request-method": "POST" };
+  const preflight = await fetch(endpoint, { method: "OPTIONS", headers });
+  expect(preflight.status).toBe(204);
+  expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
+  for (const method of ["OPTIONS", "GET", "POST"]) {
+    const response = await fetch(endpoint, { method, headers: { origin: "https://example.invalid" } });
+    expect(response.status).toBe(403);
+  }
+  const post = {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  };
+  const badVersion = await fetch(endpoint, {
+    ...post, headers: { ...post.headers, "MCP-Protocol-Version": "unknown" },
+  });
+  expect(badVersion.status).toBe(400);
+  const badAccept = await fetch(endpoint, { ...post, headers: { ...post.headers, Accept: "text/plain" } });
+  expect(badAccept.status).toBe(406);
+  const tooLarge = await fetch(endpoint, { ...post, body: "x".repeat(33 * 1024) });
+  expect(tooLarge.status).toBe(413);
+});

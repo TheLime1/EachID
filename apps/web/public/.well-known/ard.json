@@ -1,0 +1,32 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "EachID",
+    "identifier": "https://eachid.dev/",
+    "documentationUrl": "https://eachid.dev/docs"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:eachid.dev:skills:eachid",
+      "displayName": "EachID workspace inbox lookup",
+      "type": "application/agent-skills+md",
+      "url": "https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md",
+      "description": "List inbox identities for the signed-in user's active organization.",
+      "representativeQueries": [
+        "Which inbox identities belong to my EachID workspace?",
+        "Where can I open an inbox for an identity in my organization?"
+      ]
+    },
+    {
+      "identifier": "urn:air:eachid.dev:api:workspace",
+      "displayName": "EachID API reference",
+      "type": "application/vnd.oai.openapi+json",
+      "url": "https://eachid.dev/openapi.json",
+      "description": "Read the endpoints, request and response formats, and authentication requirements for the EachID API.",
+      "representativeQueries": [
+        "What fields are required to register a domain in EachID?",
+        "What are the response schemas for workspace inboxes?"
+      ]
+    }
+  ]
+}

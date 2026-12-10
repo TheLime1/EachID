@@ -86,6 +86,50 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     }
   });
 
+  test("agents can register without a user, access only their profile and revoke all issued tokens", async () => {
+    const created = await app.request("/oauth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: "CI agent" }),
+    });
+    expect(created.status).toBe(201);
+    const client = await created.json();
+    const issue = (scope: string, secret = client.client_secret) =>
+      app.request("/oauth/token", {
+        method: "POST",
+        headers: {
+          Authorization:
+            "Basic " +
+            Buffer.from(client.client_id + ":" + secret).toString("base64"),
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ grant_type: "client_credentials", scope }),
+      });
+    try {
+      expect((await issue("workspace")).status).toBe(400);
+      expect((await issue("agent:profile", "invalid")).status).toBe(401);
+      const issued = await issue("agent:profile");
+      expect(issued.status).toBe(200);
+      const { access_token } = await issued.json();
+      expect(
+        (await (await request("/v1/agent-profile", access_token)).json())
+          .client_id,
+      ).toBe(client.client_id);
+      expect((await request("/v1/identities", access_token)).status).toBe(401);
+      expect(
+        (await request("/v1/agent-profile", access_token, "DELETE")).status,
+      ).toBe(204);
+      expect((await request("/v1/agent-profile", access_token)).status).toBe(
+        401,
+      );
+      expect((await issue("agent:profile")).status).toBe(401);
+    } finally {
+      await db
+        .delete(schema.agentClients)
+        .where(eq(schema.agentClients.id, client.client_id));
+    }
+  });
+
   test("stores scoped ciphertext, accepts only verified mail, and deduplicates Worker retries", async () => {
     expect((await app.request("/health")).status).toBe(200);
     expect(

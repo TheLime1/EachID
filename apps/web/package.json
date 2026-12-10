@@ -10,7 +10,7 @@
     "generate-routes": "vite build",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "cf deploy ./dist/client"
+    "deploy": "bun build-edge.ts && cf deploy --prebuilt"
   },
   "dependencies": {
     "@clerk/tanstack-react-start": "^1.7.28",
@@ -41,6 +41,8 @@
     "@eachid/sdk": "workspace:*"
   },
   "devDependencies": {
+    "@cloudflare/build-output-utils": "1.0.0",
+    "@cloudflare/config": "1.0.0",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",

@@ -1,0 +1,47 @@
+{
+  "version": "1.0",
+  "protocolVersion": "2025-11-25",
+  "serverInfo": {
+    "name": "dev.eachid/documentation",
+    "title": "EachID Developer Documentation",
+    "version": "1.0.0"
+  },
+  "description": "Read the public EachID developer guide and OpenAPI specification.",
+  "documentationUrl": "https://eachid.dev/docs",
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "https://api.eachid.dev/mcp"
+  },
+  "authentication": { "required": false },
+  "capabilities": { "tools": {}, "resources": {} },
+  "tools": [
+    {
+      "name": "get_documentation",
+      "description": "Read a section of the public EachID developer documentation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "enum": ["overview", "authentication", "domains", "openapi"]
+          }
+        },
+        "required": ["topic"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ],
+  "resources": [
+    { "name": "overview", "uri": "eachid://docs/overview", "mimeType": "text/markdown" },
+    { "name": "authentication", "uri": "eachid://docs/authentication", "mimeType": "text/markdown" },
+    { "name": "domains", "uri": "eachid://docs/domains", "mimeType": "text/markdown" },
+    { "name": "openapi", "uri": "https://eachid.dev/openapi.json", "mimeType": "application/json" },
+    { "name": "server-card", "uri": "mcp://server-card.json", "mimeType": "application/json" }
+  ]
+}

@@ -26,6 +26,21 @@
   ],
   "components": {
     "securitySchemes": {
+      "agentProfile": {
+        "type": "oauth2",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://api.eachid.dev/oauth/token",
+            "scopes": {
+              "agent:profile": "Read or close your own agent profile."
+            }
+          }
+        }
+      },
+      "agentClientBasic": {
+        "type": "http",
+        "scheme": "basic"
+      },
       "clerk": {
         "type": "http",
         "scheme": "bearer",
@@ -419,6 +434,217 @@
     }
   },
   "paths": {
+    "/oauth/register": {
+      "post": {
+        "summary": "Register an independent agent profile",
+        "tags": [
+          "Agent accounts"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client_name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "client_name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Store the issued client credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string"
+                    },
+                    "client_name": {
+                      "type": "string"
+                    },
+                    "client_secret": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "client_id",
+                    "client_name",
+                    "client_secret",
+                    "scope"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid client metadata"
+          },
+          "429": {
+            "description": "Registration rate limit"
+          }
+        }
+      }
+    },
+    "/oauth/token": {
+      "post": {
+        "summary": "Exchange client credentials for a ten-minute token",
+        "tags": [
+          "Agent accounts"
+        ],
+        "security": [
+          {
+            "agentClientBasic": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grant_type": {
+                    "const": "client_credentials"
+                  },
+                  "scope": {
+                    "const": "agent:profile"
+                  }
+                },
+                "required": [
+                  "grant_type"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token issued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access_token": {
+                      "type": "string"
+                    },
+                    "token_type": {
+                      "type": "string"
+                    },
+                    "expires_in": {
+                      "type": "integer"
+                    },
+                    "scope": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "access_token",
+                    "token_type",
+                    "expires_in",
+                    "scope"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope or grant"
+          },
+          "401": {
+            "description": "Invalid client"
+          },
+          "429": {
+            "description": "Token limit"
+          }
+        }
+      }
+    },
+    "/v1/agent-profile": {
+      "get": {
+        "summary": "Read the calling agent's profile",
+        "tags": [
+          "Agent accounts"
+        ],
+        "security": [
+          {
+            "agentProfile": [
+              "agent:profile"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string"
+                    },
+                    "client_name": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "client_id",
+                    "client_name",
+                    "created_at",
+                    "scope"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Close the calling agent profile and revoke its credentials",
+        "tags": [
+          "Agent accounts"
+        ],
+        "security": [
+          {
+            "agentProfile": [
+              "agent:profile"
+            ]
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Profile closed"
+          },
+          "401": {
+            "description": "Invalid token"
+          }
+        }
+      }
+    },
     "/v1/domains": {
       "get": {
         "summary": "List workspace domains",

@@ -1,0 +1,14 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://api.eachid.dev/",
+      "service-desc": [
+        { "href": "https://eachid.dev/openapi.json", "type": "application/json" }
+      ],
+      "service-doc": [
+        { "href": "https://eachid.dev/docs", "type": "text/html" },
+        { "href": "https://eachid.dev/auth.md", "type": "text/markdown" }
+      ]
+    }
+  ]
+}

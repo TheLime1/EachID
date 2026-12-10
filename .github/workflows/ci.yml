@@ -51,6 +51,7 @@ jobs:
         with:
           name: web-client
           path: apps/web/dist/client/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 2
 

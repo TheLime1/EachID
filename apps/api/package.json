@@ -6,8 +6,10 @@
     "migrate": "bun run src/migrate.ts"
   },
   "dependencies": {
+    "@a2a-js/sdk": "1.3.0",
     "@clerk/backend": "^3.36.2",
     "@eachid/contracts": "workspace:*",
+    "@modelcontextprotocol/sdk": "latest",
     "@opentelemetry/api": "^1.10.0",
     "@sentry/bun": "^11.23.0",
     "@whop/sdk": "^2.8.1",
