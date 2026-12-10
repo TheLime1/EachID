@@ -7,7 +7,7 @@ EachID gives a Clerk organization its own verified domains, inbox identities, in
 | Workspace | [eachid.dev/workspace](https://eachid.dev/workspace) |
 | Cloudflare frontend | [Worker URL](https://eachid.eachid.workers.dev) |
 | Developer guide | [Documentation and OpenAPI explorer](https://eachid.dev/docs) |
-| Railway API | [Database readiness check](https://api.eachid.dev/health) |
+| Railway API | [Database readiness check](https://web-production-54430a4d.up.railway.app/health) · [Custom hostname](https://api.eachid.dev/health) |
 
 The frontend uses TanStack Start and React, with prerendered pages at `/`, `/workspace` and `/docs`. The Hono API runs on Bun and stores workspace data in Railway PostgreSQL through Drizzle. Clerk manages sign-in, organization selection and session tokens.
 

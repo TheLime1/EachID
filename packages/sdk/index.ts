@@ -1,6 +1,6 @@
 import { identitySchema } from "@eachid/contracts";
 
-export const productionApi = "https://api.eachid.dev";
+export const productionApi = "https://web-production-54430a4d.up.railway.app";
 export type TokenProvider = () => Promise<string | null>;
 
 export function apiOrigin(baseUrl: string) {
