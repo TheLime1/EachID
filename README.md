@@ -87,7 +87,7 @@ Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integ
 
 ## Domain shop
 
-Search uses the Railway API's `NAMESILO_API_KEY`. Offers are regular one-year registrations with a wholesale price up to $3. The first-year retail price is the wholesale price times 1.30 plus $1.50, rounded to cents. Auto-renewal is off.
+Search uses the Railway API's `NAMESILO_API_KEY`. Offers are regular one-year registrations with a wholesale price up to $3, or $4.19 for .cc. Search lists names with both a confirmed first-year price and a current renewal estimate. Each amount uses the applicable NameSilo rate times 1.30 plus $1.50, rounded to cents. Auto-renewal is off.
 
 Whop checkout uses `WHOP_API_KEY`, `WHOP_COMPANY_ID`, `WHOP_DOMAIN_PRODUCT_ID` and `WHOP_WEBHOOK_SECRET`. The merchant webhook receives `payment.succeeded` at `https://api.eachid.dev/webhooks/whop/domain-shop`. Enable `DOMAIN_SHOP_CHECKOUT_ENABLED` after funding the NameSilo account and testing the merchant configuration. `NAMESILO_ACCEPT_PRICE_DRIFT=true` selects the approved merchant price policy. `NAMESILO_REJECT_INVALID_CONTACTS=true` records that the matching setting is enabled in NameSilo. EachID verifies payment and domain ownership before attaching a purchased name to the customer's workspace.
 

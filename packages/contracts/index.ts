@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const shopTlds = ["lol", "cc", "xyz", "top", "fun", "ink", "icu"] as const;
+
 export const identitySchema = z.object({
   id: z.string(),
   name: z.string(),

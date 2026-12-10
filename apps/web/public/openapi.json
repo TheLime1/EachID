@@ -135,8 +135,9 @@
             "minimum": 0
           },
           "renewalCents": {
-            "type": "null",
-            "description": "Renewals are not offered. Registration covers one year with auto-renew disabled."
+            "type": "integer",
+            "minimum": 1,
+            "description": "Estimated one-year renewal in USD cents, based on the current registrar renewal rate and EachID markup. Auto-renew is off."
           }
         },
         "required": [

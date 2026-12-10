@@ -48,7 +48,7 @@ test("NameSilo quotes require positive, exact one-year, nonpremium USD prices un
         request: { operation: "getPrices" },
         reply: {
           code: 300,
-          xyz: { registration: 1.35 },
+          xyz: { registration: 1.35, renew: "17.29" },
           top: { registration: 3 },
         },
       });
@@ -62,11 +62,70 @@ test("NameSilo quotes require positive, exact one-year, nonpremium USD prices un
     });
   }) as unknown as typeof fetch;
   expect(await namesilo("fixture-key", mock).quotes(requested)).toEqual([
-    { domain: "cheap.xyz", cost: 135 },
-    { domain: "cap.top", cost: 300 },
+    { domain: "cheap.xyz", cost: 135, renewalCost: 1729 },
+    { domain: "cap.top", cost: 300, renewalCost: null },
   ]);
   expect(retailPrice(135)).toBe(326);
   expect(retailPrice(300)).toBe(540);
+});
+
+test("exact domain lookup reads NameSilo's singleton response and name-specific renewal", async () => {
+  const mock = (async (url: URL) => {
+    const operation = url.pathname.split("/").at(-1);
+    const result =
+      operation === "getPrices"
+        ? { cc: { registration: "4.19", renew: "10.49" } }
+        : {
+            available: {
+              domain: {
+                domain: "short.cc",
+                price: 4.19,
+                renew: 9.99,
+                premium: 0,
+                duration: 10,
+              },
+            },
+          };
+    return Response.json({
+      request: { operation },
+      reply: { code: 300, ...result },
+    });
+  }) as unknown as typeof fetch;
+  expect(await namesilo("fixture-key", mock).quotes(["short.cc"])).toEqual([
+    { domain: "short.cc", cost: 419, renewalCost: 999 },
+  ]);
+});
+
+test("only .cc admits the $4.19 wholesale rate and excludes a one-cent increase", async () => {
+  let rate = "4.19";
+  const domains = ["short.cc", "short.lol"];
+  const mock = (async (url: URL) => {
+    const operation = url.pathname.split("/").at(-1);
+    const prices = { registration: rate, renew: "9.99" };
+    return Response.json({
+      request: { operation },
+      reply: {
+        code: 300,
+        ...(operation === "getPrices"
+          ? { cc: prices, lol: prices }
+          : {
+              available: domains.map((domain) => ({
+                domain,
+                price: rate,
+                duration: 1,
+                premium: 0,
+              })),
+            }),
+      },
+    });
+  }) as unknown as typeof fetch;
+  const registrar = namesilo("fixture-key", mock);
+  expect(await registrar.quotes(domains)).toEqual([
+    { domain: "short.cc", cost: 419, renewalCost: 999 },
+  ]);
+  expect(retailPrice(419)).toBe(695);
+  rate = "4.20";
+  expect(await registrar.quotes(domains)).toEqual([]);
 });
 
 test("registrar proof and forwarding preserve unrelated DNS, conflicting destinations and transferred domains", async () => {
@@ -188,6 +247,7 @@ describe.skipIf(!testUrl)("domain purchases", () => {
       names.map((domain) => ({
         domain,
         cost: priceChanges.get(domain) ?? 210,
+        renewalCost: 488,
       })),
     contact: async (p) => {
       expect(p).toEqual(person);
@@ -359,9 +419,23 @@ describe.skipIf(!testUrl)("domain purchases", () => {
     expect(
       (await request("/search?q=demo", "GET", undefined, "unknown")).status,
     ).toBe(401);
+    const browse = await (await request("/search?q=short")).json();
+    expect(
+      browse.results.map((r: { domain: string }) => r.domain).sort(),
+    ).toEqual([
+      "short.cc",
+      "short.fun",
+      "short.icu",
+      "short.ink",
+      "short.lol",
+      "short.top",
+      "short.xyz",
+    ]);
+    expect((await request("/search?q=short.hair")).status).toBe(400);
+    expect((await request("/search?q=short.yachts")).status).toBe(400);
     const search = await (await request("/search?q=" + domain)).json();
     expect(search.results).toEqual([
-      { domain, retailCents: 423, renewalCents: null },
+      { domain, retailCents: 423, renewalCents: 784 },
     ]);
     expect(
       (

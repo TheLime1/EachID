@@ -29,7 +29,7 @@ The signed-in workspace MCP provides `prepare_domain` and `verify_domain`. The e
 
 ## Find a domain
 
-Open **Domains → Buy a domain** or call `GET /v1/domain-shop/search?q=coolagent` with your personal session. The results show available names and first-year USD prices. Checkout availability is returned separately. Eligible registrations are for one year, with automatic renewal off. [Workspace API reference](https://eachid.dev/openapi.json)
+Open **Domains → Buy a domain** or call `GET /v1/domain-shop/search?q=coolagent` with your personal session. Search a name across the supported extensions or enter an exact domain such as `coolagent.cc`. Results include the first-year price and an annual renewal estimate in USD cents. Renewal rates can change. Checkout availability is returned separately, and automatic renewal is off. [Workspace API reference](https://eachid.dev/openapi.json)
 
 ## Public tools
 

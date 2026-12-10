@@ -1,12 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
+import { shopTlds } from "@eachid/contracts";
 
 type Session = { api: string; getToken: TokenProvider };
 type Offer = {
   domain: string;
   retailCents: number;
-  renewalCents: number | null;
+  renewalCents: number;
 };
 type Results = { checkoutAvailable: boolean; results: Offer[] };
 type Order = {
@@ -271,12 +272,21 @@ export function DomainStore({ api, getToken }: Session) {
       <form onSubmit={search} className="workspace-form">
         <label>
           Domain search
-          <input name="q" placeholder="coolagent" required maxLength={253} />
+          <input
+            name="q"
+            placeholder="coolagent"
+            aria-describedby="domain-extensions"
+            required
+            maxLength={253}
+          />
         </label>
         <button className="primary" disabled={offers.isFetching}>
           Search domains
         </button>
       </form>
+      <p id="domain-extensions">
+        Search {shopTlds.map((t) => "." + t).join(", ")}
+      </p>
       {offers.isFetching && (
         <p role="status">Checking availability with NameSilo…</p>
       )}
@@ -285,8 +295,8 @@ export function DomainStore({ api, getToken }: Session) {
         <>
           {!offers.data.results.length && (
             <p role="status">
-              No available domains match this search at our first-year price
-              limit of $5.40. Try another name.
+              No matching names with confirmed registration and renewal prices.
+              Try another name.
             </p>
           )}
           {!!offers.data.results.length && !offers.data.checkoutAvailable && (
@@ -299,10 +309,13 @@ export function DomainStore({ api, getToken }: Session) {
               <article key={row.domain}>
                 <h3>{row.domain}</h3>
                 <p>
-                  {usd(row.retailCents)} for the first year ·{" "}
-                  {row.renewalCents === null
-                    ? "Renewal price unavailable"
-                    : "Estimated renewal " + usd(row.renewalCents) + "/year"}
+                  {usd(row.retailCents)} for the first year
+                  {Number.isInteger(row.renewalCents) && (
+                    <>
+                      {" "}
+                      &middot; Estimated renewal {usd(row.renewalCents)}/year
+                    </>
+                  )}
                 </p>
                 {offers.data.checkoutAvailable && (
                   <button className="secondary" onClick={() => setOffer(row)}>

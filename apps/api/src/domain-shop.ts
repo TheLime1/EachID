@@ -23,8 +23,8 @@ import {
   InvalidRegistrant,
   registrant,
   retailPrice,
-  shopTlds,
 } from "./domain-providers";
+import { shopTlds } from "@eachid/contracts";
 import type { AppEnv, Database } from "./types";
 
 export type Shop = {
@@ -447,7 +447,12 @@ export function domainShop(db: Database, kek: CryptoKey, shop: Shop) {
     const names = candidates(c.req.query("q") ?? "");
     if (!names.length)
       return c.json(
-        { error: "Enter a domain label or a supported domain name" },
+        {
+          error:
+            "Enter a name or a full domain ending in " +
+            shopTlds.map((t) => "." + t).join(", ") +
+            ".",
+        },
         400,
       );
     const quotes = await fetchQuotes(names);
@@ -455,11 +460,17 @@ export function domainShop(db: Database, kek: CryptoKey, shop: Shop) {
       currency: "USD",
       termYears: 1,
       checkoutAvailable: allowed(shop),
-      results: quotes.map((q) => ({
-        domain: q.domain,
-        retailCents: retailPrice(q.cost),
-        renewalCents: null,
-      })),
+      results: quotes.flatMap((q) =>
+        q.renewalCost === null
+          ? []
+          : [
+              {
+                domain: q.domain,
+                retailCents: retailPrice(q.cost),
+                renewalCents: retailPrice(q.renewalCost),
+              },
+            ],
+      ),
     });
   });
   api.post("/checkout", async (c) => {

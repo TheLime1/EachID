@@ -16,62 +16,6 @@ export const registrant = z.strictObject({
   phone: z.string().regex(/^\+[1-9][0-9]{0,2}\.[0-9]{4,14}$/),
 });
 export type Registrant = z.infer<typeof registrant>;
-// These extensions support single-year registration without a local-presence requirement.
-export const shopTlds = [
-  "autos",
-  "beauty",
-  "beer",
-  "best",
-  "blog",
-  "boats",
-  "bond",
-  "buzz",
-  "casa",
-  "cfd",
-  "click",
-  "com",
-  "courses",
-  "cyou",
-  "fit",
-  "forum",
-  "fun",
-  "garden",
-  "gay",
-  "hair",
-  "help",
-  "homes",
-  "icu",
-  "ink",
-  "lat",
-  "lol",
-  "makeup",
-  "mom",
-  "monster",
-  "motorcycles",
-  "net",
-  "one",
-  "online",
-  "org",
-  "pics",
-  "quest",
-  "rest",
-  "sbs",
-  "shop",
-  "site",
-  "skin",
-  "space",
-  "store",
-  "study",
-  "surf",
-  "tattoo",
-  "top",
-  "website",
-  "wiki",
-  "work",
-  "xyz",
-  "yachts",
-] as const;
-export const maxWholesaleCents = 300;
 export const retailPrice = (cost: number) =>
   Math.floor((cost * 130 + 50) / 100) + 150;
 
@@ -83,7 +27,11 @@ function cents(value: unknown): number | null {
     : null;
 }
 
-export type Quote = { domain: string; cost: number };
+export type Quote = {
+  domain: string;
+  cost: number;
+  renewalCost: number | null;
+};
 export class InvalidRegistrant extends Error {}
 export type Registrar = {
   quotes(domains: string[]): Promise<Quote[]>;
@@ -243,23 +191,33 @@ export function namesilo(
         )
       )
         throw new Error("Unsupported currency");
-      // The documented JSON example returns an array, with price, premium and duration per exact domain.
-      const rows = z
-        .array(z.object({ domain: z.string() }).catchall(z.unknown()))
+      // NameSilo wraps a single available name in {domain: {...}}, even for an exact lookup.
+      const quoteRow = z.object({ domain: z.string() }).catchall(z.unknown());
+      const available = z
+        .union([
+          z.array(quoteRow),
+          z.object({ domain: z.union([quoteRow, z.array(quoteRow)]) }),
+        ])
         .parse(reply.available ?? []);
-      const found = new Map<string, number>();
+      const rows = Array.isArray(available)
+        ? available
+        : [available.domain].flat();
+      const found = new Map<string, Quote>();
       for (const row of rows) {
         const domain = row.domain.toLowerCase();
         if (!domains.includes(domain)) continue;
         const cost = cents(row.price);
         const rate = z
-          .object({ registration: z.union([z.string(), z.number()]) })
+          .object({
+            registration: z.union([z.string(), z.number()]),
+            renew: z.unknown().optional(),
+          })
           .safeParse(prices[domain.split(".").at(-1)!]);
         if (found.has(domain)) throw new Error("Ambiguous domain quote");
         if (
           cost === null ||
           cost <= 0 ||
-          cost > maxWholesaleCents ||
+          cost > (domain.endsWith(".cc") ? 419 : 300) ||
           !rate.success ||
           cents(rate.data.registration) !== cost ||
           ![0, "0"].includes(row.premium as number | string) ||
@@ -268,9 +226,14 @@ export function namesilo(
             String(row.currency).toUpperCase() !== "USD")
         )
           continue;
-        found.set(domain, cost);
+        const renewal = cents(row.renew ?? rate.data.renew);
+        found.set(domain, {
+          domain,
+          cost,
+          renewalCost: renewal !== null && renewal > 0 ? renewal : null,
+        });
       }
-      return Array.from(found, ([domain, cost]) => ({ domain, cost })).sort(
+      return Array.from(found.values()).sort(
         (a, b) => a.cost - b.cost || a.domain.localeCompare(b.domain),
       );
     },
