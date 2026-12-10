@@ -1,0 +1,18 @@
+{
+  "name": "@eachid/email",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/index.ts --target browser --format esm --external node:crypto --outdir dist",
+    "deploy": "cf deploy",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "postal-mime": "^4.2.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.1",
+    "cf": "1.0.0",
+    "vite": "^8.0.0"
+  }
+}

@@ -1,7 +1,9 @@
 {
   "name": "@eachid/api",
   "scripts": {
-    "dev": "bun run --hot src/index.ts"
+    "dev": "bun run --hot src/index.ts",
+    "start": "bun run src/index.ts",
+    "migrate": "bun run src/migrate.ts"
   },
   "dependencies": {
     "@clerk/backend": "^3.36.2",
@@ -12,7 +14,8 @@
     "drizzle-orm": "latest",
     "hono": "latest",
     "postal-mime": "^4.2.1",
-    "postgres": "^4.2.0"
+    "postgres": "^4.2.0",
+    "zod": "latest"
   },
   "devDependencies": {
     "@types/bun": "latest",

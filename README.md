@@ -1,48 +1,80 @@
 # EachID
-A static walkthrough of a customer-owned identity workspace for agents. Explore domains, inbound inboxes, account records, vault metadata, agents, integrations and settings with fictional Atlas Studio data.
 
-## Run locally
-Use Node 24 and Bun 1.4.5 from the repository root.
+EachID gives a Clerk organization its own verified domains, inbox identities, incoming messages and encrypted vault. Organization members can read their workspace's domains, identities and messages. The `org:admin` role is required to change workspace records or access the vault.
+
+| Service | Address |
+| --- | --- |
+| Workspace | [eachid.dev/workspace](https://eachid.dev/workspace) |
+| Cloudflare frontend | [Worker URL](https://eachid.eachid.workers.dev) |
+| Developer guide | [Documentation and OpenAPI explorer](https://eachid.eachid.workers.dev/docs) |
+| Railway API | [Database readiness check](https://web-production-54430a4d.up.railway.app/health) |
+
+The frontend uses TanStack Start and React, with prerendered pages at `/`, `/workspace` and `/docs`. The Hono API runs on Bun and stores workspace data in Railway PostgreSQL through Drizzle. Clerk manages sign-in, organization selection and session tokens.
+
+## Register a domain and receive mail
+
+1. Sign in to the workspace and select or create an organization. As an administrator, open **Domains** and add the exact hostname that will follow `@` in your inbox addresses. Domain registration here records a claim to an existing domain you control.
+2. Publish the displayed TXT name and value at the domain's authoritative DNS provider. Select **Verify DNS** after propagation. EachID checks the full record through Cloudflare DNS over HTTPS. Keep the TXT record in place. A later verification that finds no matching record clears verified status.
+3. Open **Inboxes** and create an address on the verified hostname. To receive mail, configure Cloudflare Email Routing for that hostname, publish its prescribed MX and TXT records, and route the address to the `eachid-email` Email Worker. Preserve the existing MX records on any parent domain used by another mail provider.
+4. Send a message to the address and open **Messages**. The Worker accepts MIME messages up to 8 MiB and forwards the envelope, subject and up to 32,768 UTF-16 code units of plain text to the API. The detail view indicates truncation. Attachments and HTML parts are discarded. Mail to an unknown recipient or an unverified domain is rejected.
+
+The canonical frontend hostname is `eachid.dev`. The intended inbound hostname is `inbox.eachid.dev`. The provider frontend URL above works independently of the custom-domain cutover. Inbound delivery requires active Cloudflare DNS delegation, Email Routing records, a Worker route, a verified EachID domain and an existing inbox at that hostname.
+
+## Develop locally
+
+Use Node 24, Bun 1.4.5, a development PostgreSQL database and a Clerk application with Organizations enabled. Install from the repository root with `bun install --frozen-lockfile`.
+
+Set the following in ignored `.env.local` files in the respective app directories, or supply them through the process environment.
+
+| Target | Variables |
+| --- | --- |
+| `apps/web` | `VITE_CLERK_PUBLISHABLE_KEY` from the development Clerk instance and `VITE_EACHID_API_URL=http://127.0.0.1:3100`. Both are public build settings. |
+| `apps/api` | `DATABASE_URL` for the development database, `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from the same instance, and `CLERK_AUTHORIZED_PARTIES=http://localhost:3000`. The authorized parties are a comma-separated list of exact frontend origins. |
+| `apps/api` | `VAULT_KEK_BASE64` containing 32 cryptographically random bytes encoded as standard base64 and `EMAIL_INGEST_SECRET` containing a separate random bearer credential of at least 32 characters. |
+| `apps/api` (optional) | `PORT` defaults to 3100. Set `FRONTEND_ORIGIN` to an origin in `CLERK_AUTHORIZED_PARTIES` to redirect requests for the three frontend paths. |
+| `apps/email` on Cloudflare | Bind `EMAIL_API_ORIGIN` to the trusted HTTPS API origin and `EMAIL_INGEST_SECRET` to the same delivery credential configured on the API. |
+
+From the root, run the migration once, then start the API and frontend in separate terminals.
 
 ```sh
-bun install --frozen-lockfile
+bun run --cwd apps/api migrate
+bun run --cwd apps/api dev
+```
+
+```sh
 bun run dev
 ```
 
-To serve the production build:
+Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` on port 3100 verifies database connectivity.
+
+## Developer clients
+
+The CLI, Python client and MCP server read `EACHID_TOKEN` from their process environment. Supply a short-lived Clerk **session token** for a signed-in user with an active organization. A trusted Clerk client can obtain the token with `getToken()`. Refresh it after expiration. `EACHID_API_URL` overrides the Railway API origin for local development.
 
 ```sh
-bun run build
-bun run preview
+bun packages/cli/index.ts identities --json
+bun packages/mcp/index.ts
 ```
 
-Open port 3000. The self-contained site is in `apps/web/dist/client`, with prerendered pages at `/`, `/workspace` and `/docs`. It can be served by a static host with directory indexes. Fonts and interface assets are bundled locally.
+Configure an MCP client to launch the second command over stdio and inherit the two environment variables. Its read-only tool is `list_identities`. The TypeScript client exports `listIdentities(baseUrl, token)` and `workspaceRequest`. The Python client exports `list_identities()`. The installable [agent guide](skills/eachid/SKILL.md) and [OpenAPI specification](apps/web/public/openapi.json) describe the same organization-scoped API.
 
-## Developer tools
-- `bun run --cwd apps/api dev` serves fixture identities at `http://127.0.0.1:3100/v1/identities`. Its OpenAPI description ships with the static docs.
-- `bun packages/cli/index.ts identities --json` prints the same fixture set.
-- `bun packages/mcp/index.ts` exposes the read-only demo identity list over stdio.
-- TypeScript and Python clients are in `packages/sdk` and `packages/python`. An installable agent guide lives in `skills/eachid`.
+## Encryption and recovery
 
-## Verification
+Each vault value and inbound plain-text body has an independent random AES-256-GCM data key. Native Web Crypto encrypts the value and wraps its data key with `VAULT_KEK_BASE64`, using separate random nonces. Authenticated data binds the ciphertext to the workspace, record ID, record type and key purpose. PostgreSQL contains the ciphertext, wrapped key and nonces. Labels, message subjects, address metadata and timestamps remain readable for listings.
+
+Set the production wrapping key as a sealed Railway variable and retain a recovery copy in your organization's secret manager. A database restore needs the original wrapping key to decrypt existing rows. Replacing the variable alone makes those rows unreadable. For planned rotation, pause writes, back up the database, and use an offline rewrapping migration that has both keys. Verify reads of vault entries and mail bodies with the new key before resuming writes or retiring the old key. This release has no automated rewrapping command. Clerk manages user passwords.
+
+## Deployment and tests
+
+The `main` pipeline runs GitHub Actions checks before production deployment. Cloudflare serves the frontend assets and runs the inbound Email Worker. Railway hosts the Hono API and PostgreSQL. The API pre-deploy command is `bun run --cwd apps/api migrate`, the start command is `bun run --cwd apps/api start`, and the health check is `/health`. The migration runner serializes concurrent deploys with a PostgreSQL advisory lock.
+
 ```sh
 bun run build
 bun run check
 bun run test
+bun run --cwd apps/email test
 bunx playwright install chromium
 bun run test:browser
 ```
 
-Set `CHROMIUM_PATH` to use an existing Chromium executable. GitHub Actions runs the build, type checks, API tests and Chromium tests on pull requests and pushes to `main`.
-
-## Deployment
-
-The [live site](https://web-production-54430a4d.up.railway.app) runs in the EachID project's `web` service in the `civian` Railway workspace. On pushes to `main`, Railway waits for GitHub Actions to pass, builds with `bun run build`, starts the server with `bun run preview` and checks `/` before routing traffic to the new release.
-
-## Integration status
-The demo runs without environment variables. It reads fixtures from `packages/contracts` and performs filtering in the browser. Clerk is the intended workspace account provider and Whop handles future billing. Their SDKs are installed for subsequent implementation. Live sign-in, subscriptions, registrar purchases, DNS, inbound delivery, verification, credential encryption, API authorization and account mutations still require backend implementation and provider configuration. Vault rows contain metadata only.
-
-The Hono API is a loopback-only fixture server. The Drizzle schema is a starting point for Railway PostgreSQL. Cloudflare Workers, R2, Queues and Workflows are planned for inbound processing. Production currently serves the static web app.
-
-## Scaffolds
-Generated using create-turbo, the TanStack CLI, create-hono and Bun init. The dashboard uses React, Tailwind, TanStack Query and Zustand. UI components come from shadcn/ui, Magic UI and ReUI. Their licenses are in `licenses/`.
+Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It applies the migrations and checks organization isolation, domain revocation, duplicate delivery handling and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser. Whop remains provisioned for later billing work.

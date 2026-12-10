@@ -1,0 +1,411 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { decryptValue, encryptValue } from "./crypto";
+import { domainRoutes } from "./domains";
+import {
+  domains,
+  identities,
+  messages,
+  vaultEntries,
+  workspaces,
+} from "./schema";
+import type { AppEnv, Database } from "./types";
+
+export type Session = {
+  orgId: string | null | undefined;
+  orgRole: string | null | undefined;
+};
+type Dependencies = {
+  db: Database;
+  authenticate: (request: Request) => Promise<Session | null>;
+  origins: string[];
+  frontendOrigin?: string;
+  kek: CryptoKey;
+  ingestSecret: string;
+};
+
+const address = z
+  .email()
+  .max(254)
+  .transform((s) => s.toLowerCase());
+const label = z.string().trim().min(1).max(160);
+const nameAndAgent = z.object({ name: label, agent: label });
+const createIdentity = nameAndAgent.extend({ email: address }).strict();
+const editIdentity = nameAndAgent
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0);
+const createVaultEntry = z
+  .object({ label, value: z.string().min(1).max(8192) })
+  .strict();
+const delivery = z
+  .object({
+    deliveryId: z.string().regex(/^[a-f0-9]{64}$/),
+    recipient: address,
+    sender: z.union([z.literal(""), address]),
+    subject: z.string().max(998),
+    receivedAt: z.iso.datetime({ offset: true }),
+    text: z.string().max(32768),
+    truncated: z.boolean(),
+  })
+  .strict();
+
+async function readJson<S extends z.ZodType>(
+  request: Request,
+  schema: S,
+): Promise<z.output<S>> {
+  if (
+    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+    "application/json"
+  )
+    throw new HTTPException(415, { message: "Expected application/json" });
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    throw new HTTPException(400, { message: "Invalid JSON" });
+  }
+  const result = schema.safeParse(body);
+  if (!result.success)
+    throw new HTTPException(400, { message: "Invalid request body" });
+  return result.data;
+}
+
+function idParam(value: string) {
+  if (!z.uuid().safeParse(value).success)
+    throw new HTTPException(400, { message: "Invalid ID" });
+  return value;
+}
+
+const digest = (s: string) => createHash("sha256").update(s).digest();
+const identityView = {
+  id: identities.id,
+  name: identities.name,
+  email: identities.email,
+  agent: identities.agent,
+  domain: domains.name,
+};
+const vaultMetadata = {
+  id: vaultEntries.id,
+  label: vaultEntries.label,
+  createdAt: vaultEntries.createdAt,
+};
+const messageMetadata = {
+  id: messages.id,
+  recipient: identities.email,
+  sender: messages.sender,
+  subject: messages.subject,
+  receivedAt: messages.receivedAt,
+};
+
+export function createApp({
+  db,
+  authenticate,
+  origins,
+  frontendOrigin,
+  kek,
+  ingestSecret,
+}: Dependencies) {
+  if (ingestSecret.length < 32)
+    throw new Error("EMAIL_INGEST_SECRET must contain at least 32 characters");
+  const ingestDigest = digest(ingestSecret);
+  const app = new Hono<AppEnv>();
+  if (frontendOrigin && !origins.includes(frontendOrigin)) {
+    throw new Error("FRONTEND_ORIGIN must be one of CLERK_AUTHORIZED_PARTIES");
+  }
+  app.onError((error, c) => {
+    if (error instanceof HTTPException)
+      return c.json({ error: error.message }, error.status);
+    // Database and authentication errors can include SQL parameters. Never log their raw text.
+    console.error("EachID API operation failed", c.req.method, c.req.routePath);
+    return c.json({ error: "Internal server error" }, 500);
+  });
+  app.notFound((c) => c.json({ error: "Not found" }, 404));
+  app.use("*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  });
+  app.get("/health", async (c) => {
+    await db.execute(sql`select 1`);
+    return c.json({ status: "ok" });
+  });
+  if (frontendOrigin) {
+    for (const path of ["/", "/workspace", "/docs"]) {
+      app.get(path, (c) => c.redirect(new URL(path, frontendOrigin).href, 302));
+    }
+  }
+  app.use(
+    "/v1/*",
+    cors({
+      origin: (origin) => (origins.includes(origin) ? origin : null),
+      allowHeaders: ["Authorization", "Content-Type"],
+      allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+      maxAge: 600,
+    }),
+  );
+  app.use(
+    "*",
+    bodyLimit({
+      maxSize: 256 * 1024,
+      onError: (c) => c.json({ error: "Request too large" }, 413),
+    }),
+  );
+  app.use("/v1/*", async (c, next) => {
+    if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
+      return c.json({ error: "Session bearer token required" }, 401);
+    const session = await authenticate(c.req.raw);
+    if (!session) return c.json({ error: "Invalid session" }, 401);
+    if (!session.orgId) return c.json({ error: "Select an organization" }, 403);
+    const isAdmin = session.orgRole === "org:admin";
+    if (!isAdmin && !["GET", "HEAD"].includes(c.req.method))
+      return c.json({ error: "Organization administrator required" }, 403);
+    const [found] = await db
+      .select({ id: workspaces.id })
+      .from(workspaces)
+      .where(eq(workspaces.clerkOrganizationId, session.orgId))
+      .limit(1);
+    let workspace = found;
+    if (!workspace) {
+      // A simultaneous first request may create the workspace before this insert.
+      [workspace] = await db
+        .insert(workspaces)
+        .values({ clerkOrganizationId: session.orgId })
+        .onConflictDoUpdate({
+          target: workspaces.clerkOrganizationId,
+          set: { clerkOrganizationId: session.orgId },
+        })
+        .returning({ id: workspaces.id });
+    }
+    c.set("workspaceId", workspace.id);
+    c.set("isAdmin", isAdmin);
+    await next();
+  });
+  app.route("/v1/domains", domainRoutes(db));
+
+  app.get("/v1/identities", async (c) =>
+    c.json(
+      await db
+        .select(identityView)
+        .from(identities)
+        .innerJoin(domains, eq(identities.domainId, domains.id))
+        .where(eq(identities.workspaceId, c.get("workspaceId")))
+        .orderBy(identities.email),
+    ),
+  );
+  app.post("/v1/identities", async (c) => {
+    const data = await readJson(c.req.raw, createIdentity);
+    const workspaceId = c.get("workspaceId");
+    const [domain] = await db
+      .select({ id: domains.id, name: domains.name })
+      .from(domains)
+      .where(
+        and(
+          eq(domains.workspaceId, workspaceId),
+          eq(domains.name, data.email.split("@")[1]),
+          isNotNull(domains.verifiedAt),
+        ),
+      );
+    if (!domain)
+      return c.json(
+        { error: "Verify this domain in your organization first" },
+        422,
+      );
+    const [row] = await db
+      .insert(identities)
+      .values({ ...data, workspaceId, domainId: domain.id })
+      .onConflictDoNothing({ target: [identities.domainId, identities.email] })
+      .returning({ id: identities.id });
+    if (!row) return c.json({ error: "Address already in use" }, 409);
+    return c.json({ ...row, ...data, domain: domain.name }, 201);
+  });
+  app.patch("/v1/identities/:id", async (c) => {
+    const id = idParam(c.req.param("id"));
+    const data = await readJson(c.req.raw, editIdentity);
+    const [row] = await db
+      .update(identities)
+      .set(data)
+      .where(
+        and(
+          eq(identities.workspaceId, c.get("workspaceId")),
+          eq(identities.id, id),
+        ),
+      )
+      .returning({
+        id: identities.id,
+        name: identities.name,
+        agent: identities.agent,
+        email: identities.email,
+      });
+    return row
+      ? c.json({ ...row, domain: row.email.split("@")[1] })
+      : c.json({ error: "Identity not found" }, 404);
+  });
+  app.delete("/v1/identities/:id", async (c) => {
+    const [row] = await db
+      .delete(identities)
+      .where(
+        and(
+          eq(identities.workspaceId, c.get("workspaceId")),
+          eq(identities.id, idParam(c.req.param("id"))),
+        ),
+      )
+      .returning({ id: identities.id });
+    return row
+      ? c.body(null, 204)
+      : c.json({ error: "Identity not found" }, 404);
+  });
+
+  app.get("/v1/messages", async (c) =>
+    c.json(
+      await db
+        .select(messageMetadata)
+        .from(messages)
+        .innerJoin(identities, eq(messages.identityId, identities.id))
+        .where(eq(identities.workspaceId, c.get("workspaceId")))
+        .orderBy(desc(messages.receivedAt), desc(messages.id))
+        .limit(200),
+    ),
+  );
+  app.get("/v1/messages/:id", async (c) => {
+    const workspaceId = c.get("workspaceId");
+    const [row] = await db
+      .select({
+        ...messageMetadata,
+        truncated: messages.truncated,
+        wrappedKey: messages.wrappedKey,
+        wrapIv: messages.wrapIv,
+        ciphertext: messages.ciphertext,
+        dataIv: messages.dataIv,
+      })
+      .from(messages)
+      .innerJoin(identities, eq(messages.identityId, identities.id))
+      .where(
+        and(
+          eq(identities.workspaceId, workspaceId),
+          eq(messages.id, idParam(c.req.param("id"))),
+        ),
+      );
+    if (!row) return c.json({ error: "Message not found" }, 404);
+    const text = await decryptValue(kek, { ...row, workspaceId }, "message");
+    return c.json({
+      id: row.id,
+      recipient: row.recipient,
+      sender: row.sender,
+      subject: row.subject,
+      receivedAt: row.receivedAt,
+      truncated: row.truncated,
+      text,
+    });
+  });
+  app.post("/internal/email", async (c) => {
+    const token = /^Bearer (\S+)$/i.exec(
+      c.req.header("Authorization") ?? "",
+    )?.[1];
+    if (!token || !timingSafeEqual(digest(token), ingestDigest))
+      return c.json({ error: "Unauthorized" }, 401);
+    const data = await readJson(c.req.raw, delivery);
+    // Hold both rows until commit so inbox deletion or domain revocation cannot race acceptance.
+    const status = await db.transaction(async (tx) => {
+      const [identity] = await tx
+        .select({ id: identities.id, workspaceId: identities.workspaceId })
+        .from(identities)
+        .innerJoin(domains, eq(domains.id, identities.domainId))
+        .where(
+          and(
+            eq(identities.email, data.recipient),
+            isNotNull(domains.verifiedAt),
+          ),
+        )
+        .for("share");
+      if (!identity) return 404;
+      const id = crypto.randomUUID();
+      const envelope = await encryptValue(
+        kek,
+        identity.workspaceId,
+        id,
+        data.text,
+        "message",
+      );
+      const [row] = await tx
+        .insert(messages)
+        .values({
+          id,
+          ...envelope,
+          truncated: data.truncated,
+          identityId: identity.id,
+          deliveryId: data.deliveryId,
+          sender: data.sender,
+          subject: data.subject,
+          receivedAt: new Date(data.receivedAt),
+        })
+        .onConflictDoNothing({
+          target: [messages.identityId, messages.deliveryId],
+        })
+        .returning({ id: messages.id });
+      return row ? 201 : 200;
+    });
+    return status === 404
+      ? c.json({ error: "Unknown recipient" }, 404)
+      : c.json({ accepted: true }, status);
+  });
+
+  app.get("/v1/vault", async (c) => {
+    if (!c.get("isAdmin"))
+      return c.json({ error: "Organization administrator required" }, 403);
+    return c.json(
+      await db
+        .select(vaultMetadata)
+        .from(vaultEntries)
+        .where(eq(vaultEntries.workspaceId, c.get("workspaceId")))
+        .orderBy(vaultEntries.createdAt),
+    );
+  });
+  app.post("/v1/vault", async (c) => {
+    const { label, value } = await readJson(c.req.raw, createVaultEntry);
+    const id = crypto.randomUUID();
+    const workspaceId = c.get("workspaceId");
+    const envelope = await encryptValue(kek, workspaceId, id, value, "vault");
+    const [record] = await db
+      .insert(vaultEntries)
+      .values({ id, workspaceId, label, ...envelope })
+      .returning(vaultMetadata);
+    return c.json(record, 201);
+  });
+  app.get("/v1/vault/:id", async (c) => {
+    if (!c.get("isAdmin"))
+      return c.json({ error: "Organization administrator required" }, 403);
+    const [row] = await db
+      .select()
+      .from(vaultEntries)
+      .where(
+        and(
+          eq(vaultEntries.workspaceId, c.get("workspaceId")),
+          eq(vaultEntries.id, idParam(c.req.param("id"))),
+        ),
+      );
+    if (!row) return c.json({ error: "Entry not found" }, 404);
+    return c.json({
+      id: row.id,
+      label: row.label,
+      value: await decryptValue(kek, row, "vault"),
+    });
+  });
+  app.delete("/v1/vault/:id", async (c) => {
+    const [row] = await db
+      .delete(vaultEntries)
+      .where(
+        and(
+          eq(vaultEntries.workspaceId, c.get("workspaceId")),
+          eq(vaultEntries.id, idParam(c.req.param("id"))),
+        ),
+      )
+      .returning({ id: vaultEntries.id });
+    return row ? c.body(null, 204) : c.json({ error: "Entry not found" }, 404);
+  });
+  return app;
+}

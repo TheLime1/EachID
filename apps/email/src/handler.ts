@@ -1,0 +1,88 @@
+import { createHash } from "node:crypto";
+import PostalMime from "postal-mime";
+
+interface InboundEmail {
+  readonly from: string;
+  readonly to: string;
+  readonly headers: Headers;
+  readonly raw: ReadableStream<Uint8Array>;
+  readonly rawSize: number;
+  setReject(reason: string): void;
+}
+
+interface EmailBindings {
+  EMAIL_API_ORIGIN: string;
+  EMAIL_INGEST_SECRET: string;
+}
+
+// PostalMime retains both the incoming MIME and decoded parts in Worker memory.
+const maxMimeBytes = 8 * 1024 * 1024;
+const maxTextLength = 32768;
+
+type Deliver = (url: URL, init: RequestInit) => Promise<Response>;
+
+export async function receive(message: InboundEmail, env: EmailBindings, deliver: Deliver = fetch) {
+  const origin = new URL(env.EMAIL_API_ORIGIN);
+  if (origin.protocol !== "https:" || origin.href !== origin.origin + "/" || !env.EMAIL_INGEST_SECRET) {
+    throw new Error("EachID email origin and credential must be configured");
+  }
+  if (message.rawSize > maxMimeBytes) {
+    message.setReject("EachID accepts messages up to 8 MiB");
+    return;
+  }
+  let parsed;
+  try {
+    parsed = await new PostalMime({ forceRfc822Attachments: true }).parse(message.raw);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && String(error.code).startsWith("EMAX")) {
+      message.setReject("Message exceeds MIME parsing limits");
+      return;
+    }
+    throw error;
+  }
+  const { subject = "", text: plainText = "" } = parsed;
+  const truncated = plainText.length > maxTextLength;
+  const text = truncated ? plainText.slice(0, maxTextLength).replace(/[\uD800-\uDBFF]$/, "") : plainText;
+  const recipient = message.to.toLowerCase();
+  const messageId = message.headers.get("message-id");
+  const date = message.headers.get("date");
+  // Exclude hop-specific headers. A reused Message-ID alone does not identify a retry.
+  const bodyFingerprint = createHash("sha256").update(plainText).digest("hex");
+  const htmlFingerprint = createHash("sha256").update(parsed.html ?? "").digest("hex");
+  const identity = [recipient, message.from, messageId, date, subject, bodyFingerprint, htmlFingerprint];
+  // If both identifying headers are absent, identical payloads share an idempotency key.
+  const deliveryId = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+  const response = await deliver(new URL("/internal/email", origin), {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+    headers: {
+      Authorization: "Bearer " + env.EMAIL_INGEST_SECRET,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      deliveryId, recipient, sender: message.from,
+      subject: subject.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 998),
+      text, truncated,
+      receivedAt: new Date().toISOString(),
+    }),
+  });
+  const result = await response.json().catch(() => null) as { accepted?: boolean; error?: string } | null;
+  if (response.status === 404 && result?.error === "Unknown recipient") {
+    message.setReject("Unknown recipient");
+    return;
+  }
+  if (response.status === 400 && result?.error === "Invalid request body") {
+    message.setReject("Invalid email envelope");
+    return;
+  }
+  if ((response.status !== 200 && response.status !== 201) || result?.accepted !== true) {
+    throw new Error("EachID delivery failed with HTTP " + response.status);
+  }
+}
+
+export default {
+  email(message: InboundEmail, env: EmailBindings) {
+    return receive(message, env);
+  },
+};

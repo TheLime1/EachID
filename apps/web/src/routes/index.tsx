@@ -25,9 +25,9 @@ const features = [
   },
   {
     Icon: KeyRound,
-    title: "Account registry",
-    text: "Keep external accounts linked to the identities and agents that manage them.",
-    view: "Accounts",
+    title: "Encrypted vault",
+    text: "Store workspace secrets with organization-scoped access.",
+    view: "Vault",
   },
   {
     Icon: Globe2,
@@ -98,7 +98,7 @@ function Home() {
               <em>every agent.</em>
             </h1>
             <p>
-              Persistent inboxes, domains, and account records for your AI
+              Persistent inboxes, domains, and encrypted secrets for your AI
               agents. One workspace you control.
             </p>
             <div className="actions">

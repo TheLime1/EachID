@@ -1,7 +1,65 @@
 import { identitySchema } from "@eachid/contracts";
-export async function listIdentities(baseUrl: string) {
-  const response = await fetch(new URL("/v1/identities", baseUrl));
-  if (!response.ok)
-    throw new Error(`Identity request failed (${response.status})`);
-  return identitySchema.array().parse(await response.json());
+
+export const productionApi = "https://web-production-54430a4d.up.railway.app";
+export type TokenProvider = () => Promise<string | null>;
+
+export function apiOrigin(baseUrl: string) {
+  const url = new URL(baseUrl);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (
+    url.username ||
+    url.password ||
+    (url.protocol !== "https:" && !(local && url.protocol === "http:"))
+  ) {
+    throw new Error(
+      "EachID requires an HTTPS API origin or HTTP on localhost.",
+    );
+  }
+  return url.origin;
+}
+
+export async function workspaceRequest<T>(
+  baseUrl: string,
+  getToken: TokenProvider,
+  path: string,
+  method = "GET",
+  data?: unknown,
+): Promise<T> {
+  if (!/^\/v1\/[a-z0-9/-]+$/i.test(path))
+    throw new Error("Invalid workspace API path.");
+  const origin = apiOrigin(baseUrl);
+  const token = await getToken();
+  if (!token)
+    throw new Error(
+      "Sign in and select an organization to access the workspace.",
+    );
+  const response = await fetch(origin + path, {
+    method,
+    headers: {
+      Authorization: "Bearer " + token,
+      ...(data === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: data === undefined ? undefined : JSON.stringify(data),
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const details = await response.json().catch(() => null);
+    throw new Error(
+      typeof details?.error === "string"
+        ? details.error
+        : "Workspace request failed (HTTP " + response.status + ").",
+    );
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+export async function listIdentities(baseUrl: string, token: string) {
+  const result = await workspaceRequest(
+    baseUrl,
+    async () => token,
+    "/v1/identities",
+  );
+  return identitySchema.array().parse(result);
 }

@@ -5,7 +5,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev --filter=@eachid/web",
     "check": "tsc --noEmit",
-    "test": "bun test apps/api",
+    "test": "bun test apps/api apps/email",
     "preview": "bun apps/web/serve.ts",
     "test:browser": "playwright test"
   },
@@ -16,7 +16,8 @@
     "@types/react-dom": "latest",
     "turbo": "latest",
     "typescript": "latest",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "cf": "1.0.0"
   },
   "engines": {
     "node": ">=24"

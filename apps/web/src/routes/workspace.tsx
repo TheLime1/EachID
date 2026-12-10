@@ -1,41 +1,36 @@
-import { useHydrated } from "@tanstack/react-router";
-import { Badge } from "../components/ui/badge";
-import { useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
+import {
+  ClerkProvider,
+  CreateOrganization,
+  OrganizationSwitcher,
+  SignIn,
+  UserButton,
+  useAuth,
+} from "@clerk/react";
 import {
   QueryClient,
   QueryClientProvider,
+  useMutation,
   useQuery,
 } from "@tanstack/react-query";
-import { create } from "zustand";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
-  Activity,
   ArrowUpRight,
-  Bot,
-  Boxes,
-  ChevronRight,
-  CircleUser,
   Globe2,
   Inbox,
   KeyRound,
   LayoutDashboard,
-  Plug,
-  Search,
-  Settings,
-  X,
+  Mail,
 } from "lucide-react";
-import { identities, messages, accounts } from "@eachid/contracts";
+import { productionApi, workspaceRequest } from "@eachid/sdk";
 import { Brand } from "../components/brand";
 
 const sections = {
   Overview: LayoutDashboard,
   Domains: Globe2,
   Inboxes: Inbox,
-  Accounts: Boxes,
+  Messages: Mail,
   Vault: KeyRound,
-  Agents: Bot,
-  Integrations: Plug,
-  Settings,
 };
 type Section = keyof typeof sections;
 export const Route = createFileRoute("/workspace")({
@@ -47,98 +42,108 @@ export const Route = createFileRoute("/workspace")({
   }),
   component: Workspace,
 });
-const useFilter = create<{ text: string; setText: (text: string) => void }>(
-  (set) => ({ text: "", setText: (text) => set({ text }) }),
-);
-type RecordRow = [string, string, string, string];
-const rows: Record<Section, RecordRow[]> = {
-  Overview: messages.map((m) => [m.subject, m.inbox, m.time, m.body]),
-  Inboxes: identities.map((i) => [
-    i.email,
-    i.agent,
-    "Active",
-    messages.find((m) => m.inbox === i.email)!.body,
-  ]),
-  Domains: ["atlas.example", "lab.example"].map((d) => [
-    d,
-    "Inbound routing",
-    "Connected",
-    identities
-      .filter((i) => i.domain === d)
-      .map((i) => i.email)
-      .join(" · "),
-  ]),
-  Accounts: accounts.map((a) => [
-    a.name,
-    a.identity.agent,
-    a.status,
-    a.identity.email,
-  ]),
-  Vault: accounts.map((a) => [
-    a.name,
-    a.identity.email,
-    "Placeholder",
-    "Credential storage and retrieval require the encrypted vault service.",
-  ]),
-  Agents: identities.map((i) => [i.agent, i.name, "Assigned", i.email]),
-  Integrations: [
-    ["REST API", "Local Hono service", "Demo", "GET /v1/identities"],
-    [
-      "MCP server",
-      "Local stdio transport",
-      "Demo",
-      "bun packages/mcp/index.ts",
-    ],
-    [
-      "CLI",
-      "Fixture discovery",
-      "Demo",
-      "bun packages/cli/index.ts identities --json",
-    ],
-    [
-      "SDKs",
-      "TypeScript and Python",
-      "Demo",
-      "See the developer guide for usage.",
-    ],
-  ],
-  Settings: [
-    [
-      "Workspace",
-      "Atlas Studio",
-      "Demo",
-      "Sample workspace for exploring EachID.",
-    ],
-    [
-      "Account management",
-      "Clerk",
-      "Pending",
-      "Workspace membership and sign-in require a connected Clerk application.",
-    ],
-    [
-      "Subscription",
-      "Whop",
-      "Pending",
-      "Billing will be available after the payment provider is connected.",
-    ],
-    [
-      "Retention",
-      "Inbound email",
-      "Pending",
-      "Live retention rules require persistent storage.",
-    ],
-  ],
+const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
+type Domain = {
+  id: string;
+  name: string;
+  verifiedAt: string | null;
+  verification: { name: string; value: string };
 };
+type Identity = { id: string; name: string; email: string; agent: string };
+type Message = {
+  id: string;
+  sender: string;
+  recipient: string;
+  subject: string;
+  receivedAt: string;
+};
+type Entry = { id: string; label: string; createdAt: string };
+function Gate({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <header className="top">
+        <Brand />
+        <a href="/docs">Developer docs</a>
+      </header>
+      <main className="panel gate">
+        <div className="eyebrow">EACHID WORKSPACE</div>
+        <h1>Workspace access</h1>
+        {children}
+      </main>
+    </>
+  );
+}
 function Workspace() {
-  const [client] = useState(() => new QueryClient());
-  const search = Route.useSearch();
-  const view = useHydrated() ? search.view : "Overview";
+  const hydrated = useHydrated();
+  const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+  const [open, setOpen] = useState(false);
+  if (!hydrated || !open)
+    return (
+      <Gate>
+        <p>
+          Sign in with Clerk to manage your organization’s inboxes, domains and
+          vault.
+        </p>
+        <button className="primary" onClick={() => setOpen(true)}>
+          Continue to workspace
+        </button>
+      </Gate>
+    );
+  if (!key)
+    return (
+      <Gate>
+        <p role="alert">
+          The Clerk publishable key is missing from this build.
+        </p>
+      </Gate>
+    );
+  return (
+    <ClerkProvider publishableKey={key} afterSignOutUrl="/workspace">
+      <Session />
+    </ClerkProvider>
+  );
+}
+function Session() {
+  const { isLoaded, isSignedIn, userId, orgId } = useAuth();
+  if (!isLoaded)
+    return (
+      <Gate>
+        <p role="status">Connecting to Clerk…</p>
+      </Gate>
+    );
+  if (!isSignedIn)
+    return (
+      <Gate>
+        <SignIn routing="hash" fallbackRedirectUrl="/workspace" />
+      </Gate>
+    );
+  if (!orgId)
+    return (
+      <Gate>
+        <p>Choose or create an organization.</p>
+        <OrganizationSwitcher hidePersonal />
+        <CreateOrganization
+          routing="hash"
+          afterCreateOrganizationUrl="/workspace"
+        />
+      </Gate>
+    );
+  return <OrganizationWorkspace key={userId + ":" + orgId} />;
+}
+function OrganizationWorkspace() {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: false, staleTime: 10000 } },
+      }),
+  );
+  const { view } = Route.useSearch();
   return (
     <QueryClientProvider client={client}>
       <section className="shell">
         <aside>
           <Brand />
-          <small className="eyebrow">ATLAS WORKSPACE</small>
+          <small className="eyebrow">WORKSPACE</small>
           <nav>
             {(Object.keys(sections) as Section[]).map((name) => {
               const Icon = sections[name];
@@ -148,7 +153,6 @@ function Workspace() {
                   to="/workspace"
                   search={{ view: name }}
                   className={name === view ? "selected" : ""}
-                  onClick={() => useFilter.getState().setText("")}
                 >
                   <Icon size={16} />
                   {name}
@@ -162,10 +166,8 @@ function Workspace() {
         </aside>
         <div className="work">
           <div className="work-bar">
-            <span>
-              Atlas Studio <ChevronRight size={14} /> {view}
-            </span>
-            <CircleUser size={20} />
+            <OrganizationSwitcher hidePersonal />
+            <UserButton />
           </div>
           <Panel key={view} view={view} />
         </div>
@@ -173,80 +175,279 @@ function Workspace() {
     </QueryClientProvider>
   );
 }
+function errorText(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "The request could not be completed.";
+}
 function Panel({ view }: { view: Section }) {
-  const { text, setText } = useFilter();
-  const [detail, setDetail] = useState<RecordRow | null>(null);
-  const { data = [] } = useQuery({
-    queryKey: ["demo", view],
-    queryFn: () => rows[view],
-    initialData: rows[view],
+  const { getToken, orgRole } = useAuth();
+  const admin = orgRole === "org:admin";
+  const call = <T,>(path: string, method = "GET", body?: unknown) =>
+    workspaceRequest<T>(api, getToken, path, method, body);
+  const domains = useQuery({
+    queryKey: ["domains"],
+    queryFn: () => call<Domain[]>("/v1/domains"),
+    enabled: view === "Domains" || view === "Overview",
   });
-  const filtered = data.filter((r) =>
-    r.slice(0, 3).join(" ").toLowerCase().includes(text.toLowerCase()),
-  );
+  const inboxes = useQuery({
+    queryKey: ["inboxes"],
+    queryFn: () => call<Identity[]>("/v1/identities"),
+    enabled: view === "Inboxes" || view === "Overview",
+  });
+  const messages = useQuery({
+    queryKey: ["messages"],
+    queryFn: () => call<Message[]>("/v1/messages"),
+    enabled: view === "Messages" || view === "Overview",
+  });
+  const vault = useQuery({
+    queryKey: ["vault"],
+    queryFn: () => call<Entry[]>("/v1/vault"),
+    enabled: view === "Vault" && admin,
+  });
+  const [messageId, setMessageId] = useState<string | null>(null);
+  const message = useQuery({
+    queryKey: ["message", messageId],
+    queryFn: () =>
+      call<Message & { text: string; truncated: boolean }>(
+        "/v1/messages/" + messageId,
+      ),
+    enabled: !!messageId,
+  });
+  const queries = {
+    Domains: domains,
+    Inboxes: inboxes,
+    Messages: messages,
+    Vault: vault,
+  };
+  const refresh = async () => {
+    if (view in queries) await queries[view as keyof typeof queries].refetch();
+  };
+  const mutation = useMutation({
+    mutationFn: ({ path, body }: { path: string; body?: unknown }) =>
+      call(path, "POST", body),
+    onSuccess: refresh,
+    gcTime: 0,
+  });
+  const [operationError, setOperationError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    setNotice("");
+    setOperationError("");
+    // Keep secret values out of the React Query mutation cache.
+    setSaving(true);
+    try {
+      const path = {
+        Domains: "/v1/domains",
+        Inboxes: "/v1/identities",
+        Vault: "/v1/vault",
+      }[view as "Domains" | "Inboxes" | "Vault"];
+      await call(path, "POST", values);
+      form.reset();
+      setNotice("Saved.");
+      await refresh();
+    } catch (e) {
+      setOperationError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  const current =
+    view === "Overview"
+      ? [domains, inboxes, messages]
+      : view === "Vault" && !admin
+        ? []
+        : [queries[view]];
+  const pending = current.some((q) => q.isLoading),
+    error = current.find((q) => q.error)?.error;
+  const values =
+    view === "Domains"
+      ? domains.data
+      : view === "Inboxes"
+        ? inboxes.data
+        : view === "Messages"
+          ? messages.data
+          : view === "Vault"
+            ? vault.data
+            : undefined;
   return (
     <main className="panel">
-      <div className="eyebrow">
-        <span className="pulse" /> DEMO WORKSPACE
-      </div>
       <h1>{view}</h1>
-      {view === "Overview" && (
+      {pending && <p role="status">Loading workspace records…</p>}
+      {error && <p role="alert">{errorText(error)}</p>}
+      {view === "Overview" && !error && !pending && (
         <div className="metrics">
-          {(["Domains", "Inboxes", "Accounts", "Agents"] as const).map(
-            (name) => (
-              <Link key={name} to="/workspace" search={{ view: name }}>
-                <small>{name}</small>
-                <strong>{rows[name].length}</strong>
-              </Link>
-            ),
-          )}
+          {(
+            [
+              ["Domains", domains.data?.length],
+              ["Inboxes", inboxes.data?.length],
+              ["Messages", messages.data?.length],
+            ] as const
+          ).map(([name, count]) => (
+            <Link key={name} to="/workspace" search={{ view: name }}>
+              <small>{name}</small>
+              <strong>{count}</strong>
+            </Link>
+          ))}
         </div>
       )}
-      <div className="data-heading">
-        <h2>
-          {view === "Overview"
-            ? "Recent activity"
-            : view === "Inboxes"
-              ? "Virtual inboxes"
-              : view + " directory"}
-        </h2>
-        <label className="search">
-          <Search size={15} />
-          <input
-            aria-label={"Search " + view}
-            placeholder="Filter records…"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </label>
-      </div>
-      <div className="data-list">
-        {filtered.map((r) => (
-          <button key={r[0]} onClick={() => setDetail(r)}>
-            <span>
-              <strong>{r[0]}</strong>
-              <small>{r[1]}</small>
-            </span>
-            <Badge variant="outline" className="status">
-              {r[2]}
-            </Badge>
-            <ChevronRight size={16} />
-          </button>
-        ))}
-        {!filtered.length && <p>No matching records.</p>}
-      </div>
-      {detail && (
-        <section className="detail" aria-label="Record details">
-          <button aria-label="Close details" onClick={() => setDetail(null)}>
-            <X size={16} />
-          </button>
-          <div className="eyebrow">
-            <Activity size={14} /> RECORD DETAILS
-          </div>
-          <h3>{detail[0]}</h3>
-          <p>{detail[3]}</p>
-        </section>
+      {view === "Domains" && (
+        <p>
+          Add a domain you control, publish its TXT record, then verify
+          ownership.
+        </p>
       )}
+      {view === "Inboxes" && (
+        <p>
+          Create inboxes on verified domains. Configure inbound email routing
+          for delivery.
+        </p>
+      )}
+      {admin &&
+        (["Domains", "Inboxes", "Vault"] as Section[]).includes(view) && (
+          <form className="workspace-form" onSubmit={submit}>
+            {view === "Domains" && (
+              <label>
+                Domain
+                <input name="name" required placeholder="mail.example.com" />
+              </label>
+            )}
+            {view === "Inboxes" && (
+              <>
+                <label>
+                  Name
+                  <input name="name" required maxLength={100} />
+                </label>
+                <label>
+                  Inbox address
+                  <input type="email" name="email" required />
+                </label>
+                <label>
+                  Agent
+                  <input name="agent" required maxLength={100} />
+                </label>
+              </>
+            )}
+            {view === "Vault" && (
+              <>
+                <label>
+                  Label
+                  <input name="label" required />
+                </label>
+                <label>
+                  Secret
+                  <input
+                    name="value"
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                  />
+                </label>
+              </>
+            )}
+            <button className="primary" disabled={saving}>
+              {view === "Domains"
+                ? "Add domain"
+                : view === "Inboxes"
+                  ? "Create inbox"
+                  : "Store secret"}
+            </button>
+          </form>
+        )}
+      {operationError && <p role="alert">{operationError}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {view === "Vault" && !admin && (
+        <p>An organization administrator can manage vault entries.</p>
+      )}
+      {values && values.length === 0 && (
+        <p>No {view === "Vault" ? "vault entries" : view.toLowerCase()} yet.</p>
+      )}
+      <div className="records">
+        {view === "Domains" &&
+          domains.data?.map((d) => (
+            <article key={d.id}>
+              <h3>{d.name}</h3>
+              {d.verifiedAt ? (
+                <small>Verified</small>
+              ) : (
+                <>
+                  <p>Pending verification</p>
+                  <dl>
+                    <dt>TXT name</dt>
+                    <dd>
+                      <code>{d.verification.name}</code>
+                    </dd>
+                    <dt>TXT value</dt>
+                    <dd>
+                      <code>{d.verification.value}</code>
+                    </dd>
+                  </dl>
+                  {admin && (
+                    <button
+                      className="secondary"
+                      disabled={mutation.isPending}
+                      onClick={() =>
+                        mutation.mutate({
+                          path: "/v1/domains/" + d.id + "/verify",
+                        })
+                      }
+                    >
+                      Verify DNS
+                    </button>
+                  )}
+                </>
+              )}
+            </article>
+          ))}
+        {mutation.error && <p role="alert">{errorText(mutation.error)}</p>}
+        {view === "Inboxes" &&
+          inboxes.data?.map((i) => (
+            <article key={i.id}>
+              <h3>{i.name}</h3>
+              <p>
+                {i.email} · {i.agent}
+              </p>
+            </article>
+          ))}
+        {view === "Messages" &&
+          messages.data?.map((m) => (
+            <article key={m.id}>
+              <button className="secondary" onClick={() => setMessageId(m.id)}>
+                {m.subject || "(No subject)"}
+              </button>
+              <p>
+                {m.sender} → {m.recipient} ·{" "}
+                {new Date(m.receivedAt).toLocaleString()}
+              </p>
+            </article>
+          ))}
+        {view === "Messages" && messageId && (
+          <article aria-label="Message detail">
+            <button onClick={() => setMessageId(null)}>Close message</button>
+            {message.isLoading && <p>Loading message…</p>}
+            {message.error && <p role="alert">{errorText(message.error)}</p>}
+            {message.data && (
+              <>
+                <h3>{message.data.subject}</h3>
+                <pre>{message.data.text}</pre>
+                {message.data.truncated && <p>Message text was truncated.</p>}
+              </>
+            )}
+          </article>
+        )}
+        {view === "Vault" &&
+          admin &&
+          vault.data?.map((v) => (
+            <article key={v.id}>
+              <h3>{v.label}</h3>
+              <small>Stored {new Date(v.createdAt).toLocaleDateString()}</small>
+            </article>
+          ))}
+      </div>
     </main>
   );
 }

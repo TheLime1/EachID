@@ -1,13 +1,24 @@
 #!/usr/bin/env bun
 import { Command } from "commander";
-import { identities } from "@eachid/contracts";
-const program = new Command().name("eachid");
+import { listIdentities, productionApi } from "@eachid/sdk";
+const program = new Command()
+  .name("eachid")
+  .description("Access your EachID organization");
 program
   .command("identities")
-  .description("List fixture identities")
-  .option("--json")
-  .action(({ json }) => {
-    if (json) console.log(JSON.stringify(identities));
-    else console.table(identities);
+  .description("List inbox identities")
+  .option("--json", "Print JSON")
+  .action(async ({ json }) => {
+    const rows = await listIdentities(
+      process.env.EACHID_API_URL || productionApi,
+      process.env.EACHID_TOKEN || "",
+    );
+    if (json) console.log(JSON.stringify(rows));
+    else console.table(rows);
   });
-program.parse();
+try {
+  await program.parseAsync();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Request failed");
+  process.exitCode = 1;
+}

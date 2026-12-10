@@ -6,7 +6,8 @@
   "private": true,
   "dependencies": {
     "commander": "latest",
-    "@eachid/contracts": "workspace:*"
+    "@eachid/contracts": "workspace:*",
+    "@eachid/sdk": "workspace:*"
   },
   "exports": "./index.ts"
 }

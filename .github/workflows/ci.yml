@@ -16,6 +16,17 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: eachid
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: eachid_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 3s --health-retries 12
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -26,7 +37,55 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run build
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
       - run: bun run check
       - run: bun run test
+        env:
+          TEST_DATABASE_URL: postgres://eachid:ci-only@127.0.0.1:5432/eachid_test
       - run: bunx playwright install --with-deps chromium
       - run: bun run test:browser
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: web-client
+          path: apps/web/dist/client/
+          if-no-files-found: error
+          retention-days: 2
+
+  deploy-cloudflare:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-client
+          path: apps/web/dist/client
+      - name: Deploy inbound Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EMAIL_INGEST_SECRET: ${{ secrets.EMAIL_INGEST_SECRET }}
+          EMAIL_API_ORIGIN: https://web-production-54430a4d.up.railway.app
+        run: |
+          set -eu
+          umask 077
+          bindings=$(mktemp)
+          trap 'rm -f "$bindings"' EXIT
+          node -e 'const {EMAIL_API_ORIGIN,EMAIL_INGEST_SECRET}=process.env; if(!EMAIL_INGEST_SECRET) process.exit(1); process.stdout.write(JSON.stringify({EMAIL_API_ORIGIN,EMAIL_INGEST_SECRET}))' > "$bindings"
+          bun run --cwd apps/email deploy --secrets-file "$bindings"
+      - name: Deploy verified frontend
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: bun run --cwd apps/web deploy
