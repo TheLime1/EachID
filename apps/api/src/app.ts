@@ -55,7 +55,10 @@ const delivery = z
   .object({
     deliveryId: z.string().regex(/^[a-f0-9]{64}$/),
     recipient: address,
-    sender: z.union([z.literal(""), address]),
+    // The authenticated Email Worker supplies the SMTP reverse path. Forwarders
+    // can rewrite it using SRS, and delivery notifications can use an empty path.
+    // This display metadata is never used to authorize delivery or route replies.
+    sender: z.string().max(512).regex(/^[^\u0000-\u001f\u007f]*$/u),
     subject: z.string().max(998),
     receivedAt: z.iso.datetime({ offset: true }),
     text: z.string().max(32768),

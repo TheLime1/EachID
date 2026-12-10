@@ -272,7 +272,9 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       .from(messages)
       .where(eq(messages.id, messageId));
     expect(JSON.stringify(stored)).not.toContain(mail.text);
-    const forwarded = { ...mail, recipient: identity.forwardingAddress, deliveryId: "c".repeat(64) };
+    const forwarded = { ...mail, sender: "SRS0=abc=XY=example.test=sender@forwarder.test",
+      recipient: identity.forwardingAddress, deliveryId: "c".repeat(64) };
+    expect((await request("/internal/email", ingestSecret, "POST", { ...forwarded, sender: "sender\r\nBcc: other@example.test" })).status).toBe(400);
     expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(201);
     expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(200);
     const forwardedList = await (await request(inboxPath, "owner")).json();
