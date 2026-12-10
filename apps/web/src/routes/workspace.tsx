@@ -5,112 +5,126 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useState } from "react";
 import {
+  ArrowRight,
   ArrowUpRight,
+  BookOpen,
+  ChevronRight,
+  CircleAlert,
   Globe2,
   Inbox,
   KeyRound,
   LayoutDashboard,
+  LoaderCircle,
   Mail,
+  Plus,
+  RefreshCw,
+  Terminal,
 } from "lucide-react";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
 import { Brand } from "../components/brand";
 
-import { DomainConnection, type Domain } from "../components/domain-connection";
-import { DomainStore, OrderStatus } from "../components/domain-store";
+import { DomainConnection } from "../components/domain-connection";
+import type { Domain } from "../components/domain-connection";
+import { WorkspaceEditor } from "../components/workspace-editor";
+import { WorkspaceGate as Gate } from "../components/workspace-gate";
+import { WorkspaceOverview } from "../components/workspace-overview";
+import type { Identity, Message } from "../components/workspace-overview";
+import workspaceCss from "../workspace.css?url";
 
 const sections = {
   Overview: LayoutDashboard,
-  Domains: Globe2,
   Agents: Inbox,
   Messages: Mail,
+  Domains: Globe2,
   Vault: KeyRound,
 };
 type Section = keyof typeof sections;
+type WorkspaceSearch = {
+  view: Section;
+  inbox?: string;
+  order?: string;
+  domain?: string;
+};
+function isSection(value: unknown): value is Section {
+  return typeof value === "string" && Object.hasOwn(sections, value);
+}
+const sectionNames = Object.keys(sections).filter(isSection);
 export const Route = createFileRoute("/workspace")({
-  validateSearch: (
-    s,
-  ): { view: Section; inbox?: string; order?: string; domain?: string } => ({
-    ...(s.view === "Agents" &&
-    typeof s.domain === "string" &&
-    s.domain.length <= 253 &&
-    /^[a-z0-9.-]+$/i.test(s.domain)
-      ? { domain: s.domain }
-      : {}),
-    ...(s.view === "Domains" &&
-    typeof s.order === "string" &&
-    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s.order)
-      ? { order: s.order }
-      : {}),
-    ...(s.view === "Messages" && typeof s.inbox === "string" && s.inbox
-      ? { inbox: s.inbox }
-      : {}),
-    view:
-      s.view === "Inboxes"
-        ? "Agents"
-        : typeof s.view === "string" && Object.hasOwn(sections, s.view)
-          ? (s.view as Section)
-          : "Agents",
+  head: () => ({
+    links: [{ rel: "stylesheet", href: workspaceCss }],
   }),
+  validateSearch: (s): WorkspaceSearch => {
+    const search: WorkspaceSearch = {
+      view: isSection(s.view) ? s.view : "Agents",
+    };
+    if (
+      s.view === "Agents" &&
+      typeof s.domain === "string" &&
+      s.domain.length <= 253 &&
+      /^[a-z0-9.-]+$/i.test(s.domain)
+    ) {
+      search.domain = s.domain;
+    }
+    if (
+      s.view === "Domains" &&
+      typeof s.order === "string" &&
+      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s.order)
+    ) {
+      search.order = s.order;
+    }
+    if (s.view === "Messages" && typeof s.inbox === "string" && s.inbox) {
+      search.inbox = s.inbox;
+    }
+    return search;
+  },
   component: Workspace,
 });
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
-type Identity = {
-  id: string;
-  name: string;
-  email: string;
-  agent: string;
-  forwardingAddress?: string | null;
-  routingStatus?:
-    | "ready"
-    | "customer_managed"
-    | "setup_required"
-    | "retry_needed";
-};
-type Message = {
-  id: string;
-  sender: string;
-  recipient: string;
-  subject: string;
-  receivedAt: string;
-};
 type Entry = { id: string; label: string; createdAt: string };
-function Gate({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <header className="top">
-        <Brand />
-        <a href="/docs">Developer docs</a>
-      </header>
-      <main className="panel gate">
-        <div className="eyebrow">EACHID WORKSPACE</div>
-        <h1>Workspace access</h1>
-        {children}
-      </main>
-    </>
-  );
-}
+const sectionDescriptions = {
+  Overview:
+    "Agent identities, connected domains, and incoming mail across your workspace.",
+  Agents: "Create an identity for each agent and manage its inbox.",
+  Messages: "Read the latest incoming mail for your agents.",
+  Domains: "Connect a domain you own, or register a new one for your agents.",
+  Vault: "Store and retrieve encrypted secrets in your personal workspace.",
+};
+const collectionTitles = {
+  Agents: "Agent directory",
+  Domains: "Your domains",
+  Messages: "Incoming mail",
+  Vault: "Stored secrets",
+};
 function Workspace() {
   const hydrated = useHydrated();
   const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
   const [open, setOpen] = useState(false);
-  if (!hydrated || (!open && !sessionStorage.getItem("eachid.workspace.open")))
+  if (
+    !hydrated ||
+    (!open && !sessionStorage.getItem("eachid.workspace.open"))
+  ) {
     return (
       <Gate>
-        <p>Sign in with Clerk to create agents and manage their inboxes.</p>
+        <p>
+          Sign in with Clerk to manage your agents, read their mail, and connect
+          your domains.
+        </p>
         <button
+          type="button"
           className="primary"
           onClick={() => {
             sessionStorage.setItem("eachid.workspace.open", "1");
             setOpen(true);
           }}
         >
-          Continue to workspace
+          Continue to workspace <ArrowRight size={17} />
         </button>
       </Gate>
     );
-  if (!key)
+  }
+  if (!key) {
     return (
       <Gate>
         <p role="alert">
@@ -118,6 +132,7 @@ function Workspace() {
         </p>
       </Gate>
     );
+  }
   return (
     <ClerkProvider publishableKey={key} afterSignOutUrl="/workspace">
       <Session />
@@ -128,13 +143,14 @@ function Session() {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const search = Route.useSearch();
   const returnTo = "/workspace?" + new URLSearchParams(search).toString();
-  if (!isLoaded)
+  if (!isLoaded) {
     return (
       <Gate>
         <p role="status">Connecting to Clerk…</p>
       </Gate>
     );
-  if (!isSignedIn)
+  }
+  if (!isSignedIn) {
     return (
       <Gate>
         <SignIn
@@ -144,6 +160,7 @@ function Session() {
         />
       </Gate>
     );
+  }
   return <DeveloperWorkspace key={userId} />;
 }
 function DeveloperWorkspace() {
@@ -152,7 +169,9 @@ function DeveloperWorkspace() {
   async function copySession() {
     try {
       const token = await getToken({ skipCache: true });
-      if (!token) throw new Error();
+      if (!token) {
+        throw new Error();
+      }
       await navigator.clipboard.writeText(token);
       setTokenNotice("Short-lived session token copied for your CLI.");
     } catch {
@@ -164,18 +183,18 @@ function DeveloperWorkspace() {
   const [client] = useState(
     () =>
       new QueryClient({
-        defaultOptions: { queries: { retry: false, staleTime: 10000 } },
+        defaultOptions: { queries: { retry: false, staleTime: 10_000 } },
       }),
   );
-  const { view, inbox } = Route.useSearch();
+  const { view, inbox, domain } = Route.useSearch();
   return (
     <QueryClientProvider client={client}>
-      <section className="shell">
-        <aside>
+      <div className="ws-shell">
+        <aside className="ws-sidebar">
           <Brand />
-          <small className="eyebrow">WORKSPACE</small>
-          <nav>
-            {(Object.keys(sections) as Section[]).map((name) => {
+          <small className="ws-kicker">Workspace</small>
+          <nav aria-label="Workspace sections">
+            {sectionNames.map((name) => {
               const Icon = sections[name];
               return (
                 <Link
@@ -183,6 +202,7 @@ function DeveloperWorkspace() {
                   to="/workspace"
                   search={{ view: name }}
                   className={name === view ? "selected" : ""}
+                  aria-current={name === view ? "page" : undefined}
                 >
                   <Icon size={16} />
                   {name}
@@ -190,21 +210,34 @@ function DeveloperWorkspace() {
               );
             })}
           </nav>
-          <a className="docs-link" href="/docs">
-            Developer docs <ArrowUpRight size={16} />
+          <a className="ws-docs" href="/docs">
+            <BookOpen size={17} /> Developer docs <ArrowUpRight size={14} />
           </a>
         </aside>
-        <div className="work">
-          <div className="work-bar">
-            <button className="secondary" onClick={copySession}>
-              Copy CLI session token
+        <div className="ws-content">
+          <header className="ws-bar">
+            <span className="ws-breadcrumb">
+              Workspace <ChevronRight size={13} /> <b>{view}</b>
+            </span>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                void copySession();
+              }}
+            >
+              <Terminal size={15} /> Copy CLI session token
             </button>
-            {tokenNotice && <small role="status">{tokenNotice}</small>}
             <UserButton />
-          </div>
-          <Panel key={view + ":" + (inbox ?? "")} view={view} />
+          </header>
+          {tokenNotice && (
+            <p className="ws-token-notice" role="status">
+              {tokenNotice}
+            </p>
+          )}
+          <Panel key={[view, inbox, domain].join(":")} view={view} />
         </div>
-      </section>
+      </div>
     </QueryClientProvider>
   );
 }
@@ -228,23 +261,37 @@ function VaultEntry({ entry }: { entry: Entry }) {
         "/v1/vault/" + entry.id,
       );
       setValue(record.value);
-    } catch (cause) {
-      setError(errorText(cause));
+    } catch (error_) {
+      setError(errorText(error_));
     } finally {
       setLoading(false);
     }
   }
   return (
     <article>
-      <h3>{entry.label}</h3>
-      <small>Stored {new Date(entry.createdAt).toLocaleDateString()}</small>
+      <div className="ws-record-heading">
+        <KeyRound size={17} />
+        <h3>{entry.label}</h3>
+      </div>
+      <p>Stored {new Date(entry.createdAt).toLocaleDateString()}</p>
       {value === null ? (
-        <button className="secondary" disabled={loading} onClick={reveal}>
-          Reveal secret
+        <button
+          type="button"
+          className="secondary"
+          disabled={loading}
+          onClick={() => {
+            void reveal();
+          }}
+        >
+          {loading ? "Retrieving secret…" : "Reveal secret"}
         </button>
       ) : (
         <>
-          <button className="secondary" onClick={() => setValue(null)}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setValue(null)}
+          >
             Hide secret
           </button>
           <pre>{value}</pre>
@@ -256,26 +303,23 @@ function VaultEntry({ entry }: { entry: Entry }) {
 }
 function Panel({ view }: { view: Section }) {
   const { inbox, order, domain } = Route.useSearch();
-  const [domainTab, setDomainTab] = useState<"bring" | "buy">("bring");
   const { getToken } = useAuth();
-  const [customAddress, setCustomAddress] = useState(Boolean(domain));
-  const createAttempt = useRef<{ name: string; key: string } | null>(null);
   const call = <T,>(path: string, method = "GET", body?: unknown) =>
     workspaceRequest<T>(api, getToken, path, method, body);
   const domains = useQuery({
     queryKey: ["domains"],
-    queryFn: () => call<Domain[]>("/v1/domains"),
+    queryFn: () => call<Array<Domain>>("/v1/domains"),
     enabled: view === "Domains" || view === "Overview",
   });
   const inboxes = useQuery({
     queryKey: ["inboxes"],
-    queryFn: () => call<Identity[]>("/v1/identities"),
+    queryFn: () => call<Array<Identity>>("/v1/identities"),
     enabled: view === "Agents" || view === "Overview",
   });
   const messages = useQuery({
     queryKey: ["messages", inbox],
     queryFn: () =>
-      workspaceRequest<Message[]>(
+      workspaceRequest<Array<Message>>(
         api,
         getToken,
         "/v1/messages",
@@ -287,7 +331,7 @@ function Panel({ view }: { view: Section }) {
   });
   const vault = useQuery({
     queryKey: ["vault"],
-    queryFn: () => call<Entry[]>("/v1/vault"),
+    queryFn: () => call<Array<Entry>>("/v1/vault"),
     enabled: view === "Vault",
   });
   const [messageId, setMessageId] = useState<string | null>(null);
@@ -305,306 +349,207 @@ function Panel({ view }: { view: Section }) {
     Messages: messages,
     Vault: vault,
   };
-  const refresh = async () => {
-    if (view in queries) await queries[view as keyof typeof queries].refetch();
-  };
-  const [operationError, setOperationError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState("");
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = Object.fromEntries(new FormData(form));
-    if (view === "Agents" && customAddress && domain) {
-      values.email = String(values.localPart).trim() + "@" + domain;
-      delete values.localPart;
-      values.agent = values.name;
-    }
-    setNotice("");
-    setOperationError("");
-    // Keep secret values out of the React Query mutation cache.
-    setSaving(true);
-    try {
-      const path = {
-        Domains: "/v1/domains",
-        Agents: "/v1/identities",
-        Vault: "/v1/vault",
-      }[view as "Domains" | "Agents" | "Vault"];
-      if (view === "Agents" && !customAddress) {
-        const name = String(values.name ?? "").trim();
-        if (createAttempt.current?.name !== name)
-          createAttempt.current = { name, key: crypto.randomUUID() };
-        const identity = await workspaceRequest<Identity>(
-          api,
-          getToken,
-          "/v1/agents",
-          "POST",
-          { name },
-          undefined,
-          createAttempt.current.key,
-        );
-        createAttempt.current = null;
-        setNotice(
-          identity.name + " created with inbox " + identity.email + ".",
-        );
-      } else if (view === "Agents") {
-        const identity = await call<Identity>(path, "POST", values);
-        const routing = {
-          ready:
-            "NameSilo confirmed the forward. Send a test message to check delivery.",
-          customer_managed:
-            "At your mail provider, forward this address to the destination below.",
-          setup_required:
-            "Forwarding needs setup. Check the domain's mail settings before sending mail.",
-          retry_needed:
-            "NameSilo could not confirm the forward. Retry this same inbox to check again.",
-        };
-        setNotice(
-          identity.email +
-            " is in your workspace. " +
-            (identity.routingStatus ? routing[identity.routingStatus] : ""),
-        );
-      } else {
-        await call(path, "POST", values);
-        setNotice(
-          view === "Domains"
-            ? "Domain added. Follow its DNS setup below."
-            : "Saved.",
-        );
-      }
-      form.reset();
-      await refresh();
-    } catch (e) {
-      setOperationError(errorText(e));
-    } finally {
-      setSaving(false);
-    }
-  }
   const current =
     view === "Overview" ? [domains, inboxes, messages] : [queries[view]];
   const pending = current.some((q) => q.isLoading),
     error = current.find((q) => q.error)?.error;
-  const values =
-    view === "Domains"
-      ? domains.data
-      : view === "Agents"
-        ? inboxes.data
-        : view === "Messages"
-          ? messages.data
-          : view === "Vault"
-            ? vault.data
-            : undefined;
+  const values = view === "Overview" ? undefined : queries[view].data;
+  const Icon = sections[view];
   return (
-    <main className="panel">
-      <h1>{view}</h1>
-      {view === "Messages" && (
+    <main className="ws-panel">
+      <header className="ws-page-heading">
         <div>
-          {inbox && (
-            <Link to="/workspace" search={{ view: "Messages" }}>
-              All workspace messages
-            </Link>
-          )}
+          <h1>{view}</h1>
+          <p>
+            {inbox
+              ? "Incoming mail for this agent inbox."
+              : sectionDescriptions[view]}
+          </p>
+        </div>
+        {view === "Overview" && (
+          <Link className="primary" to="/workspace" search={{ view: "Agents" }}>
+            <Plus size={16} /> Create an agent
+          </Link>
+        )}
+        {view === "Messages" && (
+          <div className="ws-heading-actions">
+            {inbox && (
+              <Link
+                className="ws-link"
+                to="/workspace"
+                search={{ view: "Messages" }}
+              >
+                All workspace messages
+              </Link>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              disabled={messages.isFetching}
+              onClick={() => {
+                void messages.refetch();
+              }}
+            >
+              <RefreshCw size={15} /> Refresh messages
+            </button>
+          </div>
+        )}
+      </header>
+      {pending && (
+        <p className="ws-feedback" role="status">
+          <LoaderCircle size={16} />
+          Loading workspace records…
+        </p>
+      )}
+      {error && (
+        <div className="ws-feedback" role="alert">
+          <CircleAlert size={17} />
+          <span>{errorText(error)}</span>
           <button
-            className="secondary"
-            disabled={messages.isFetching}
-            onClick={() => messages.refetch()}
+            type="button"
+            className="ws-link"
+            disabled={current.some((query) => query.isFetching)}
+            onClick={() => {
+              for (const query of current) {
+                if (query.isError) {
+                  void query.refetch();
+                }
+              }
+            }}
           >
-            Refresh messages
+            Try again
           </button>
         </div>
       )}
-      {pending && <p role="status">Loading workspace records…</p>}
-      {error && <p role="alert">{errorText(error)}</p>}
-      {view === "Overview" && !error && !pending && (
-        <div className="metrics">
-          {(
-            [
-              ["Domains", domains.data?.length],
-              ["Agents", inboxes.data?.length],
-              ["Messages", messages.data?.length],
-            ] as const
-          ).map(([name, count]) => (
-            <Link key={name} to="/workspace" search={{ view: name }}>
-              <small>{name}</small>
-              <strong>{count}</strong>
-            </Link>
-          ))}
-        </div>
+      {view === "Overview" && domains.data && inboxes.data && messages.data && (
+        <WorkspaceOverview
+          domains={domains.data}
+          agents={inboxes.data}
+          messages={messages.data}
+        />
       )}
-      {view === "Domains" && (
-        <>
-          {order && (
-            <OrderStatus api={api} getToken={getToken} orderId={order} />
-          )}
-          <div className="domain-tabs" role="group" aria-label="Domain options">
-            <button
-              className="secondary"
-              aria-pressed={domainTab === "bring"}
-              onClick={() => setDomainTab("bring")}
-            >
-              Bring my domain
-            </button>
-            <button
-              className="secondary"
-              aria-pressed={domainTab === "buy"}
-              onClick={() => setDomainTab("buy")}
-            >
-              Buy a domain
-            </button>
-          </div>
-          {domainTab === "buy" ? (
-            <DomainStore api={api} getToken={getToken} />
-          ) : (
-            <p>Enter the domain you own to get its DNS setup instructions.</p>
-          )}
-        </>
-      )}
-      {view === "Agents" && (
-        <p>
-          Give your agent a name. EachID creates its inbox at @inbox.eachid.dev.
-        </p>
-      )}
-      {(["Domains", "Agents", "Vault"] as Section[]).includes(view) &&
-        (view !== "Domains" || domainTab === "bring") && (
-          <form className="workspace-form" onSubmit={submit}>
-            {view === "Domains" && (
-              <label>
-                Domain
-                <input name="name" required placeholder="mail.example.com" />
-              </label>
-            )}
-            {view === "Agents" && (
-              <>
-                <label>
-                  Agent name
-                  <input name="name" required maxLength={100} />
-                </label>
-                <label className="custom-domain-option">
-                  <input
-                    type="checkbox"
-                    checked={customAddress}
-                    onChange={(event) => setCustomAddress(event.target.checked)}
-                  />
-                  Use a verified custom domain
-                </label>
-                {customAddress && (
-                  <>
-                    <label>
-                      Inbox address
-                      {domain ? (
-                        <span>
-                          <input
-                            name="localPart"
-                            required
-                            maxLength={64}
-                            placeholder="research"
-                            aria-label="Mailbox name"
-                          />{" "}
-                          @{domain}
-                        </span>
-                      ) : (
-                        <input type="email" name="email" required />
-                      )}
-                    </label>
-                    {!domain && (
-                      <label>
-                        Agent label
-                        <input name="agent" required maxLength={100} />
-                      </label>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-            {view === "Vault" && (
-              <>
-                <label>
-                  Label
-                  <input name="label" required />
-                </label>
-                <label>
-                  Secret
-                  <input
-                    name="value"
-                    type="password"
-                    required
-                    autoComplete="new-password"
-                  />
-                </label>
-              </>
-            )}
-            <button className="primary" disabled={saving}>
-              {view === "Domains"
-                ? "Add domain"
-                : view === "Agents"
-                  ? "Create agent"
-                  : "Store secret"}
-            </button>
-          </form>
-        )}
-      {operationError && <p role="alert">{operationError}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {values && values.length === 0 && (
-        <p>No {view === "Vault" ? "vault entries" : view.toLowerCase()} yet.</p>
-      )}
-      <div className="records">
-        {view === "Domains" &&
-          domains.data?.map((d) => (
-            <DomainConnection
-              key={d.id}
-              domain={d}
+      {view !== "Overview" && (
+        <div className="ws-sections">
+          {view !== "Messages" && (
+            <WorkspaceEditor
+              view={view}
               api={api}
               getToken={getToken}
+              domain={domain}
+              order={order}
+              onSaved={async () => {
+                await queries[view].refetch();
+              }}
             />
-          ))}
-        {view === "Agents" &&
-          inboxes.data?.map((i) => (
-            <article key={i.id}>
-              <h3>{i.name}</h3>
-              <p>
-                {i.email} · {i.agent}
-              </p>
-              {i.forwardingAddress && (
-                <p>
-                  Forwarding destination for <strong>{i.email}</strong>
-                  {" · "}
-                  <code>{i.forwardingAddress}</code>.
-                </p>
+          )}
+          <section className="ws-card ws-collection">
+            <div className="ws-card-heading">
+              <h2>{collectionTitles[view]}</h2>
+              {values && (
+                <span
+                  className="ws-count"
+                  aria-label={values.length + " records"}
+                >
+                  {values.length}
+                </span>
               )}
-              <Link to="/workspace" search={{ view: "Messages", inbox: i.id }}>
-                Open inbox
-              </Link>
-            </article>
-          ))}
-        {view === "Messages" &&
-          messages.data?.map((m) => (
-            <article key={m.id}>
-              <button className="secondary" onClick={() => setMessageId(m.id)}>
-                {m.subject || "(No subject)"}
-              </button>
-              <p>
-                {m.sender} → {m.recipient} ·{" "}
-                {new Date(m.receivedAt).toLocaleString()}
-              </p>
-            </article>
-          ))}
-        {view === "Messages" && messageId && (
-          <article aria-label="Message detail">
-            <button onClick={() => setMessageId(null)}>Close message</button>
-            {message.isLoading && <p>Loading message…</p>}
-            {message.error && <p role="alert">{errorText(message.error)}</p>}
-            {message.data && (
-              <>
-                <h3>{message.data.subject}</h3>
-                <pre>{message.data.text}</pre>
-                {message.data.truncated && <p>Message text was truncated.</p>}
-              </>
+            </div>
+            {values && values.length === 0 && (
+              <div className="ws-empty">
+                <Icon size={24} />
+                <p>
+                  No {view === "Vault" ? "vault entries" : view.toLowerCase()}{" "}
+                  yet.
+                </p>
+              </div>
             )}
-          </article>
-        )}
-        {view === "Vault" &&
-          vault.data?.map((v) => <VaultEntry key={v.id} entry={v} />)}
-      </div>
+            <div className="records">
+              {view === "Domains" &&
+                domains.data?.map((d) => (
+                  <DomainConnection
+                    key={d.id}
+                    domain={d}
+                    api={api}
+                    getToken={getToken}
+                  />
+                ))}
+              {view === "Agents" &&
+                inboxes.data?.map((i) => (
+                  <article key={i.id}>
+                    <div className="ws-record-heading">
+                      <Inbox size={17} />
+                      <h3>{i.name}</h3>
+                    </div>
+                    <p className="ws-address">{i.email}</p>
+                    {i.agent !== i.name && <p>Agent label · {i.agent}</p>}
+                    {i.forwardingAddress && (
+                      <p>
+                        Forwarding destination for <strong>{i.email}</strong>
+                        {" · "}
+                        <code>{i.forwardingAddress}</code>.
+                      </p>
+                    )}
+                    <Link
+                      className="ws-link"
+                      to="/workspace"
+                      search={{ view: "Messages", inbox: i.id }}
+                    >
+                      Open inbox <ArrowRight size={15} />
+                    </Link>
+                  </article>
+                ))}
+              {view === "Messages" &&
+                messages.data?.map((m) => (
+                  <article key={m.id}>
+                    <button
+                      type="button"
+                      className="ws-message-link"
+                      aria-expanded={m.id === messageId}
+                      onClick={() => setMessageId(m.id)}
+                    >
+                      <Mail size={16} />
+                      {m.subject || "(No subject)"}
+                    </button>
+                    <p>
+                      {m.sender} → {m.recipient} ·{" "}
+                      {new Date(m.receivedAt).toLocaleString()}
+                    </p>
+                    {m.id === messageId && (
+                      <section
+                        className="ws-message-detail"
+                        aria-label="Message detail"
+                      >
+                        <button
+                          type="button"
+                          className="ws-link"
+                          onClick={() => setMessageId(null)}
+                        >
+                          Close message
+                        </button>
+                        {message.isLoading && (
+                          <p role="status">Loading message…</p>
+                        )}
+                        {message.error && (
+                          <p role="alert">{errorText(message.error)}</p>
+                        )}
+                        {message.data && (
+                          <>
+                            <pre>{message.data.text}</pre>
+                            {message.data.truncated && (
+                              <p>Message text was truncated.</p>
+                            )}
+                          </>
+                        )}
+                      </section>
+                    )}
+                  </article>
+                ))}
+              {view === "Vault" &&
+                vault.data?.map((v) => <VaultEntry key={v.id} entry={v} />)}
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

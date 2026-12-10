@@ -10,10 +10,18 @@ const config = defineConfig({
   resolve: { tsconfigPaths: true },
   ssr: { noExternal: ["zod"] },
   plugins: [
-    { name: "eachid-discovery-assets", configResolved: generateDiscoveryAssets },
+    {
+      name: "eachid-discovery-assets",
+      configResolved: generateDiscoveryAssets,
+    },
     tailwind(),
     tanstackStart({
-      pages: [{ path: "/" }, { path: "/docs" }, { path: "/workspace" }],
+      pages: [
+        { path: "/" },
+        { path: "/docs" },
+        { path: "/pricing" },
+        { path: "/workspace" },
+      ],
       prerender: { enabled: true, crawlLinks: false },
     }),
     viteReact(),

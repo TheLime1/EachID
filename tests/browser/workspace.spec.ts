@@ -14,6 +14,7 @@ test("workspace navigation leads to Clerk access", async ({ page }) => {
     page.getByRole("banner").getByRole("link", { name: "EachID home" }),
   ).toHaveText("EachID");
   await page.getByRole("link", { name: "Explore workspace" }).click();
+  await expect(page).toHaveURL(/workspace\?view=Overview/);
   await expect(
     page.getByRole("heading", { name: "Workspace access" }),
   ).toBeVisible();
@@ -41,4 +42,16 @@ test("domain deep link and workspace API reference work on mobile", async ({
     page.getByText("EachID workspace API", { exact: true }).first(),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("pricing is reachable on mobile and preserves the domain workspace link", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Pricing" }).click();
+  await expect(page).toHaveTitle("Pricing · EachID");
+  await expect(page.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();
+  await expect(page.getByText("Pricing to be announced")).toBeVisible();
+  await page.getByRole("link", { name: "Explore domains" }).click();
+  await expect(page).toHaveURL(/workspace\?view=Domains/);
+  await expect(page.getByRole("heading", { name: "Workspace access" })).toBeVisible();
 });

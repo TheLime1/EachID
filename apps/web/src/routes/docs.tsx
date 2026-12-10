@@ -6,8 +6,8 @@ const Reference = lazy(() =>
   })),
 );
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
-import { Brand } from "../components/brand";
+
+import { SiteHeader } from "../components/site-chrome";
 export const Route = createFileRoute("/docs")({ component: Docs });
 const guides = [
   [
@@ -71,21 +71,17 @@ const guides = [
     "from packages.python.eachid import list_identities\n\nfor identity in list_identities():\n    print(identity[\"email\"])",
   ],
 ];
+const guideAnchor = (title: string) => title.toLowerCase().replaceAll(" ", "-");
 const toc = guides.map(([title]) => ({
   title,
-  url: "#" + title.toLowerCase().replace(/ /g, "-"),
+  url: "#" + guideAnchor(title),
   depth: 2,
 }));
 function Docs() {
   const [reference, setReference] = useState(false);
   return (
     <>
-      <header className="top">
-        <Brand />
-        <a className="nav-action" href="/workspace">
-          Open workspace <ArrowUpRight size={15} />
-        </a>
-      </header>
+      <SiteHeader current="Developers" />
       <main className="guide">
         <div className="eyebrow">DEVELOPER GUIDE</div>
         <h1>Connect to EachID.</h1>
@@ -105,14 +101,14 @@ function Docs() {
         </AnchorProvider>
         {guides.map(([title, body, code]) => (
           <section key={title}>
-            <h2 id={toc.find((item) => item.title === title)!.url.slice(1)}>
+            <h2 id={guideAnchor(title)}>
               {title}
             </h2>
             <p>{body}</p>
-            <pre>{code}</pre>
+            <pre tabIndex={0} role="group" aria-label={title + " example"}>{code}</pre>
           </section>
         ))}
-        <button className="primary" onClick={() => setReference(!reference)}>
+        <button type="button" className="primary" onClick={() => setReference(!reference)}>
           {reference ? "Close API reference" : "Explore API reference"}
         </button>{" "}
         <a className="secondary" href="/openapi.json">
