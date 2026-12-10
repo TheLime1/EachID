@@ -1,11 +1,11 @@
 {
-  "name": "@eashid/api",
+  "name": "@eachid/api",
   "scripts": {
     "dev": "bun run --hot src/index.ts"
   },
   "dependencies": {
     "@clerk/backend": "^3.36.2",
-    "@eashid/contracts": "workspace:*",
+    "@eachid/contracts": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
     "@sentry/bun": "^11.23.0",
     "@whop/sdk": "^2.8.1",

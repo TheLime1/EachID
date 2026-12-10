@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { Command } from "commander";
-import { identities } from "@eashid/contracts";
-const program = new Command().name("eashid");
+import { identities } from "@eachid/contracts";
+const program = new Command().name("eachid");
 program
   .command("identities")
   .description("List fixture identities")

@@ -1,9 +1,9 @@
 {
-  "name": "eashid",
+  "name": "eachid",
   "private": true,
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev --filter=@eashid/web",
+    "dev": "turbo run dev --filter=@eachid/web",
     "check": "tsc --noEmit",
     "test": "bun test apps/api",
     "preview": "bun apps/web/serve.ts",

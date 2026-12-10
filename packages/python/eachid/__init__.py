@@ -1,4 +1,4 @@
-"""Reader for the local EashID demo API."""
+"""Reader for the local EachID demo API."""
 import json
 from urllib.request import urlopen
 

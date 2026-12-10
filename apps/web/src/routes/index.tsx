@@ -49,7 +49,7 @@ function Passport() {
       </div>
       <div className="passport">
         <div className="pass-top">
-          <ScanLine size={20} /> EashID <small>VIRTUAL ID</small>
+          <ScanLine size={20} /> EachID <small>VIRTUAL ID</small>
         </div>
         <div className="pass-main">
           <div className="print">

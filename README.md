@@ -1,4 +1,4 @@
-# EashID
+# EachID
 A static walkthrough of a customer-owned identity workspace for agents. Explore domains, inbound inboxes, account records, vault metadata, agents, integrations and settings with fictional Atlas Studio data.
 
 ## Run locally
@@ -22,7 +22,7 @@ Open port 3000. The self-contained site is in `apps/web/dist/client`, with prere
 - `bun run --cwd apps/api dev` serves fixture identities at `http://127.0.0.1:3100/v1/identities`. Its OpenAPI description ships with the static docs.
 - `bun packages/cli/index.ts identities --json` prints the same fixture set.
 - `bun packages/mcp/index.ts` exposes the read-only demo identity list over stdio.
-- TypeScript and Python clients are in `packages/sdk` and `packages/python`. An installable agent guide lives in `skills/eashid`.
+- TypeScript and Python clients are in `packages/sdk` and `packages/python`. An installable agent guide lives in `skills/eachid`.
 
 ## Verification
 ```sh
@@ -37,7 +37,7 @@ Set `CHROMIUM_PATH` to use an existing Chromium executable. GitHub Actions runs 
 
 ## Deployment
 
-The [live site](https://web-production-54430a4d.up.railway.app) runs in the EashID project's `web` service in the `civian` Railway workspace. On pushes to `main`, Railway waits for GitHub Actions to pass, builds with `bun run build`, starts the server with `bun run preview` and checks `/` before routing traffic to the new release.
+The [live site](https://web-production-54430a4d.up.railway.app) runs in the EachID project's `web` service in the `civian` Railway workspace. On pushes to `main`, Railway waits for GitHub Actions to pass, builds with `bun run build`, starts the server with `bun run preview` and checks `/` before routing traffic to the new release.
 
 ## Integration status
 The demo runs without environment variables. It reads fixtures from `packages/contracts` and performs filtering in the browser. Clerk is the intended workspace account provider and Whop handles future billing. Their SDKs are installed for subsequent implementation. Live sign-in, subscriptions, registrar purchases, DNS, inbound delivery, verification, credential encryption, API authorization and account mutations still require backend implementation and provider configuration. Vault rows contain metadata only.

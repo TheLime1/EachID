@@ -24,7 +24,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { identities, messages, accounts } from "@eashid/contracts";
+import { identities, messages, accounts } from "@eachid/contracts";
 import { Brand } from "../components/brand";
 
 const sections = {
@@ -107,7 +107,7 @@ const rows: Record<Section, RecordRow[]> = {
       "Workspace",
       "Atlas Studio",
       "Demo",
-      "Sample workspace for exploring EashID.",
+      "Sample workspace for exploring EachID.",
     ],
     [
       "Account management",

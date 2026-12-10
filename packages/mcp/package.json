@@ -2,11 +2,11 @@
   "devDependencies": {
     "@types/bun": "latest"
   },
-  "name": "@eashid/mcp",
+  "name": "@eachid/mcp",
   "private": true,
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
-    "@eashid/contracts": "workspace:*"
+    "@eachid/contracts": "workspace:*"
   },
   "exports": "./index.ts"
 }

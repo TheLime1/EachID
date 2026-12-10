@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "eashid",
+      "name": "eachid",
       "devDependencies": {
         "@playwright/test": "^1.65.2",
         "@types/bun": "latest",
@@ -15,10 +15,10 @@
       },
     },
     "apps/api": {
-      "name": "@eashid/api",
+      "name": "@eachid/api",
       "dependencies": {
         "@clerk/backend": "^3.36.2",
-        "@eashid/contracts": "workspace:*",
+        "@eachid/contracts": "workspace:*",
         "@opentelemetry/api": "^1.10.0",
         "@sentry/bun": "^11.23.0",
         "@whop/sdk": "^2.8.1",
@@ -34,10 +34,10 @@
       },
     },
     "apps/web": {
-      "name": "@eashid/web",
+      "name": "@eachid/web",
       "dependencies": {
         "@clerk/tanstack-react-start": "^1.7.28",
-        "@eashid/contracts": "workspace:*",
+        "@eachid/contracts": "workspace:*",
         "@fontsource-variable/geist": "latest",
         "@fontsource-variable/jetbrains-mono": "latest",
         "@fontsource-variable/space-grotesk": "latest",
@@ -71,9 +71,9 @@
       },
     },
     "packages/cli": {
-      "name": "@eashid/cli",
+      "name": "@eachid/cli",
       "dependencies": {
-        "@eashid/contracts": "workspace:*",
+        "@eachid/contracts": "workspace:*",
         "commander": "latest",
       },
       "devDependencies": {
@@ -81,7 +81,7 @@
       },
     },
     "packages/contracts": {
-      "name": "@eashid/contracts",
+      "name": "@eachid/contracts",
       "dependencies": {
         "zod": "latest",
       },
@@ -90,9 +90,9 @@
       },
     },
     "packages/mcp": {
-      "name": "@eashid/mcp",
+      "name": "@eachid/mcp",
       "dependencies": {
-        "@eashid/contracts": "workspace:*",
+        "@eachid/contracts": "workspace:*",
         "@modelcontextprotocol/sdk": "latest",
       },
       "devDependencies": {
@@ -100,9 +100,9 @@
       },
     },
     "packages/sdk": {
-      "name": "@eashid/sdk",
+      "name": "@eachid/sdk",
       "dependencies": {
-        "@eashid/contracts": "workspace:*",
+        "@eachid/contracts": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "latest",
@@ -204,17 +204,17 @@
 
     "@drizzle-team/brocli": ["@drizzle-team/brocli@0.10.2", "", {}, "sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w=="],
 
-    "@eashid/api": ["@eashid/api@workspace:apps/api"],
+    "@eachid/api": ["@eachid/api@workspace:apps/api"],
 
-    "@eashid/cli": ["@eashid/cli@workspace:packages/cli"],
+    "@eachid/cli": ["@eachid/cli@workspace:packages/cli"],
 
-    "@eashid/contracts": ["@eashid/contracts@workspace:packages/contracts"],
+    "@eachid/contracts": ["@eachid/contracts@workspace:packages/contracts"],
 
-    "@eashid/mcp": ["@eashid/mcp@workspace:packages/mcp"],
+    "@eachid/mcp": ["@eachid/mcp@workspace:packages/mcp"],
 
-    "@eashid/sdk": ["@eashid/sdk@workspace:packages/sdk"],
+    "@eachid/sdk": ["@eachid/sdk@workspace:packages/sdk"],
 
-    "@eashid/web": ["@eashid/web@workspace:apps/web"],
+    "@eachid/web": ["@eachid/web@workspace:apps/web"],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 

@@ -1,5 +1,5 @@
 {
-  "name": "@eashid/web",
+  "name": "@eachid/web",
   "private": true,
   "type": "module",
   "imports": {
@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@clerk/tanstack-react-start": "^1.7.28",
-    "@eashid/contracts": "workspace:*",
+    "@eachid/contracts": "workspace:*",
     "@fontsource-variable/geist": "latest",
     "@fontsource-variable/jetbrains-mono": "latest",
     "@fontsource-variable/space-grotesk": "latest",

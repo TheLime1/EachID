@@ -1,4 +1,4 @@
-import { identitySchema } from "@eashid/contracts";
+import { identitySchema } from "@eachid/contracts";
 export async function listIdentities(baseUrl: string) {
   const response = await fetch(new URL("/v1/identities", baseUrl));
   if (!response.ok)

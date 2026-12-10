@@ -28,7 +28,7 @@ const guides = [
   [
     "SDKs",
     "Point either SDK at the local API. The Python client uses the standard library.",
-    'import { listIdentities } from "@eashid/sdk"\nawait listIdentities("http://127.0.0.1:3100")\n\n# Python from the repository root\nfrom packages.python.eashid import list_identities\nprint(list_identities())',
+    'import { listIdentities } from "@eachid/sdk"\nawait listIdentities("http://127.0.0.1:3100")\n\n# Python from the repository root\nfrom packages.python.eachid import list_identities\nprint(list_identities())',
   ],
 ];
 const toc = guides.map(([title]) => ({
@@ -48,7 +48,7 @@ function Docs() {
       </header>
       <main className="guide">
         <div className="eyebrow">DEVELOPER GUIDE</div>
-        <h1>Connect to EashID.</h1>
+        <h1>Connect to EachID.</h1>
         <p>
           Explore the same sample identities through the local API, CLI, and MCP
           server.

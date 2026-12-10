@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import api from "./index";
-import { identities, identitySchema } from "@eashid/contracts";
+import { identities, identitySchema } from "@eachid/contracts";
 test("versioned demo endpoint returns the fixture identities", async () => {
   const res = await api.fetch(new Request("http://localhost/v1/identities"));
   expect(res.status).toBe(200);
