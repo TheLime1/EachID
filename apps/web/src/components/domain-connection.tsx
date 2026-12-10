@@ -153,11 +153,31 @@ export function DomainConnection({
       {open && (
         <div className="dns-setup">
           {domain.verifiedAt ? (
-            <p>
-              Under Agents, create a custom inbox on this domain. Add a
-              forwarder for that address at your mail provider using the
-              destination shown on the agent.
-            </p>
+            <div>
+              <p>
+                Create an inbox above. At your mail provider, forward that one
+                address to the destination shown on the agent.
+              </p>
+              {setup.data?.provider.name === "Namecheap" &&
+                setup.data.zone === domain.name && (
+                  <p>
+                    If you use Namecheap Email Forwarding, open{" "}
+                    <a
+                      className="copy-field"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={
+                        "https://ap.www.namecheap.com/domains/domaincontrolpanel/" +
+                        domain.name +
+                        "/domain"
+                      }
+                    >
+                      Redirect Email ↗
+                    </a>
+                    and select <strong>Add Forwarder</strong>.
+                  </p>
+                )}
+            </div>
           ) : (
             <>
               {setup.data?.automatic && (
