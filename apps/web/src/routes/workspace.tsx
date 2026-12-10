@@ -1,19 +1,12 @@
 import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
-import {
-  ClerkProvider,
-  CreateOrganization,
-  OrganizationSwitcher,
-  SignIn,
-  UserButton,
-  useAuth,
-} from "@clerk/react";
+import { ClerkProvider, SignIn, UserButton, useAuth } from "@clerk/react";
 import {
   QueryClient,
   QueryClientProvider,
   useMutation,
   useQuery,
 } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowUpRight,
   Globe2,
@@ -28,7 +21,7 @@ import { Brand } from "../components/brand";
 const sections = {
   Overview: LayoutDashboard,
   Domains: Globe2,
-  Inboxes: Inbox,
+  Agents: Inbox,
   Messages: Mail,
   Vault: KeyRound,
 };
@@ -39,9 +32,11 @@ export const Route = createFileRoute("/workspace")({
       ? { inbox: s.inbox }
       : {}),
     view:
-      typeof s.view === "string" && Object.hasOwn(sections, s.view)
-        ? (s.view as Section)
-        : "Overview",
+      s.view === "Inboxes"
+        ? "Agents"
+        : typeof s.view === "string" && Object.hasOwn(sections, s.view)
+          ? (s.view as Section)
+          : "Agents",
   }),
   component: Workspace,
 });
@@ -80,14 +75,17 @@ function Workspace() {
   const hydrated = useHydrated();
   const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
   const [open, setOpen] = useState(false);
-  if (!hydrated || !open)
+  if (!hydrated || (!open && !sessionStorage.getItem("eachid.workspace.open")))
     return (
       <Gate>
-        <p>
-          Sign in with Clerk to manage your organization’s inboxes, domains and
-          vault.
-        </p>
-        <button className="primary" onClick={() => setOpen(true)}>
+        <p>Sign in with Clerk to create agents and manage their inboxes.</p>
+        <button
+          className="primary"
+          onClick={() => {
+            sessionStorage.setItem("eachid.workspace.open", "1");
+            setOpen(true);
+          }}
+        >
           Continue to workspace
         </button>
       </Gate>
@@ -107,7 +105,7 @@ function Workspace() {
   );
 }
 function Session() {
-  const { isLoaded, isSignedIn, userId, orgId } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
   const search = Route.useSearch();
   const returnTo = "/workspace?" + new URLSearchParams(search).toString();
   if (!isLoaded)
@@ -126,20 +124,9 @@ function Session() {
         />
       </Gate>
     );
-  if (!orgId)
-    return (
-      <Gate>
-        <p>Choose or create an organization.</p>
-        <OrganizationSwitcher hidePersonal />
-        <CreateOrganization
-          routing="hash"
-          afterCreateOrganizationUrl={returnTo}
-        />
-      </Gate>
-    );
-  return <OrganizationWorkspace key={userId + ":" + orgId} />;
+  return <DeveloperWorkspace key={userId} />;
 }
-function OrganizationWorkspace() {
+function DeveloperWorkspace() {
   const { getToken } = useAuth();
   const [tokenNotice, setTokenNotice] = useState("");
   async function copySession() {
@@ -189,7 +176,6 @@ function OrganizationWorkspace() {
         </aside>
         <div className="work">
           <div className="work-bar">
-            <OrganizationSwitcher hidePersonal />
             <button className="secondary" onClick={copySession}>
               Copy CLI session token
             </button>
@@ -250,8 +236,9 @@ function VaultEntry({ entry }: { entry: Entry }) {
 }
 function Panel({ view }: { view: Section }) {
   const { inbox } = Route.useSearch();
-  const { getToken, orgRole } = useAuth();
-  const admin = orgRole === "org:admin";
+  const { getToken } = useAuth();
+  const [customAddress, setCustomAddress] = useState(false);
+  const createAttempt = useRef<{ name: string; key: string } | null>(null);
   const call = <T,>(path: string, method = "GET", body?: unknown) =>
     workspaceRequest<T>(api, getToken, path, method, body);
   const domains = useQuery({
@@ -262,7 +249,7 @@ function Panel({ view }: { view: Section }) {
   const inboxes = useQuery({
     queryKey: ["inboxes"],
     queryFn: () => call<Identity[]>("/v1/identities"),
-    enabled: view === "Inboxes" || view === "Overview",
+    enabled: view === "Agents" || view === "Overview",
   });
   const messages = useQuery({
     queryKey: ["messages", inbox],
@@ -280,7 +267,7 @@ function Panel({ view }: { view: Section }) {
   const vault = useQuery({
     queryKey: ["vault"],
     queryFn: () => call<Entry[]>("/v1/vault"),
-    enabled: view === "Vault" && admin,
+    enabled: view === "Vault",
   });
   const [messageId, setMessageId] = useState<string | null>(null);
   const message = useQuery({
@@ -293,7 +280,7 @@ function Panel({ view }: { view: Section }) {
   });
   const queries = {
     Domains: domains,
-    Inboxes: inboxes,
+    Agents: inboxes,
     Messages: messages,
     Vault: vault,
   };
@@ -320,12 +307,31 @@ function Panel({ view }: { view: Section }) {
     try {
       const path = {
         Domains: "/v1/domains",
-        Inboxes: "/v1/identities",
+        Agents: "/v1/identities",
         Vault: "/v1/vault",
-      }[view as "Domains" | "Inboxes" | "Vault"];
-      await call(path, "POST", values);
+      }[view as "Domains" | "Agents" | "Vault"];
+      if (view === "Agents" && !customAddress) {
+        const name = String(values.name ?? "").trim();
+        if (createAttempt.current?.name !== name)
+          createAttempt.current = { name, key: crypto.randomUUID() };
+        const identity = await workspaceRequest<Identity>(
+          api,
+          getToken,
+          "/v1/agents",
+          "POST",
+          { name },
+          undefined,
+          createAttempt.current.key,
+        );
+        createAttempt.current = null;
+        setNotice(
+          identity.name + " created with inbox " + identity.email + ".",
+        );
+      } else {
+        await call(path, "POST", values);
+        setNotice("Saved.");
+      }
       form.reset();
-      setNotice("Saved.");
       await refresh();
     } catch (e) {
       setOperationError(errorText(e));
@@ -334,17 +340,13 @@ function Panel({ view }: { view: Section }) {
     }
   }
   const current =
-    view === "Overview"
-      ? [domains, inboxes, messages]
-      : view === "Vault" && !admin
-        ? []
-        : [queries[view]];
+    view === "Overview" ? [domains, inboxes, messages] : [queries[view]];
   const pending = current.some((q) => q.isLoading),
     error = current.find((q) => q.error)?.error;
   const values =
     view === "Domains"
       ? domains.data
-      : view === "Inboxes"
+      : view === "Agents"
         ? inboxes.data
         : view === "Messages"
           ? messages.data
@@ -377,7 +379,7 @@ function Panel({ view }: { view: Section }) {
           {(
             [
               ["Domains", domains.data?.length],
-              ["Inboxes", inboxes.data?.length],
+              ["Agents", inboxes.data?.length],
               ["Messages", messages.data?.length],
             ] as const
           ).map(([name, count]) => (
@@ -394,68 +396,75 @@ function Panel({ view }: { view: Section }) {
           ownership.
         </p>
       )}
-      {view === "Inboxes" && (
+      {view === "Agents" && (
         <p>
-          Create inboxes on verified domains. Configure inbound email routing
-          for delivery.
+          Give your agent a name. EachID creates its inbox at @inbox.eachid.dev.
         </p>
       )}
-      {admin &&
-        (["Domains", "Inboxes", "Vault"] as Section[]).includes(view) && (
-          <form className="workspace-form" onSubmit={submit}>
-            {view === "Domains" && (
+      {(["Domains", "Agents", "Vault"] as Section[]).includes(view) && (
+        <form className="workspace-form" onSubmit={submit}>
+          {view === "Domains" && (
+            <label>
+              Domain
+              <input name="name" required placeholder="mail.example.com" />
+            </label>
+          )}
+          {view === "Agents" && (
+            <>
               <label>
-                Domain
-                <input name="name" required placeholder="mail.example.com" />
+                Agent name
+                <input name="name" required maxLength={100} />
               </label>
-            )}
-            {view === "Inboxes" && (
-              <>
-                <label>
-                  Name
-                  <input name="name" required maxLength={100} />
-                </label>
-                <label>
-                  Inbox address
-                  <input type="email" name="email" required />
-                </label>
-                <label>
-                  Agent
-                  <input name="agent" required maxLength={100} />
-                </label>
-              </>
-            )}
-            {view === "Vault" && (
-              <>
-                <label>
-                  Label
-                  <input name="label" required />
-                </label>
-                <label>
-                  Secret
-                  <input
-                    name="value"
-                    type="password"
-                    required
-                    autoComplete="new-password"
-                  />
-                </label>
-              </>
-            )}
-            <button className="primary" disabled={saving}>
-              {view === "Domains"
-                ? "Add domain"
-                : view === "Inboxes"
-                  ? "Create inbox"
-                  : "Store secret"}
-            </button>
-          </form>
-        )}
+              <label className="custom-domain-option">
+                <input
+                  type="checkbox"
+                  checked={customAddress}
+                  onChange={(event) => setCustomAddress(event.target.checked)}
+                />
+                Use a verified custom domain
+              </label>
+              {customAddress && (
+                <>
+                  <label>
+                    Inbox address
+                    <input type="email" name="email" required />
+                  </label>
+                  <label>
+                    Agent label
+                    <input name="agent" required maxLength={100} />
+                  </label>
+                </>
+              )}
+            </>
+          )}
+          {view === "Vault" && (
+            <>
+              <label>
+                Label
+                <input name="label" required />
+              </label>
+              <label>
+                Secret
+                <input
+                  name="value"
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                />
+              </label>
+            </>
+          )}
+          <button className="primary" disabled={saving}>
+            {view === "Domains"
+              ? "Add domain"
+              : view === "Agents"
+                ? "Create agent"
+                : "Store secret"}
+          </button>
+        </form>
+      )}
       {operationError && <p role="alert">{operationError}</p>}
       {notice && <p role="status">{notice}</p>}
-      {view === "Vault" && !admin && (
-        <p>An organization administrator can manage vault entries.</p>
-      )}
       {values && values.length === 0 && (
         <p>No {view === "Vault" ? "vault entries" : view.toLowerCase()} yet.</p>
       )}
@@ -479,25 +488,23 @@ function Panel({ view }: { view: Section }) {
                       <code>{d.verification.value}</code>
                     </dd>
                   </dl>
-                  {admin && (
-                    <button
-                      className="secondary"
-                      disabled={mutation.isPending}
-                      onClick={() =>
-                        mutation.mutate({
-                          path: "/v1/domains/" + d.id + "/verify",
-                        })
-                      }
-                    >
-                      Verify DNS
-                    </button>
-                  )}
+                  <button
+                    className="secondary"
+                    disabled={mutation.isPending}
+                    onClick={() =>
+                      mutation.mutate({
+                        path: "/v1/domains/" + d.id + "/verify",
+                      })
+                    }
+                  >
+                    Verify DNS
+                  </button>
                 </>
               )}
             </article>
           ))}
         {mutation.error && <p role="alert">{errorText(mutation.error)}</p>}
-        {view === "Inboxes" &&
+        {view === "Agents" &&
           inboxes.data?.map((i) => (
             <article key={i.id}>
               <h3>{i.name}</h3>
@@ -536,7 +543,6 @@ function Panel({ view }: { view: Section }) {
           </article>
         )}
         {view === "Vault" &&
-          admin &&
           vault.data?.map((v) => <VaultEntry key={v.id} entry={v} />)}
       </div>
     </main>

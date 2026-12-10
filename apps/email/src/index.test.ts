@@ -22,7 +22,7 @@ test("retries are idempotent per envelope recipient and MIME body", async () => 
   const send = async (url: URL, request: RequestInit) => {
     expect(url.href).toBe("https://api.example.test/internal/email");
     expect(new Headers(request.headers).get("authorization")).toBe("Bearer test-only");
-    expect(request.redirect).toBe("error");
+    expect(request.redirect).toBe("manual");
     records.push(JSON.parse(String(request.body)));
     return Response.json({ accepted: true }, { status: 201 });
   };
@@ -45,6 +45,14 @@ test("retries are idempotent per envelope recipient and MIME body", async () => 
   expect(a.text).toBe("private content\n");
   expect(a.truncated).toBe(false);
   expect(Object.keys(a).sort()).toEqual(["deliveryId", "receivedAt", "recipient", "sender", "subject", "text", "truncated"]);
+});
+
+test("managed delivery retains the full subaddress in the envelope recipient", async () => {
+  const address = "agent+7926d3bf-9657-41f9-bdaf-b55e4e3e7cc9@inbox.eachid.dev";
+  await receive(makeMessage("mail gateway", "Build completed", address), env, async (_url, request) => {
+    expect(JSON.parse(String(request.body)).recipient).toBe(address);
+    return Response.json({ accepted: true }, { status: 201 });
+  });
 });
 
 test("long plain text is truncated without splitting a surrogate pair", async () => {

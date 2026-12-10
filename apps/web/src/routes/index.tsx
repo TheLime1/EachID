@@ -21,12 +21,12 @@ const features = [
     Icon: Inbox,
     title: "Persistent inboxes",
     text: "Give each agent a dedicated address for inbound messages and account activity.",
-    view: "Inboxes",
+    view: "Agents",
   },
   {
     Icon: KeyRound,
     title: "Encrypted vault",
-    text: "Store workspace secrets with organization-scoped access.",
+    text: "Store encrypted secrets in your personal workspace.",
     view: "Vault",
   },
   {

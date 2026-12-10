@@ -25,21 +25,20 @@ export async function workspaceRequest<T>(
   method = "GET",
   data?: unknown,
   query?: URLSearchParams,
+  idempotencyKey?: string,
 ): Promise<T> {
   if (!/^\/v1\/[a-z0-9/-]+$/i.test(path))
     throw new Error("Invalid workspace API path.");
   const origin = apiOrigin(baseUrl);
   const token = await getToken();
-  if (!token)
-    throw new Error(
-      "Sign in and select an organization to access the workspace.",
-    );
+  if (!token) throw new Error("Sign in to your EachID developer account.");
   const url = new URL(path, origin);
   if (query) url.search = query.toString();
   const response = await fetch(url, {
     method,
     headers: {
       Authorization: "Bearer " + token,
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       ...(data === undefined ? {} : { "Content-Type": "application/json" }),
     },
     body: data === undefined ? undefined : JSON.stringify(data),

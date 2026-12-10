@@ -3,7 +3,7 @@ import { Command } from "commander";
 import { listIdentities, productionApi } from "@eachid/sdk";
 const program = new Command()
   .name("eachid")
-  .description("Access your EachID organization");
+  .description("Access your personal EachID workspace");
 program
   .command("identities")
   .description("List inbox identities")

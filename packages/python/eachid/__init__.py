@@ -1,4 +1,4 @@
-"""Read inbox identities in the active EachID organization."""
+"""Read inbox identities in your personal EachID workspace."""
 import json
 import os
 from urllib.parse import urlencode, urlsplit
@@ -17,7 +17,7 @@ def list_identities(base_url=None, token=None):
         raise ValueError("Use an HTTPS API origin or HTTP on localhost.")
     token = token or os.getenv("EACHID_TOKEN")
     if not token:
-        raise ValueError("Set EACHID_TOKEN to a Clerk session token for an active organization.")
+        raise ValueError("Set EACHID_TOKEN to your Clerk developer session token.")
     request = Request(f"{base.scheme}://{base.netloc}/v1/identities", headers={"Authorization": f"Bearer {token}"})
     with build_opener(_NoRedirect()).open(request, timeout=10) as response:
         identities = json.load(response)

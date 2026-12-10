@@ -8,6 +8,7 @@ import type { AppEnv, Database } from "./types";
 
 const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const challengePrefix = "_eachid.";
+export const managedDomain = "inbox.eachid.dev";
 
 export function normalizeDomain(input: string): string | null {
   const value = input.trim().replace(/\.$/, "");
@@ -89,6 +90,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch) {
       .safeParse(await c.req.json().catch(() => null));
     const name = body.success && normalizeDomain(body.data.name);
     if (!name) return c.json({ error: "Provide a valid domain name" }, 400);
+    if (name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 422);
     const workspaceId = c.get("workspaceId");
     const [created] = await db.insert(domains).values({
       workspaceId, name, challenge: randomBytes(32).toString("base64url"),
@@ -107,6 +109,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch) {
     const owned = and(eq(domains.workspaceId, c.get("workspaceId")), eq(domains.id, id.data));
     const [row] = await db.select().from(domains).where(owned);
     if (!row) return c.json({ error: "Domain not found" }, 404);
+    if (row.name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 422);
     let proven: boolean;
     try {
       proven = await hasOwnershipProof(domainView(row).verification, resolve);

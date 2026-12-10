@@ -4,13 +4,13 @@
 
 ## Connect a domain
 
-1. As an organization administrator, send `POST /v1/domains` with `{"name":"mail.example.com"}`. Publish the returned TXT record at the exact DNS name in `verification.name`.
+1. For a custom domain, send `POST /v1/domains` with `{"name":"mail.example.com"}`. Publish the returned TXT record at the exact DNS name in `verification.name`.
 2. Once the record is visible, send `POST /v1/domains/<id>/verify`. Create an inbox with `POST /v1/identities` on that verified domain.
 3. In the domain's Cloudflare zone, enable Email Routing for the chosen mail domain. Review the required MX and SPF records against any existing mail service. Create a routing rule for the chosen inbox with **Send to a Worker** targeting `eachid-email`. The Worker and the routing zone must be in the same Cloudflare account.
 
 Use a dedicated mail subdomain when existing addresses use a different MX provider. TXT verification proves ownership. Inbound SMTP begins once MX and the routing rule are active. [Cloudflare subdomain routing](https://developers.cloudflare.com/email-service/configuration/subdomains/) · [Routing rules](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/)
 
-For `inbox.eachid.dev`, provision one exact recipient per registered inbox. Cloudflare supports catch-all rules only at the zone apex. In **Email Routing → Routing rules → Create address**, enter the registered local part, select `inbox.eachid.dev`, choose **Send to a Worker**, select `eachid-email`, and save. Confirm the full address and action on the rules list. Removing the associated rule retires the recipient. The apex keeps its existing mail provider. [Cloudflare subdomain routing](https://developers.cloudflare.com/email-service/configuration/subdomains/)
+Managed inboxes use `agent+<uuid>@inbox.eachid.dev`. Enable subaddressing in Cloudflare Email Routing and create one literal `agent@inbox.eachid.dev` rule targeting the `eachid-email` Worker. The original envelope retains the UUID. The API accepts it only when it belongs to a provisioned inbox. [Cloudflare subaddressing](https://developers.cloudflare.com/email-service/configuration/email-routing-addresses/#subaddressing)
 
 ## Deployment
 

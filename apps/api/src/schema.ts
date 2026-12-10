@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   foreignKey,
   index,
   pgTable,
@@ -22,8 +23,19 @@ const envelopeColumns = () => ({
 
 export const workspaces = pgTable("workspaces", {
   id: uuid().primaryKey().defaultRandom(),
-  clerkOrganizationId: text("clerk_organization_id").notNull().unique(),
-});
+  clerkOrganizationId: text("clerk_organization_id").unique(),
+  clerkUserId: text("clerk_user_id").unique(),
+}, (t) => [
+  check("workspaces_one_owner", sql`num_nonnulls(${t.clerkUserId}, ${t.clerkOrganizationId}) = 1`),
+]);
+
+// Allocations survive inbox deletion so an old address can never belong to a new inbox.
+export const agentAllocations = pgTable("agent_allocations", {
+  id: uuid().primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+  requestKey: uuid("request_key"),
+  requestedName: text("requested_name").notNull(),
+}, (t) => [unique().on(t.workspaceId, t.requestKey)]);
 
 export const agentClients = pgTable(
   "agent_clients",
@@ -76,7 +88,7 @@ export const identities = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id),
-    domainId: uuid("domain_id").notNull(),
+    domainId: uuid("domain_id"),
     email: text().notNull(),
     name: text().notNull(),
     agent: text().notNull(),
@@ -87,6 +99,8 @@ export const identities = pgTable(
       foreignColumns: [domains.workspaceId, domains.id],
     }),
     unique().on(t.domainId, t.email),
+    index("identities_email").on(t.email),
+    check("identities_managed_address", sql`${t.domainId} is not null or ${t.email} = 'agent+' || ${t.id}::text || '@inbox.eachid.dev'`),
   ],
 );
 

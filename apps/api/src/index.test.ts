@@ -35,14 +35,14 @@ test("rejects unauthenticated clients, missing organizations, and non-admin writ
   const app = createApp({ db: unusedDb, origins: ["https://eachid.example"], kek: await randomKey(),
     ingestSecret: crypto.randomUUID(), authenticate: async (request) => {
       const bearer = request.headers.get("Authorization");
-      if (bearer === "Bearer no-org") return { orgId: null, orgRole: null };
-      if (bearer === "Bearer member") return { orgId: org, orgRole: "org:member" };
+      if (bearer === "Bearer no-org") return { userId: "u1", orgId: null, orgRole: null };
+      if (bearer === "Bearer member") return { userId: "u2", orgId: org, orgRole: "org:member" };
       return null;
     },
   });
   expect((await app.request("/v1/identities")).status).toBe(401);
-  expect((await app.request("/v1/identities", { headers: { Authorization: "Bearer no-org" } })).status).toBe(403);
-  expect((await app.request("/v1/identities", { method: "POST", headers: { Authorization: "Bearer member" } })).status).toBe(403);
+  expect((await app.request("/v1/identities", { headers: { Authorization: "Bearer no-org", "X-EachID-Workspace": "organization" } })).status).toBe(403);
+  expect((await app.request("/v1/identities", { method: "POST", headers: { Authorization: "Bearer member", "X-EachID-Workspace": "organization" } })).status).toBe(403);
   expect((await app.request("/internal/email", { method: "POST" })).status).toBe(401);
   const options = { method: "OPTIONS", headers: { Origin: "https://eachid.example", "Access-Control-Request-Method": "GET" } };
   expect((await app.request("/v1/messages", options)).headers.get("Access-Control-Allow-Origin")).toBe("https://eachid.example");

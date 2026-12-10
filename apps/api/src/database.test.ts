@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import postgres from "postgres";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app";
@@ -26,12 +26,14 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     token: string,
     method = "GET",
     body?: unknown,
+    headers: Record<string, string> = { "X-EachID-Workspace": "organization" },
   ) =>
     app.request(path, {
       method,
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
+        ...headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -56,9 +58,11 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       ingestSecret,
       authenticate: async (r) => {
         const token = r.headers.get("Authorization")?.slice(7);
-        if (token === "member") return { orgId: owner, orgRole: "org:member" };
+        if (token === "member") return { userId: "member-" + suffix, orgId: owner, orgRole: "org:member" };
+        if (token === "no-org") return { userId: "owner-" + suffix, orgId: null, orgRole: null };
         if (token === "owner" || token === "other")
           return {
+            userId: token + "-" + suffix,
             orgId: token === "owner" ? owner : other,
             orgRole: "org:admin",
           };
@@ -69,18 +73,21 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
 
   afterAll(async () => {
     try {
+      const ownWorkspace = or(inArray(workspaces.clerkOrganizationId, [owner, other]),
+        inArray(workspaces.clerkUserId, ["owner-" + suffix, "member-" + suffix, "other-" + suffix]));
       const ids = db
         .select({ id: workspaces.id })
         .from(workspaces)
-        .where(inArray(workspaces.clerkOrganizationId, [owner, other]));
+        .where(ownWorkspace);
       await db
         .delete(vaultEntries)
         .where(inArray(vaultEntries.workspaceId, ids));
       await db.delete(identities).where(inArray(identities.workspaceId, ids));
+      await db.delete(schema.agentAllocations).where(inArray(schema.agentAllocations.workspaceId, ids));
       await db.delete(domains).where(inArray(domains.workspaceId, ids));
       await db
         .delete(workspaces)
-        .where(inArray(workspaces.clerkOrganizationId, [owner, other]));
+        .where(ownWorkspace);
     } finally {
       await sql.end();
     }
@@ -116,6 +123,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
           .client_id,
       ).toBe(client.client_id);
       expect((await request("/v1/identities", access_token)).status).toBe(401);
+      expect((await request("/v1/messages", access_token, "GET", undefined, {})).status).toBe(401);
+      expect((await request("/v1/agents", access_token, "POST", { name: "Agent" }, {})).status).toBe(401);
       expect(
         (await request("/v1/agent-profile", access_token, "DELETE")).status,
       ).toBe(204);
@@ -128,6 +137,51 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         .delete(schema.agentClients)
         .where(eq(schema.agentClients.id, client.client_id));
     }
+  });
+
+  test("personal managed inboxes stay isolated across users and active organizations", async () => {
+    const key = crypto.randomUUID();
+    const create = (token: string, name: string, requestKey: string = key) =>
+      request("/v1/agents", token, "POST", { name }, { "Idempotency-Key": requestKey });
+    const personal = (path: string, token: string, method = "GET", body?: unknown) =>
+      request(path, token, method, body, {});
+    const orgCreate = await request("/v1/agents", "owner", "POST", { name: "Team" });
+    expect(orgCreate.status).toBe(403);
+    expect((await create("owner", "Test", "invalid")).status).toBe(400);
+    const responses = await Promise.all([create("owner", "Project"), create("no-org", "Project")]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
+    const [agent, duplicate] = await Promise.all(responses.map((r) => r.json()));
+    expect(duplicate).toEqual(agent);
+    expect(agent).toEqual({ id: agent.id, name: "Project", agent: "Project",
+      domain: "inbox.eachid.dev", email: `agent+${agent.id}@inbox.eachid.dev` });
+    expect((await create("owner", "Different")).status).toBe(409);
+    expect(await (await personal("/v1/identities", "member")).json()).toEqual([]);
+    const memberAgent = await create("member", "Project");
+    expect(memberAgent.status).toBe(201);
+    expect((await memberAgent.json()).email).not.toBe(agent.email);
+    expect(await (await personal("/v1/identities", "no-org")).json()).toEqual([agent]);
+    expect((await (await request("/v1/identities", "owner")).json()).some((row: { id: string }) => row.id === agent.id)).toBe(false);
+    expect((await personal("/v1/domains", "member", "POST", { name: "INBOX.EachID.dev." })).status).toBe(422);
+    expect((await personal("/v1/identities", "member", "POST", { name: "Mine", agent: "Mine", email: agent.email })).status).toBe(422);
+    expect((await personal("/v1/identities/" + agent.id, "member", "DELETE")).status).toBe(404);
+    const mail = { recipient: agent.email, sender: "team@example.test", deliveryId: "e".repeat(64),
+      subject: "Notes", text: "Personal inbox note", receivedAt: new Date().toISOString(), truncated: false };
+    expect((await request("/internal/email", ingestSecret, "POST", mail)).status).toBe(201);
+    expect((await request("/internal/email", ingestSecret, "POST", mail)).status).toBe(200);
+    const messagesPath = "/v1/messages?inbox=" + agent.id;
+    const [received] = await (await personal(messagesPath, "owner")).json();
+    expect(received.recipient).toBe(agent.email);
+    const detail = "/v1/messages/" + received.id;
+    expect((await (await personal(detail, "no-org")).json()).text).toBe(mail.text);
+    expect((await personal(detail, "member")).status).toBe(404);
+    expect((await request(detail, "owner")).status).toBe(404);
+    expect(await (await personal(messagesPath, "member")).json()).toEqual([]);
+    expect((await personal("/v1/identities/" + agent.id, "owner", "PATCH", { name: "Renamed" })).status).toBe(200);
+    expect(await (await create("owner", "Project")).json()).toEqual(agent);
+    expect((await personal("/v1/identities/" + agent.id, "owner", "DELETE")).status).toBe(204);
+    expect((await create("owner", "Project")).status).toBe(410);
+    expect((await request("/internal/email", ingestSecret, "POST", mail)).status).toBe(404);
+    expect((await (await personal("/v1/agents", "owner", "POST", { name: "Project" })).json()).email).not.toBe(agent.email);
   });
 
   test("stores scoped ciphertext, accepts only verified mail, and deduplicates Worker retries", async () => {

@@ -693,6 +693,7 @@ aside .selected {
 .gate > p { margin: 1rem 0 1.5rem; }
 .workspace-form { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin-block: 1.5rem; }
 .workspace-form label { display: grid; gap: .35rem; }
+.workspace-form .custom-domain-option { display: flex; align-items: center; gap: .5rem; align-self: center; }
 .workspace-form input { background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: .55rem; }
 .records article { margin-block: 1rem; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
 .records pre { white-space: pre-wrap; }

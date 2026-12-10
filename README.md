@@ -1,6 +1,6 @@
 # EachID
 
-EachID gives a Clerk organization its own verified domains, inbox identities, incoming messages and encrypted vault. Organization members can read their workspace's domains, identities and messages. The `org:admin` role is required to change workspace records or access the vault.
+Each Clerk user has a personal developer workspace. Open **Agents**, enter a name and choose **Create agent**. EachID assigns a unique inbox on `inbox.eachid.dev`. The developer can open each inbox, read incoming messages, manage custom domains and access their encrypted vault.
 
 | Service | Address |
 | --- | --- |
@@ -9,20 +9,20 @@ EachID gives a Clerk organization its own verified domains, inbox identities, in
 | Developer guide | [Documentation and OpenAPI explorer](https://eachid.dev/docs) |
 | Railway API | [Database readiness check](https://web-production-54430a4d.up.railway.app/health) · [Custom hostname](https://api.eachid.dev/health) |
 
-The frontend uses TanStack Start and React, with prerendered pages at `/`, `/workspace` and `/docs`. The Hono API runs on Bun and stores workspace data in Railway PostgreSQL through Drizzle. Clerk manages sign-in, organization selection and session tokens.
+The frontend uses TanStack Start and React, with prerendered pages at `/`, `/workspace` and `/docs`. The Hono API runs on Bun and stores workspace data in Railway PostgreSQL through Drizzle. Clerk manages developer sign-in and session tokens.
 
-## Register a domain and receive mail
+## Use your own inbox domain
 
-1. Sign in to the workspace and select or create an organization. As an administrator, open **Domains** and add the exact hostname that will follow `@` in your inbox addresses. Domain registration here records a claim to an existing domain you control.
+1. Sign in to your workspace. Open **Domains** and add the exact hostname that will follow `@` in your inbox addresses. Domain registration here records a claim to an existing domain you control.
 2. Publish the displayed TXT name and value at the domain's authoritative DNS provider. Select **Verify DNS** after propagation. EachID checks the full record through Cloudflare DNS over HTTPS. Keep the TXT record in place. A later verification that finds no matching record clears verified status.
-3. Open **Inboxes** and create an address on the verified hostname. To receive mail, configure Cloudflare Email Routing for that hostname, publish its prescribed MX and TXT records, and route the address to the `eachid-email` Email Worker. Preserve the existing MX records on any parent domain used by another mail provider.
+3. Open **Agents**, select **Use a verified custom domain**, and create an address on the verified hostname. To receive mail, configure Cloudflare Email Routing for that hostname, publish its prescribed MX and TXT records, and route the address to the `eachid-email` Email Worker. Preserve the existing MX records on any parent domain used by another mail provider.
 4. Send a message to the address and open **Messages**. The Worker accepts MIME messages up to 8 MiB and forwards the envelope, subject and up to 32,768 UTF-16 code units of plain text to the API. The detail view indicates truncation. For HTML-only mail, the Worker converts the body to readable text. Raw markup and attachments are discarded. Mail to an unknown recipient or an unverified domain is rejected.
 
-The canonical frontend hostname is `eachid.dev`. The intended inbound hostname is `inbox.eachid.dev`. The provider frontend URL above works independently of the custom-domain cutover. Inbound delivery requires active Cloudflare DNS delegation, Email Routing records, a Worker route, a verified EachID domain and an existing inbox at that hostname.
+Managed inboxes use the form `agent+<uuid>@inbox.eachid.dev`. Enable Cloudflare Email Routing subaddressing and route the base recipient `agent@inbox.eachid.dev` to the `eachid-email` Worker. The Worker uses the full envelope recipient to deliver mail to the assigned inbox.
 
 ## Develop locally
 
-Use Node 24, Bun 1.4.5, a development PostgreSQL database and a Clerk application with Organizations enabled. Install from the repository root with `bun install --frozen-lockfile`.
+Use Node 24, Bun 1.4.5, a development PostgreSQL database and a Clerk application that allows personal accounts. Install from the repository root with `bun install --frozen-lockfile`.
 
 Set the following in ignored `.env.local` files in the respective app directories, or supply them through the process environment.
 
@@ -49,18 +49,20 @@ Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` o
 
 ## Developer clients
 
-Agents can register a standalone profile without browser sign-in. The [authentication guide](https://eachid.dev/auth.md) documents registration, the OAuth client credentials grant, profile access and account closure. Agent profiles are independent of Clerk organizations.
+Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Existing organization records keep their ownership. Legacy API callers can opt into their active Clerk organization with `X-EachID-Workspace: organization`.
 
-The homepage and developer guide support `Accept: text/markdown`. Public resources include the [API catalog](https://eachid.dev/.well-known/api-catalog), [downloadable skills](https://eachid.dev/.well-known/agent-skills/index.json), [documentation search](https://eachid.dev/.well-known/search?q=authentication) and [remote documentation MCP endpoint](https://api.eachid.dev/mcp). The workspace CLI and local MCP server described below use a Clerk organization session.
+Agents can register a standalone profile without browser sign-in. The [authentication guide](https://eachid.dev/auth.md) documents registration, the OAuth client credentials grant, profile access and account closure. Agent profiles are separate from developer-owned inboxes.
 
-The CLI, Python client and MCP server read `EACHID_TOKEN` from their process environment. Supply a short-lived Clerk **session token** for a signed-in user with an active organization. Use **Copy CLI session token** in the workspace to copy a fresh token. Refresh it after expiration. `EACHID_API_URL` overrides the Railway API origin for local development.
+The homepage and developer guide support `Accept: text/markdown`. Public resources include the [API catalog](https://eachid.dev/.well-known/api-catalog), [downloadable skills](https://eachid.dev/.well-known/agent-skills/index.json), [documentation search](https://eachid.dev/.well-known/search?q=authentication) and [remote documentation MCP endpoint](https://api.eachid.dev/mcp). The workspace CLI and local MCP server described below use a personal Clerk session.
+
+The CLI, Python client and MCP server read `EACHID_TOKEN` from their process environment. Supply a short-lived Clerk **session token** for the signed-in developer. Use **Copy CLI session token** in the workspace to copy a fresh token. Refresh it after expiration. `EACHID_API_URL` overrides the Railway API origin for local development.
 
 ```sh
 bun packages/cli/index.ts identities --json
 bun packages/mcp/index.ts
 ```
 
-Configure an MCP client to launch the second command over stdio and inherit the two environment variables. Its read-only tool is `list_identities`. Each result includes an `inboxUrl` that opens incoming mail for that address in the signed-in workspace. The TypeScript client exports `listIdentities(baseUrl, token)` and `workspaceRequest`. The Python client exports `list_identities()`. The installable [agent guide](skills/eachid/SKILL.md) and [OpenAPI specification](apps/web/public/openapi.json) describe the same organization-scoped API.
+Configure an MCP client to launch the second command over stdio and inherit the two environment variables. Its read-only tool is `list_identities`. Each result includes an `inboxUrl` that opens incoming mail for that address in the signed-in workspace. The TypeScript client exports `listIdentities(baseUrl, token)` and `workspaceRequest`. The Python client exports `list_identities()`. The installable [agent guide](skills/eachid/SKILL.md) and [OpenAPI specification](apps/web/public/openapi.json) describe the same developer workspace API.
 
 ## Encryption and recovery
 
@@ -81,4 +83,4 @@ bunx playwright install chromium
 bun run test:browser
 ```
 
-Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It applies the migrations and checks organization isolation, domain revocation, duplicate delivery handling and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser. Whop remains provisioned for later billing work.
+Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It applies the migrations and checks personal and legacy organization isolation, domain revocation, duplicate delivery handling and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser. Whop remains provisioned for later billing work.

@@ -9,11 +9,11 @@ agent:
 
 ## About EachID
 
-EachID provides organization-scoped inbox identities on verified domains. Members read incoming mail in the workspace. Administrators manage domains, inbox registrations and encrypted vault entries.
+Each developer signs in with Clerk and opens a personal workspace. Create an agent with a name to get an inbox at `inbox.eachid.dev`. Open that inbox in the dashboard to read incoming mail.
 
 ## Start as an agent
 
-Read the [authentication guide](https://eachid.dev/auth.md) to register an independent agent profile and obtain a scoped access token. Public documentation and search are free to read. An organization member authorizes access to that organization's resources.
+Read the [authentication guide](https://eachid.dev/auth.md) to register an independent agent profile and obtain a scoped access token. Public documentation and search are free to read. A developer authorizes access to their own inboxes with a Clerk session.
 
 ## Discover the API
 

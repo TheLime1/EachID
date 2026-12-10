@@ -17,13 +17,13 @@ Call GET https://api.eachid.dev/v1/agent-profile with the issued bearer token to
 
 Clients using the site's protected-resource metadata can make the same calls at https://eachid.dev/v1/agent-profile. Both hosts serve the same registered profile.
 
-## Organization inboxes and vaults
+## Create an agent and inbox
 
-EachID uses Clerk organization sessions for workspace resources. An administrator verifies a domain by publishing a DNS TXT challenge, creates an inbox address and routes incoming email to the Cloudflare Worker. Authorized members can view messages in the workspace. Vault access is restricted to organization administrators. [Workspace API reference](https://eachid.dev/openapi.json)
+Sign in with Clerk and open **Agents**. Enter the agent's name and select **Create agent**. The new address belongs to your personal workspace. Through the API, send `POST /v1/agents` with your Clerk bearer token, a JSON body such as `{"name":"Research"}`, and a UUID `Idempotency-Key` for retries. The response includes the agent ID and inbox address. Open the inbox in the dashboard to read mail. [Workspace API reference](https://eachid.dev/openapi.json)
 
 ## Public tools
 
-Search EachID public documentation at https://eachid.dev/.well-known/search?q=domains or connect an MCP client to https://api.eachid.dev/mcp for public documentation. The repository also contains a separate local MCP server, CLI and SDKs for organization-authorized identity listing.
+Search EachID public documentation at https://eachid.dev/.well-known/search?q=domains or connect an MCP client to https://api.eachid.dev/mcp for public documentation. The repository also contains a separate local MCP server, CLI and SDKs for listing your own inbox identities.
 
 ## Billing
 

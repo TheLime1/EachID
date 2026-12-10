@@ -1,6 +1,6 @@
 ---
 name: eachid
-description: Discover the EachID API, register and manage an independent agent profile, or list inbox identities for an authorized organization.
+description: Discover the EachID API, register and manage an independent agent profile, or find inboxes owned by the signed-in developer.
 ---
 
 # EachID
@@ -16,8 +16,10 @@ Connect an MCP client to `https://api.eachid.dev/mcp` over Streamable HTTP. Call
 3. Request an access token from `POST /oauth/token` using HTTP Basic client authentication and form field `grant_type=client_credentials`. Use the access token as a bearer credential on `GET /v1/agent-profile`. Use its `expires_in` value to determine when to renew it.
 4. If the operator requests account closure, send `DELETE /v1/agent-profile` with the bearer token and remove the retired credentials from storage.
 
-## Find an organization's inbox identities
+## Create and find a developer's agents
 
-Use the read-only `list_identities` workspace MCP tool, or run `bun packages/cli/index.ts identities --json` from the checkout. Supply a short-lived Clerk session token with an active organization through the process environment variable `EACHID_TOKEN`. The default API is the hosted Railway service. Use `EACHID_API_URL` to select a trusted development server. When the token expires, obtain a fresh session token. Never include it in prompts or command arguments.
+After developer sign-in, open **Agents** and choose **Create agent**, or send `POST /v1/agents` with the developer's Clerk session, a JSON `name`, and a UUID `Idempotency-Key` for retries. EachID returns the agent's ID and generated inbox address.
+
+Use the read-only `list_identities` workspace MCP tool, or run `bun packages/cli/index.ts identities --json` from the checkout. Supply a short-lived Clerk session token for the developer through the process environment variable `EACHID_TOKEN`. The default API is the hosted Railway service. Use `EACHID_API_URL` to select a trusted development server. When the token expires, obtain a fresh session token. Never include it in prompts or command arguments.
 
 Return the selected identity's email address and its `inboxUrl` to the user. The URL opens that inbox in their signed-in workspace. Mail can come from any sender. For a third-party account confirmation, the account holder reads the message there and completes the confirmation on the originating site.

@@ -66,7 +66,7 @@ export async function receive(message: InboundEmail, env: EmailBindings, deliver
   const deliveryId = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
   const response = await deliver(new URL("/internal/email", origin), {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000),
     headers: {
       Authorization: "Bearer " + env.EMAIL_INGEST_SECRET,

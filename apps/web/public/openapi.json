@@ -3,7 +3,7 @@
   "info": {
     "title": "EachID workspace API",
     "version": "0.2.0",
-    "description": "The organization in a short-lived Clerk session determines the workspace. Members can read domains, identities and incoming messages. Organization administrators can modify workspace records and access the vault. Health and inbound delivery use the security settings shown on those operations."
+    "description": "Each Clerk developer account owns its personal workspace. Create an agent and its hosted inbox in one request. Historical organization workspaces are available to authorized legacy clients using the X-EachID-Workspace: organization header."
   },
   "servers": [
     {
@@ -45,7 +45,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Clerk session token with an active EachID organization"
+        "description": "Short-lived Clerk session token for the signed-in developer"
       },
       "EmailWorker": {
         "type": "http",
@@ -382,7 +382,7 @@
         }
       },
       "Forbidden": {
-        "description": "Select an active organization. Mutations and all vault access require the org:admin role.",
+        "description": "Access to the requested workspace or operation was denied.",
         "content": {
           "application/json": {
             "schema": {
@@ -678,7 +678,7 @@
       },
       "post": {
         "summary": "Request a DNS ownership challenge",
-        "description": "Administrator. Returns a TXT challenge for the exact hostname. Publish its name and value in authoritative DNS, then call verify.",
+        "description": "Returns a TXT challenge for the exact hostname. Publish its name and value in authoritative DNS, then call verify.",
         "requestBody": {
           "required": true,
           "content": {
@@ -716,7 +716,7 @@
             "$ref": "#/components/responses/TooLarge"
           },
           "200": {
-            "description": "This organization already registered the hostname.",
+            "description": "This workspace already registered the hostname.",
             "content": {
               "application/json": {
                 "schema": {
@@ -755,7 +755,7 @@
       ],
       "post": {
         "summary": "Verify the TXT challenge",
-        "description": "Administrator. Resolves the expected TXT record through Cloudflare DNS over HTTPS. A missing proof clears prior verified status. A DNS outage leaves the status intact.",
+        "description": "Resolves the expected TXT record through Cloudflare DNS over HTTPS. A missing proof clears prior verified status. A DNS outage leaves the status intact.",
         "responses": {
           "200": {
             "description": "Success",
@@ -780,7 +780,7 @@
             "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
-            "description": "The requested record is absent from the active organization.",
+            "description": "The requested record is absent from the selected workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -848,7 +848,7 @@
       },
       "post": {
         "summary": "Create an inbox on a verified domain",
-        "description": "Administrator. Creates an inbox identity on a verified domain of the active organization. Addresses are normalized to lowercase.",
+        "description": "Creates an inbox identity on a verified domain of the selected workspace. Addresses are normalized to lowercase.",
         "requestBody": {
           "required": true,
           "content": {
@@ -899,7 +899,7 @@
             }
           },
           "422": {
-            "description": "The email domain has not been verified by the active organization.",
+            "description": "The email domain has not been verified by the selected workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -928,7 +928,7 @@
       ],
       "patch": {
         "summary": "Update an inbox identity",
-        "description": "Requires an organization administrator.",
+        "description": "Requires the workspace owner or a legacy organization administrator.",
         "requestBody": {
           "required": true,
           "content": {
@@ -969,7 +969,7 @@
             "$ref": "#/components/responses/UnsupportedContent"
           },
           "404": {
-            "description": "The requested record is absent from the active organization.",
+            "description": "The requested record is absent from the selected workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -985,7 +985,7 @@
       },
       "delete": {
         "summary": "Delete an inbox identity",
-        "description": "Administrator. Deletes the inbox identity and its stored messages.",
+        "description": "Deletes the inbox identity and its stored messages.",
         "responses": {
           "204": {
             "description": "Deleted"
@@ -1003,7 +1003,7 @@
             "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
-            "description": "The requested record is absent from the active organization.",
+            "description": "The requested record is absent from the selected workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1025,8 +1025,11 @@
           {
             "name": "inbox",
             "in": "query",
-            "description": "Limit results to one inbox identity in the active organization.",
-            "schema": { "type": "string", "format": "uuid" }
+            "description": "Limit results to one inbox identity in the selected workspace.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -1056,7 +1059,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "Returns the 200 most recent message headers in this organization, newest first."
+        "description": "Returns the 200 most recent message headers in this workspace, newest first."
       }
     },
     "/v1/messages/{id}": {
@@ -1097,7 +1100,7 @@
             "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
-            "description": "The requested record is absent from the active organization.",
+            "description": "The requested record is absent from the selected workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1110,13 +1113,13 @@
         "tags": [
           "Messages"
         ],
-        "description": "Decrypts the stored plain-text body for an organization member. A true truncated flag means that the Worker shortened the body."
+        "description": "Decrypts the stored plain-text body for the authorized developer. A true truncated flag means that the Worker shortened the body."
       }
     },
     "/v1/vault": {
       "get": {
         "summary": "List vault labels",
-        "description": "Administrator. Returns entry IDs, labels and creation times.",
+        "description": "Returns entry IDs, labels and creation times.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1147,7 +1150,7 @@
       },
       "post": {
         "summary": "Store an encrypted value",
-        "description": "Administrator. Envelope-encrypts the submitted value and returns entry metadata.",
+        "description": "Envelope-encrypts the submitted value and returns entry metadata.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1207,7 +1210,7 @@
       ],
       "get": {
         "summary": "Read one vault entry",
-        "description": "Administrator. Returns the decrypted secret for this entry. The response uses Cache-Control: no-store.",
+        "description": "Returns the decrypted secret for this entry. The response uses Cache-Control: no-store.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1232,7 +1235,7 @@
             "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
-            "description": "The requested record is absent from the active organization.",
+            "description": "The requested record is absent from the selected workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1248,7 +1251,7 @@
       },
       "delete": {
         "summary": "Delete a vault entry",
-        "description": "Requires an organization administrator.",
+        "description": "Requires the workspace owner or a legacy organization administrator.",
         "responses": {
           "204": {
             "description": "Deleted"
@@ -1266,7 +1269,7 @@
             "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
-            "description": "The requested record is absent from the active organization.",
+            "description": "The requested record is absent from the selected workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1403,6 +1406,87 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/agents": {
+      "post": {
+        "summary": "Create a personal agent and its inbox",
+        "description": "The signed-in developer owns the new agent. The response includes its unique managed address on inbox.eachid.dev. Reuse an Idempotency-Key when retrying the same operation.",
+        "tags": [
+          "Agents"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "name": "Research"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Agent and inbox created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Previously created agent for this key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "The supplied key was used for different input."
+          },
+          "410": {
+            "description": "The agent created with this key has been retired."
           }
         }
       }

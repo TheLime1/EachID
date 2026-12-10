@@ -56,8 +56,8 @@ The response contains `client_id`, `client_name`, `created_at` and `scope` for t
 
 The developer guide, OpenAPI specification, MCP documentation tools and A2A documentation agent are public. Read the [developer guide](https://eachid.dev/docs) or [OpenAPI specification](https://eachid.dev/openapi.json).
 
-## Clerk organization access
+## Create an inbox from your developer account
 
-A person signs in to the workspace and selects a Clerk organization. To authorize a CLI or SDK, choose **Copy CLI session token** and set `EACHID_TOKEN` in the local process environment. Supply this short-lived token in the `Authorization: Bearer` header on requests to `https://api.eachid.dev/v1/`. After expiration, obtain a fresh token in the workspace. Keep credentials in the secret store or process environment. [Open the workspace](https://eachid.dev/workspace).
+Sign in with Clerk to open your personal workspace. Under **Agents**, enter a name and select **Create agent**. EachID assigns its inbox automatically. To authorize a CLI or SDK, choose **Copy CLI session token** and set `EACHID_TOKEN` in the local process environment. Supply this short-lived token in the `Authorization: Bearer` header on requests to `https://api.eachid.dev/v1/`. After expiration, obtain a fresh token in the workspace. Keep credentials in the secret store or process environment. [Open the workspace](https://eachid.dev/workspace).
 
-Organization members can read their organization's domains, inbox identities and messages. Organization administrators can change workspace records and access the encrypted vault.
+To perform the same operation through the API, send `POST /v1/agents` with a Clerk session bearer, `Content-Type: application/json`, and `{"name":"Research"}`. Use a UUID in `Idempotency-Key` for safe retries. Open the returned identity in your workspace or list identities with `GET /v1/identities`.

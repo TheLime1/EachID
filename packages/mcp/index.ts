@@ -6,7 +6,7 @@ server.registerTool(
   "list_identities",
   {
     description:
-      "List inbox addresses in the active EachID organization. Give the user inboxUrl to open that inbox in their signed-in workspace.",
+      "List inbox addresses in the developer's personal EachID workspace. Give the user inboxUrl to open that inbox in their signed-in workspace.",
     annotations: { readOnlyHint: true },
   },
   async () => {

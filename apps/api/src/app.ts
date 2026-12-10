@@ -1,17 +1,18 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { decryptValue, encryptValue } from "./crypto";
-import { domainRoutes } from "./domains";
+import { domainRoutes, managedDomain } from "./domains";
 import { agentAccountRoutes } from "./agent-accounts";
 import { documentationRoutes } from "./documentation-mcp";
 import { documentationAgentRoutes } from "./documentation-a2a";
 import {
   domains,
+  agentAllocations,
   identities,
   messages,
   vaultEntries,
@@ -20,6 +21,7 @@ import {
 import type { AppEnv, Database } from "./types";
 
 export type Session = {
+  userId: string;
   orgId: string | null | undefined;
   orgRole: string | null | undefined;
 };
@@ -91,7 +93,7 @@ const identityView = {
   name: identities.name,
   email: identities.email,
   agent: identities.agent,
-  domain: domains.name,
+  domain: sql<string>`split_part(${identities.email}, '@', 2)`,
 };
 const vaultMetadata = {
   id: vaultEntries.id,
@@ -146,7 +148,7 @@ export function createApp({
     "/v1/*",
     cors({
       origin: (origin) => (origins.includes(origin) ? origin : null),
-      allowHeaders: ["Authorization", "Content-Type"],
+      allowHeaders: ["Authorization", "Content-Type", "X-EachID-Workspace", "Idempotency-Key"],
       allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       maxAge: 600,
     }),
@@ -165,40 +167,81 @@ export function createApp({
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);
     const session = await authenticate(c.req.raw);
-    if (!session) return c.json({ error: "Invalid session" }, 401);
-    if (!session.orgId) return c.json({ error: "Select an organization" }, 403);
-    const isAdmin = session.orgRole === "org:admin";
+    if (!session?.userId) return c.json({ error: "Invalid session" }, 401);
+    const mode = c.req.header("X-EachID-Workspace") ?? "personal";
+    if (mode !== "organization" && mode !== "personal")
+      return c.json({ error: "Unknown workspace selector" }, 400);
+    const ownerId = mode === "personal" ? session.userId : session.orgId;
+    if (!ownerId) return c.json({ error: "Select an organization" }, 403);
+    const isAdmin = mode === "personal" || session.orgRole === "org:admin";
     if (!isAdmin && !["GET", "HEAD"].includes(c.req.method))
       return c.json({ error: "Organization administrator required" }, 403);
+    const ownerColumn = mode === "personal" ? workspaces.clerkUserId : workspaces.clerkOrganizationId;
+    const owner = mode === "personal" ? { clerkUserId: ownerId } : { clerkOrganizationId: ownerId };
     const [found] = await db
       .select({ id: workspaces.id })
       .from(workspaces)
-      .where(eq(workspaces.clerkOrganizationId, session.orgId))
+      .where(eq(ownerColumn, ownerId))
       .limit(1);
     let workspace = found;
     if (!workspace) {
       // A simultaneous first request may create the workspace before this insert.
       [workspace] = await db
         .insert(workspaces)
-        .values({ clerkOrganizationId: session.orgId })
+        .values(owner)
         .onConflictDoUpdate({
-          target: workspaces.clerkOrganizationId,
-          set: { clerkOrganizationId: session.orgId },
+          target: ownerColumn,
+          set: owner,
         })
         .returning({ id: workspaces.id });
     }
     c.set("workspaceId", workspace.id);
     c.set("isAdmin", isAdmin);
+    c.set("isPersonal", mode === "personal");
     await next();
   });
   app.route("/v1/domains", domainRoutes(db));
+
+  app.post("/v1/agents", async (c) => {
+    if (!c.get("isPersonal")) return c.json({ error: "Create managed agents in your personal workspace" }, 403);
+    const { name } = await readJson(c.req.raw, z.strictObject({ name: label }));
+    const requestKey = c.req.header("Idempotency-Key");
+    if (requestKey !== undefined && !z.uuid().safeParse(requestKey).success)
+      return c.json({ error: "Idempotency-Key must be a UUID" }, 400);
+    const workspaceId = c.get("workspaceId");
+    const result = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(agentAllocations)
+        .values({ workspaceId, requestedName: name, requestKey })
+        .onConflictDoNothing({ target: [agentAllocations.workspaceId, agentAllocations.requestKey] })
+        .returning({ id: agentAllocations.id });
+      let id: string;
+      if (created) {
+        id = created.id;
+        const email = `agent+${id}@${managedDomain}`;
+        // Historical custom identities may predate the platform's reservation of this domain.
+        const [old] = await tx.select({ id: identities.id }).from(identities).where(eq(identities.email, email)).limit(1);
+        if (old) throw new HTTPException(409, { message: "Address collision; retry the request" });
+        await tx.insert(identities).values({ id, name, agent: name, workspaceId, email });
+      } else {
+        const [previous] = await tx.select({
+          id: agentAllocations.id, requestedName: agentAllocations.requestedName, activeId: identities.id,
+        }).from(agentAllocations).leftJoin(identities, eq(identities.id, agentAllocations.id))
+          .where(and(eq(agentAllocations.workspaceId, workspaceId), eq(agentAllocations.requestKey, requestKey!)));
+        if (previous.requestedName !== name)
+          throw new HTTPException(409, { message: "Idempotency-Key was used for another agent name" });
+        if (!previous.activeId) throw new HTTPException(410, { message: "This agent was retired" });
+        id = previous.id;
+      }
+      return { created: Boolean(created), agent: { id, name, agent: name, email: `agent+${id}@${managedDomain}`, domain: managedDomain } };
+    });
+    return c.json(result.agent, result.created ? 201 : 200);
+  });
 
   app.get("/v1/identities", async (c) =>
     c.json(
       await db
         .select(identityView)
         .from(identities)
-        .innerJoin(domains, eq(identities.domainId, domains.id))
         .where(eq(identities.workspaceId, c.get("workspaceId")))
         .orderBy(identities.email),
     ),
@@ -206,6 +249,8 @@ export function createApp({
   app.post("/v1/identities", async (c) => {
     const data = await readJson(c.req.raw, createIdentity);
     const workspaceId = c.get("workspaceId");
+    if (data.email.endsWith("@" + managedDomain))
+      return c.json({ error: "Use agent creation to assign a managed address" }, 422);
     const [domain] = await db
       .select({ id: domains.id, name: domains.name })
       .from(domains)
@@ -218,7 +263,7 @@ export function createApp({
       );
     if (!domain)
       return c.json(
-        { error: "Verify this domain in your organization first" },
+        { error: "Verify this domain in your workspace first" },
         422,
       );
     const [row] = await db
@@ -323,7 +368,12 @@ export function createApp({
     const data = await readJson(c.req.raw, delivery);
     // Hold both rows until commit so inbox deletion or domain revocation cannot race acceptance.
     const status = await db.transaction(async (tx) => {
-      const [identity] = await tx
+      const [managed] = data.recipient.endsWith("@" + managedDomain) ? await tx
+        .select({ id: identities.id, workspaceId: identities.workspaceId })
+        .from(identities)
+        .where(and(eq(identities.email, data.recipient), isNull(identities.domainId)))
+        .for("share") : [];
+      const [identity] = managed ? [managed] : await tx
         .select({ id: identities.id, workspaceId: identities.workspaceId })
         .from(identities)
         .innerJoin(domains, eq(domains.id, identities.domainId))

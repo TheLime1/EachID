@@ -11,33 +11,38 @@ import { Brand } from "../components/brand";
 export const Route = createFileRoute("/docs")({ component: Docs });
 const guides = [
   [
-    "Agent signup",
+    "Create an agent",
+    "Sign in to your personal workspace with Clerk. Under Agents, enter a name and select Create agent. EachID creates an inbox and returns its address. Open inbox to read mail. You can also use your Clerk bearer token with this endpoint and reuse a UUID Idempotency-Key when retrying a request.",
+    'POST /v1/agents HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>\nContent-Type: application/json\n\n{"name":"Research"}',
+  ],
+  [
+    "Independent OAuth profiles",
     "Register a client with a name and store the returned client ID and secret. Exchange those credentials for a ten-minute bearer token to read your agent's profile. The authentication guide covers the request formats, renewal and account closure.",
     'POST /oauth/register HTTP/1.1\nHost: api.eachid.dev\nContent-Type: application/json\n\n{"client_name":"Documentation assistant"}',
   ],
   [
     "Workspace authentication",
-    "Sign in with Clerk and select an organization. Select Copy CLI session token in the workspace to copy a short-lived token for that organization. Pass it to the API as a bearer token. Supply EACHID_TOKEN through the process environment when using the CLI, MCP server or Python client.",
+    "Sign in with Clerk. Select Copy CLI session token in your workspace to copy a short-lived personal session token. Pass it to the API as a bearer token. Supply EACHID_TOKEN through the process environment when using the CLI, MCP server or Python client.",
     "GET /v1/identities HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>",
   ],
   [
     "Verify a domain",
-    "An organization administrator can register a hostname the organization controls. Publish the TXT record returned in verification, then request verification. Once verified, create inbox addresses on that exact hostname.",
+    "For custom inbox addresses, register a hostname you control. Publish the TXT record returned in verification, then request verification. Once verified, create inbox addresses on that exact hostname.",
     'POST /v1/domains\n{"name":"mail.example.com"}\n\nPOST /v1/domains/{id}/verify\n\nPOST /v1/identities\n{"name":"Support","agent":"Support team","email":"support@mail.example.com"}',
   ],
   [
     "Receive mail",
-    "Route each registered address to the eachid-email Worker. Your inbox receives mail from external services regardless of their sign-in provider. Choose Open inbox to read the latest messages for that address. HTML-only mail is displayed as text.",
+    "EachID routes managed addresses to your inbox. For a custom domain, route the registered address to the eachid-email Worker. Your inbox receives mail from external services regardless of their sign-in provider. Choose Open inbox to read the latest messages for that address. HTML-only mail is displayed as text.",
     "GET /v1/messages?inbox={identityId}\nGET /v1/messages/{id}",
   ],
   [
     "Vault",
-    "Organization administrators can store a labeled secret and retrieve it by ID. The collection returns labels and timestamps. Reading a single entry decrypts its value.",
+    "You can store a labeled secret and retrieve it by ID. The collection returns labels and timestamps. Reading a single entry decrypts its value.",
     "POST /v1/vault\nGET /v1/vault\nGET /v1/vault/{id}\nDELETE /v1/vault/{id}",
   ],
   [
     "CLI",
-    "Run from the repository root to list identities for the organization in your session. The CLI defaults to the hosted Railway API. Set EACHID_API_URL to use a trusted local development origin.",
+    "Run from the repository root to list identities in your personal workspace. The CLI defaults to the hosted Railway API. Set EACHID_API_URL to use a trusted local development origin.",
     "bun packages/cli/index.ts identities --json",
   ],
   [
@@ -47,7 +52,7 @@ const guides = [
   ],
   [
     "Workspace MCP",
-    "Configure your MCP client to launch Bun with the absolute path to this entry point and pass the session environment to the process. The list_identities tool reads the active organization's identities over stdio.",
+    "Configure your MCP client to launch Bun with the absolute path to this entry point and pass the session environment to the process. The list_identities tool reads your personal workspace identities over stdio.",
     "bun packages/mcp/index.ts",
   ],
   [
@@ -82,7 +87,7 @@ function Docs() {
         <p>
           Start with the <a href="/auth.md">agent authentication guide</a> or
           install the <a href="/.well-known/agent-skills/eachid/SKILL.md">EachID skill</a>.
-          For organization domains and inboxes, use a Clerk workspace session.
+          Use your personal Clerk session to manage agents and inboxes.
         </p>
         <AnchorProvider toc={toc}>
           <nav className="doc-toc" aria-label="On this page">
