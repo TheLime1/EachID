@@ -177,8 +177,17 @@ export default {
       const api = await fetch(issuer + "/v1/agent-profile", {
         method: request.method,
         headers,
-        redirect: "error",
-      });
+        redirect: "manual",
+      }).catch(() => null);
+      if (!api || (api.status >= 300 && api.status < 400)) {
+        return Response.json(
+          { error: "Profile service unavailable" },
+          {
+            status: 502,
+            headers: { "Cache-Control": "no-store" },
+          },
+        );
+      }
       const response = new Response(api.body, api);
       response.headers.set("Cache-Control", "no-store");
       if (response.status === 401)
