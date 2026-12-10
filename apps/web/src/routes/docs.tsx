@@ -27,13 +27,18 @@ const guides = [
   ],
   [
     "Verify a domain",
-    "For custom inbox addresses, register a hostname you control. Publish the TXT record returned in verification, then request verification. Once verified, create inbox addresses on that exact hostname.",
+    "Open Domains, choose Bring my domain, and enter your domain. Open the detected DNS provider. Add the TXT host and value shown, use automatic TTL, then select Verify DNS. At Namecheap, add the record under Advanced DNS → Host Records. The dashboard can also copy the instructions for your agent. Keep the TXT record in place.",
     'POST /v1/domains\n{"name":"mail.example.com"}\n\nPOST /v1/domains/{id}/verify\n\nPOST /v1/identities\n{"name":"Support","agent":"Support team","email":"support@mail.example.com"}',
   ],
   [
     "Receive mail",
-    "EachID routes managed addresses to your inbox. For a custom domain, route the registered address to the eachid-email Worker. Your inbox receives mail from external services regardless of their sign-in provider. Choose Open inbox to read the latest messages for that address. HTML-only mail is displayed as text.",
+    "EachID routes managed addresses to your inbox. For a custom domain, open Agents, create an inbox on the verified domain, then forward just that address at your current mail provider to its EachID forwarding address. Send a test message and select Open inbox to confirm delivery.",
     "GET /v1/messages?inbox={identityId}\nGET /v1/messages/{id}",
+  ],
+  [
+    "Find a domain",
+    "Choose Buy a domain under Domains and enter a name such as coolagent. Search checks current NameSilo availability. Each price covers the first year. When checkout is available, enter your registrant details, pay the displayed total through Whop, and follow your order in the workspace. Auto-renewal is off.",
+    "GET /v1/domain-shop/search?q=coolagent\nGET /v1/domain-shop/orders",
   ],
   [
     "Vault",
@@ -52,7 +57,7 @@ const guides = [
   ],
   [
     "Workspace MCP",
-    "Configure your MCP client to launch Bun with the absolute path to this entry point and pass the session environment to the process. The list_identities tool reads your personal workspace identities over stdio.",
+    "Configure your MCP client to launch Bun with the absolute path to this entry point and pass the session environment to the process. Use prepare_domain and verify_domain to connect a customer domain. Use list_identities to find inboxes and forwarding destinations.",
     "bun packages/mcp/index.ts",
   ],
   [

@@ -36,21 +36,20 @@ function domainView(row: typeof domains.$inferSelect) {
   };
 }
 
+const dnsAnswer = z.object({ name: z.string(), type: z.number(), data: z.string() });
 const dnsResponse = z.object({
   Status: z.number().int(),
   TC: z.boolean().optional(),
-  Answer: z.array(z.object({ name: z.string(), type: z.number(), data: z.string() })).optional(),
+  Answer: z.array(dnsAnswer).optional(),
+  Authority: z.array(dnsAnswer).optional(),
 });
 
 type Resolver = (url: URL, init: RequestInit) => Promise<Response>;
 
-export async function hasOwnershipProof(
-  record: { name: string; value: string },
-  resolve: Resolver = fetch,
-): Promise<boolean> {
+async function lookup(name: string, type: string, resolve: Resolver) {
   const url = new URL("https://cloudflare-dns.com/dns-query");
-  url.searchParams.set("name", record.name);
-  url.searchParams.set("type", "TXT");
+  url.searchParams.set("name", name);
+  url.searchParams.set("type", type);
   const res = await resolve(url, {
     headers: { Accept: "application/dns-json" },
     signal: AbortSignal.timeout(5000),
@@ -59,8 +58,16 @@ export async function hasOwnershipProof(
   if (!res.ok) throw new Error("DNS resolver unavailable");
   const data = dnsResponse.parse(await res.json());
   if (data.TC) throw new Error("Incomplete DNS response");
-  if (data.Status === 3) return false; // NXDOMAIN
-  if (data.Status !== 0) throw new Error("DNS resolution failed");
+  if (data.Status !== 0 && data.Status !== 3) throw new Error("DNS resolution failed");
+  return data;
+}
+
+export async function hasOwnershipProof(
+  record: { name: string; value: string },
+  resolve: Resolver = fetch,
+): Promise<boolean> {
+  const data = await lookup(record.name, "TXT", resolve);
+  if (data.Status === 3) return false;
   return (data.Answer ?? []).some((answer) => {
     if (answer.type !== 16 || answer.name.toLowerCase().replace(/\.$/, "") !== record.name) return false;
     // The resolver may return a TXT record as multiple quoted character strings.
@@ -71,12 +78,82 @@ export async function hasOwnershipProof(
   });
 }
 
+function dnsProvider(zone: string | null, nameservers: string[]) {
+  const allMatch = (pattern: RegExp) => nameservers.length > 0 && nameservers.every((ns) => pattern.test(ns));
+  if (zone && allMatch(/^(?:dns|pdns|freedns)\d+\.registrar-servers\.com$/))
+    return { name: "Namecheap", settingsUrl: `https://ap.www.namecheap.com/domains/domaincontrolpanel/${zone}/advancedns` };
+  if (zone && allMatch(/^[a-z0-9-]+\.ns\.cloudflare\.com$/))
+    return { name: "Cloudflare", settingsUrl: `https://dash.cloudflare.com/?to=/:account/${zone}/dns/records` };
+  if (zone && allMatch(/^ns\d+\.domaincontrol\.com$/))
+    return { name: "GoDaddy", settingsUrl: `https://dcc.godaddy.com/manage/${zone}/dns` };
+  if (allMatch(/^ns-\d+\.awsdns-\d+\.(?:org|co\.uk|com|net)$/))
+    return { name: "Amazon Route 53", settingsUrl: "https://console.aws.amazon.com/route53/v2/hostedzones" };
+  return { name: "DNS provider", settingsUrl: null };
+}
+
+export async function domainSetup(row: typeof domains.$inferSelect, configured = false, resolve: Resolver = fetch) {
+  const proof = domainView(row).verification;
+  let zone: string | null = null;
+  let nameservers: string[] = [];
+  try {
+    // A negative answer for a new TXT owner includes the enclosing authoritative SOA.
+    const soa = await lookup(proof.name, "SOA", resolve);
+    const candidate = [...(soa.Answer ?? []), ...(soa.Authority ?? [])]
+      .filter((answer) => answer.type === 6)
+      .map((answer) => normalizeDomain(answer.name))
+      .find((name) => name && (row.name === name || row.name.endsWith("." + name)));
+    if (candidate) {
+      const ns = await lookup(candidate, "NS", resolve);
+      nameservers = [...new Set((ns.Answer ?? [])
+        .filter((answer) => answer.type === 2 && normalizeDomain(answer.name) === candidate)
+        .map((answer) => normalizeDomain(answer.data))
+        .filter((name): name is string => name !== null))].sort();
+      if (nameservers.length) zone = candidate;
+    }
+  } catch {
+    // The absolute TXT name still works when the public resolver is temporarily unavailable.
+  }
+  const host = zone ? proof.name.slice(0, -(zone.length + 1)) : null;
+  return {
+    zone, nameservers, provider: dnsProvider(zone, nameservers),
+    record: { ...proof, host, ttl: "Automatic" as const },
+    automatic: configured && Boolean(zone) && !row.verifiedAt,
+    routing: row.verifiedAt
+      ? { status: "forwarding_required" as const, message: "Create an inbox, then forward that address through your current mail provider to its EachID forwarding address." }
+      : { status: "unverified" as const, message: "Publish the TXT record and verify ownership before creating a custom inbox." },
+  };
+}
+
+type Entri = { applicationId: string; secret: string };
+
+export async function createConnectLink(config: Entri, zone: string, record: { host: string; value: string }, send: Resolver = fetch) {
+  const { applicationId, secret } = config;
+  const dnsRecords = [{ type: "TXT", host: record.host, value: record.value, ttl: 300 }];
+  async function post(path: string, body: object, headers: Record<string, string> = {}) {
+    const response = await send(new URL(path, "https://api.goentri.com"), {
+      method: "POST", headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error("DNS setup service unavailable");
+    return response.json();
+  }
+  const { auth_token } = z.object({ auth_token: z.string().min(1) }).parse(await post("/token", {
+    applicationId, secret, product: "connect", domain: zone, dnsRecords,
+  }));
+  const { link } = z.object({
+    link: z.string().regex(/^https:\/\/app\.goentri\.com\/share\/[a-zA-Z0-9_-]+$/),
+  }).parse(await post("/sharing/connect", {
+    applicationId, config: { prefilledDomain: zone, dnsRecords, checkConflicts: true },
+  }, { Authorization: `Bearer ${auth_token}`, applicationId }));
+  return link;
+}
+
 function uniqueConflict(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return ("code" in error && error.code === "23505") || uniqueConflict(error.cause);
 }
 
-export function domainRoutes(db: Database, resolve: Resolver = fetch) {
+export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: Entri) {
   const app = new Hono<AppEnv>();
   app.get("/", async (c) => {
     const rows = await db.select().from(domains)
@@ -128,6 +205,38 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch) {
     } catch (error) {
       if (uniqueConflict(error)) return c.json({ error: "Domain already claimed" }, 409);
       throw error;
+    }
+  });
+
+  async function workspaceDomain(workspaceId: string, id: string) {
+    const [row] = await db.select().from(domains)
+      .where(and(eq(domains.workspaceId, workspaceId), eq(domains.id, id)));
+    return row;
+  }
+  app.get("/:id/setup", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
+    const row = await workspaceDomain(c.get("workspaceId"), id.data);
+    if (!row) return c.json({ error: "Domain not found" }, 404);
+    return c.json(await domainSetup(row, Boolean(entri), resolve));
+  });
+  app.post("/:id/connect", async (c) => {
+    if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
+    const row = await workspaceDomain(c.get("workspaceId"), id.data);
+    if (!row) return c.json({ error: "Domain not found" }, 404);
+    if (row.verifiedAt) return c.json({ error: "Domain already verified" }, 409);
+    if (row.name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 422);
+    if (!entri) return c.json({ error: "Automatic DNS setup unavailable. Use the manual TXT record." }, 503);
+    const { zone, record } = await domainSetup(row, true, resolve);
+    if (!zone || !record.host) return c.json({ error: "DNS zone unknown. Use the manual TXT record." }, 409);
+    try {
+      const url = await createConnectLink(entri, zone, { host: record.host, value: record.value }, resolve);
+      c.header("Cache-Control", "no-store");
+      return c.json({ url });
+    } catch {
+      return c.json({ error: "Automatic DNS setup unavailable. Use the manual TXT record." }, 503);
     }
   });
   return app;

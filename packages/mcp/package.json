@@ -7,7 +7,8 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
     "@eachid/contracts": "workspace:*",
-    "@eachid/sdk": "workspace:*"
+    "@eachid/sdk": "workspace:*",
+    "zod": "latest"
   },
   "exports": "./index.ts"
 }

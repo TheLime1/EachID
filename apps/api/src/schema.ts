@@ -4,6 +4,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -47,6 +48,28 @@ export const agentClients = pgTable(
   },
   (t) => [index("agent_clients_created_at").on(t.createdAt)],
 );
+
+export const domainOrders = pgTable("domain_orders", {
+  id: uuid().primaryKey(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+  requestKey: uuid("request_key").notNull(),
+  domain: text().notNull(),
+  wholesaleCents: integer("wholesale_cents").notNull(),
+  retailCents: integer("retail_cents").notNull(),
+  termsVersion: text("terms_version").notNull(),
+  status: text().notNull().default("creating_checkout"),
+  checkoutId: text("checkout_id").unique(),
+  checkoutUrl: text("checkout_url"),
+  variantId: text("variant_id"),
+  paymentId: text("payment_id").unique(),
+  contactId: text("contact_id"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  lockedDomain: text("locked_domain").unique(),
+  registrarCents: integer("registrar_cents"),
+  reviewReason: text("review_reason"),
+  createdAt: createdAt(),
+  ...envelopeColumns(),
+}, (t) => [unique().on(t.workspaceId, t.requestKey), index("domain_orders_workspace").on(t.workspaceId)]);
 
 export const agentTokens = pgTable(
   "agent_tokens",

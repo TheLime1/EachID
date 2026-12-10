@@ -32,7 +32,7 @@ const features = [
   {
     Icon: Globe2,
     title: "Owned domains",
-    text: "Bring your own namespace and track routing for every connected domain.",
+    text: "Connect a domain you own or search for an available name for your agent inboxes.",
     view: "Domains",
   },
 ];

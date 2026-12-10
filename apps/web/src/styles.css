@@ -698,3 +698,13 @@ aside .selected {
 .records article { margin-block: 1rem; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
 .records pre { white-space: pre-wrap; }
 .records dd { margin: .3rem 0 .8rem; }
+
+.domain-tabs, .domain-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1rem; }
+.domain-tabs [aria-pressed="true"] { border-color: var(--lime); color: var(--lime); }
+.dns-setup, .registration, .domain-order { margin-block: 1rem; }
+.dns-setup p, .registration p { max-width: 65ch; }
+.dns-setup dl { margin-block: 1rem; }
+.copy-field { color: var(--lime); margin-inline: .5rem; }
+.registration-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.registration-fields .terms, .registration-fields .domain-actions { grid-column: 1 / -1; }
+.registration-fields .terms a { text-decoration: underline; }

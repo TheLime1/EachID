@@ -153,7 +153,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const [agent, duplicate] = await Promise.all(responses.map((r) => r.json()));
     expect(duplicate).toEqual(agent);
     expect(agent).toEqual({ id: agent.id, name: "Project", agent: "Project",
-      domain: "inbox.eachid.dev", email: `agent+${agent.id}@inbox.eachid.dev` });
+      domain: "inbox.eachid.dev", email: `agent+${agent.id}@inbox.eachid.dev`, forwardingAddress: null });
     expect((await create("owner", "Different")).status).toBe(409);
     expect(await (await personal("/v1/identities", "member")).json()).toEqual([]);
     const memberAgent = await create("member", "Project");
@@ -195,6 +195,10 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     });
     expect(registered.status).toBe(201);
     const { id: domainId } = await registered.json();
+    expect((await request(`/v1/domains/${domainId}/setup`, "other")).status).toBe(404);
+    expect((await request(`/v1/domains/${domainId}/connect`, "other", "POST")).status).toBe(404);
+    expect((await request(`/v1/domains/${domainId}/connect`, "member", "POST")).status).toBe(403);
+    expect((await request(`/v1/domains/${domainId}/connect`, "owner", "POST")).status).toBe(503);
     expect(
       (await request("/v1/identities", "owner", "POST", newIdentity)).status,
     ).toBe(422);
@@ -213,6 +217,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     );
     expect(created.status).toBe(201);
     const identity = await created.json();
+    expect(identity.forwardingAddress).toBe(`agent+${identity.id}@inbox.eachid.dev`);
     expect(await (await request("/v1/identities", "other")).json()).toEqual([]);
     expect(
       (await request("/v1/identities/" + identity.id, "other", "DELETE"))
@@ -267,6 +272,13 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       .from(messages)
       .where(eq(messages.id, messageId));
     expect(JSON.stringify(stored)).not.toContain(mail.text);
+    const forwarded = { ...mail, recipient: identity.forwardingAddress, deliveryId: "c".repeat(64) };
+    expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(201);
+    expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(200);
+    const forwardedList = await (await request(inboxPath, "owner")).json();
+    expect(forwardedList).toHaveLength(2);
+    expect(forwardedList.every((item: { recipient: string }) => item.recipient === address)).toBe(true);
+    expect(await (await request(inboxPath, "other")).json()).toEqual([]);
     // Removing proof immediately stops future deliveries, including new retries.
     await db
       .update(domains)
@@ -275,6 +287,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(
       (await request("/internal/email", ingestSecret, "POST", mail)).status,
     ).toBe(404);
+    expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(404);
 
     const value = "test-only secret";
     const saved = await request("/v1/vault", "owner", "POST", {

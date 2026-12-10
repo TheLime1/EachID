@@ -54,6 +54,141 @@
       }
     },
     "schemas": {
+      "DomainRegistrant": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+1.2025550100"
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName",
+          "address",
+          "city",
+          "region",
+          "postalCode",
+          "country",
+          "email",
+          "phone"
+        ]
+      },
+      "DomainCheckout": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "expectedRetailCents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "acceptTerms": {
+            "const": true
+          },
+          "registrant": {
+            "$ref": "#/components/schemas/DomainRegistrant"
+          }
+        },
+        "required": [
+          "domain",
+          "expectedRetailCents",
+          "acceptTerms",
+          "registrant"
+        ]
+      },
+      "DomainQuote": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "retailCents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "renewalCents": {
+            "type": "null",
+            "description": "Renewals are not offered. Registration covers one year with auto-renew disabled."
+          }
+        },
+        "required": [
+          "domain",
+          "retailCents",
+          "renewalCents"
+        ]
+      },
+      "DomainOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "retailCents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "creating_checkout",
+              "awaiting_payment",
+              "paid",
+              "preparing",
+              "registering",
+              "registered",
+              "review_required",
+              "refund_required",
+              "refunded"
+            ]
+          },
+          "checkoutUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          }
+        },
+        "required": [
+          "id",
+          "domain",
+          "retailCents",
+          "status",
+          "checkoutUrl"
+        ]
+      },
       "Identity": {
         "type": "object",
         "properties": {
@@ -73,6 +208,16 @@
           },
           "domain": {
             "type": "string"
+          },
+          "forwardingAddress": {
+            "type": ["string", "null"],
+            "format": "email",
+            "description": "Forward a custom address to this hosted destination through its current mail provider. Managed inboxes receive directly."
+          },
+          "routingStatus": {
+            "type": "string",
+            "enum": ["customer_managed", "ready", "setup_required", "retry_needed"],
+            "description": "Returned when creating a custom inbox. ready confirms registrar forwarding, customer_managed uses the owner's mail provider, setup_required needs a registrar DNS or forwarding correction, and retry_needed means a provider is temporarily unavailable."
           }
         },
         "required": [
@@ -80,7 +225,8 @@
           "name",
           "email",
           "agent",
-          "domain"
+          "domain",
+          "forwardingAddress"
         ]
       },
       "Domain": {
@@ -434,6 +580,341 @@
     }
   },
   "paths": {
+    "/v1/domain-shop/search": {
+      "get": {
+        "operationId": "searchDomainShop",
+        "summary": "Search live first-year domain registration quotes",
+        "tags": [
+          "Domain shop"
+        ],
+        "responses": {
+          "200": {
+            "description": "One-year prices in USD cents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "currency": {
+                      "const": "USD"
+                    },
+                    "termYears": {
+                      "const": 1
+                    },
+                    "checkoutAvailable": {
+                      "type": "boolean"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DomainQuote"
+                      }
+                    }
+                  },
+                  "required": [
+                    "currency",
+                    "termYears",
+                    "checkoutAvailable",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Clerk session required"
+          },
+          "403": {
+            "description": "Personal workspace required"
+          },
+          "503": {
+            "description": "Registrar unavailable or unconfigured"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "An ASCII label or an exact supported domain."
+          }
+        ]
+      }
+    },
+    "/v1/domain-shop/checkout": {
+      "post": {
+        "operationId": "createDomainCheckout",
+        "summary": "Accept registration terms and open a one-time Whop checkout",
+        "tags": [
+          "Domain shop"
+        ],
+        "responses": {
+          "200": {
+            "description": "Existing order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainOrder"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Checkout ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Clerk session required"
+          },
+          "403": {
+            "description": "Personal workspace required"
+          },
+          "409": {
+            "description": "Expired quote, changed price or conflicting idempotency key"
+          },
+          "415": {
+            "description": "Expected JSON"
+          },
+          "503": {
+            "description": "Purchases disabled or provider unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainCheckout"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/domain-shop/orders": {
+      "get": {
+        "operationId": "listDomainOrders",
+        "summary": "List the most recent 50 personal orders",
+        "tags": [
+          "Domain shop"
+        ],
+        "responses": {
+          "200": {
+            "description": "Orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DomainOrder"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Clerk session required"
+          },
+          "403": {
+            "description": "Personal workspace required"
+          }
+        }
+      }
+    },
+    "/v1/domain-shop/orders/{id}": {
+      "get": {
+        "operationId": "getDomainOrder",
+        "summary": "Read your domain order",
+        "tags": [
+          "Domain shop"
+        ],
+        "responses": {
+          "200": {
+            "description": "Current order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Clerk session required"
+          },
+          "403": {
+            "description": "Personal workspace required"
+          },
+          "404": {
+            "description": "Order not found"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/domain-shop/orders/{id}/reconcile": {
+      "post": {
+        "operationId": "reconcileDomainOrder",
+        "summary": "Recheck provider records for your order",
+        "tags": [
+          "Domain shop"
+        ],
+        "responses": {
+          "200": {
+            "description": "Current order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Clerk session required"
+          },
+          "403": {
+            "description": "Personal workspace required"
+          },
+          "404": {
+            "description": "Order not found"
+          },
+          "503": {
+            "description": "Provider unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentId": {
+                    "type": "string",
+                    "pattern": "^pay_[A-Za-z0-9]+$"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks/whop/domain-shop": {
+      "post": {
+        "operationId": "receiveWhopDomainPayment",
+        "summary": "Verify the signed raw event and retrieve the payment",
+        "tags": [
+          "Domain shop"
+        ],
+        "responses": {
+          "204": {
+            "description": "Processed or unrelated event"
+          },
+          "401": {
+            "description": "Invalid event signature"
+          },
+          "503": {
+            "description": "Billing unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/oauth/register": {
       "post": {
         "summary": "Register an independent agent profile",
@@ -815,6 +1296,237 @@
         ]
       }
     },
+    "/v1/domains/{id}/setup": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Get DNS setup instructions",
+        "description": "Looks up the authoritative DNS zone and provider. The absolute TXT name is available when provider discovery fails. Custom inboxes receive through their per-address mail forward.",
+        "responses": {
+          "200": {
+            "description": "Workspace domain setup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "zone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "nameservers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "provider": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "settingsUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "settingsUrl"
+                      ]
+                    },
+                    "record": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "TXT"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "host": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "value": {
+                          "type": "string"
+                        },
+                        "ttl": {
+                          "const": "Automatic"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "host",
+                        "value",
+                        "ttl"
+                      ]
+                    },
+                    "automatic": {
+                      "type": "boolean",
+                      "description": "Whether the API can request a hosted DNS setup link for this pending domain."
+                    },
+                    "routing": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "unverified",
+                            "forwarding_required"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "zone",
+                    "nameservers",
+                    "provider",
+                    "record",
+                    "automatic",
+                    "routing"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "404": {
+            "description": "Domain absent from the selected workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/domains/{id}/connect": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Start hosted DNS authorization",
+        "description": "A workspace administrator requests a consent link with a single TXT record. The DNS provider authorizes the change. Check ownership separately with the verify endpoint.",
+        "responses": {
+          "200": {
+            "description": "Hosted authorization link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Domain absent from the selected workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already verified or authoritative zone unknown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Reserved managed domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Use the manual TXT record when the hosted service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/identities": {
       "get": {
         "summary": "List inbox identities",
@@ -848,7 +1560,7 @@
       },
       "post": {
         "summary": "Create an inbox on a verified domain",
-        "description": "Creates an inbox identity on a verified domain of the selected workspace. Addresses are normalized to lowercase.",
+        "description": "Creates an inbox identity on a verified domain of the selected workspace. On purchased domains, identical requests retry single-address registrar forwarding. Addresses are normalized to lowercase.",
         "requestBody": {
           "required": true,
           "content": {
@@ -860,6 +1572,10 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Replayed purchased-domain inbox creation and retried its forwarding setup.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Identity" } } }
+          },
           "201": {
             "description": "Success",
             "content": {

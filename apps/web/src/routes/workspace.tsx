@@ -3,7 +3,6 @@ import { ClerkProvider, SignIn, UserButton, useAuth } from "@clerk/react";
 import {
   QueryClient,
   QueryClientProvider,
-  useMutation,
   useQuery,
 } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -18,6 +17,9 @@ import {
 import { productionApi, workspaceRequest } from "@eachid/sdk";
 import { Brand } from "../components/brand";
 
+import { DomainConnection, type Domain } from "../components/domain-connection";
+import { DomainStore, OrderStatus } from "../components/domain-store";
+
 const sections = {
   Overview: LayoutDashboard,
   Domains: Globe2,
@@ -27,7 +29,20 @@ const sections = {
 };
 type Section = keyof typeof sections;
 export const Route = createFileRoute("/workspace")({
-  validateSearch: (s): { view: Section; inbox?: string } => ({
+  validateSearch: (
+    s,
+  ): { view: Section; inbox?: string; order?: string; domain?: string } => ({
+    ...(s.view === "Agents" &&
+    typeof s.domain === "string" &&
+    s.domain.length <= 253 &&
+    /^[a-z0-9.-]+$/i.test(s.domain)
+      ? { domain: s.domain }
+      : {}),
+    ...(s.view === "Domains" &&
+    typeof s.order === "string" &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s.order)
+      ? { order: s.order }
+      : {}),
     ...(s.view === "Messages" && typeof s.inbox === "string" && s.inbox
       ? { inbox: s.inbox }
       : {}),
@@ -41,13 +56,18 @@ export const Route = createFileRoute("/workspace")({
   component: Workspace,
 });
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
-type Domain = {
+type Identity = {
   id: string;
   name: string;
-  verifiedAt: string | null;
-  verification: { name: string; value: string };
+  email: string;
+  agent: string;
+  forwardingAddress?: string | null;
+  routingStatus?:
+    | "ready"
+    | "customer_managed"
+    | "setup_required"
+    | "retry_needed";
 };
-type Identity = { id: string; name: string; email: string; agent: string };
 type Message = {
   id: string;
   sender: string;
@@ -235,9 +255,10 @@ function VaultEntry({ entry }: { entry: Entry }) {
   );
 }
 function Panel({ view }: { view: Section }) {
-  const { inbox } = Route.useSearch();
+  const { inbox, order, domain } = Route.useSearch();
+  const [domainTab, setDomainTab] = useState<"bring" | "buy">("bring");
   const { getToken } = useAuth();
-  const [customAddress, setCustomAddress] = useState(false);
+  const [customAddress, setCustomAddress] = useState(Boolean(domain));
   const createAttempt = useRef<{ name: string; key: string } | null>(null);
   const call = <T,>(path: string, method = "GET", body?: unknown) =>
     workspaceRequest<T>(api, getToken, path, method, body);
@@ -287,12 +308,6 @@ function Panel({ view }: { view: Section }) {
   const refresh = async () => {
     if (view in queries) await queries[view as keyof typeof queries].refetch();
   };
-  const mutation = useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: unknown }) =>
-      call(path, "POST", body),
-    onSuccess: refresh,
-    gcTime: 0,
-  });
   const [operationError, setOperationError] = useState("");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -300,6 +315,11 @@ function Panel({ view }: { view: Section }) {
     event.preventDefault();
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
+    if (view === "Agents" && customAddress && domain) {
+      values.email = String(values.localPart).trim() + "@" + domain;
+      delete values.localPart;
+      values.agent = values.name;
+    }
     setNotice("");
     setOperationError("");
     // Keep secret values out of the React Query mutation cache.
@@ -327,9 +347,30 @@ function Panel({ view }: { view: Section }) {
         setNotice(
           identity.name + " created with inbox " + identity.email + ".",
         );
+      } else if (view === "Agents") {
+        const identity = await call<Identity>(path, "POST", values);
+        const routing = {
+          ready:
+            "NameSilo confirmed the forward. Send a test message to check delivery.",
+          customer_managed:
+            "At your mail provider, forward this address to the destination below.",
+          setup_required:
+            "Forwarding needs setup. Check the domain's mail settings before sending mail.",
+          retry_needed:
+            "NameSilo could not confirm the forward. Retry this same inbox to check again.",
+        };
+        setNotice(
+          identity.email +
+            " is in your workspace. " +
+            (identity.routingStatus ? routing[identity.routingStatus] : ""),
+        );
       } else {
         await call(path, "POST", values);
-        setNotice("Saved.");
+        setNotice(
+          view === "Domains"
+            ? "Domain added. Follow its DNS setup below."
+            : "Saved.",
+        );
       }
       form.reset();
       await refresh();
@@ -391,78 +432,116 @@ function Panel({ view }: { view: Section }) {
         </div>
       )}
       {view === "Domains" && (
-        <p>
-          Add a domain you control, publish its TXT record, then verify
-          ownership.
-        </p>
+        <>
+          {order && (
+            <OrderStatus api={api} getToken={getToken} orderId={order} />
+          )}
+          <div className="domain-tabs" role="group" aria-label="Domain options">
+            <button
+              className="secondary"
+              aria-pressed={domainTab === "bring"}
+              onClick={() => setDomainTab("bring")}
+            >
+              Bring my domain
+            </button>
+            <button
+              className="secondary"
+              aria-pressed={domainTab === "buy"}
+              onClick={() => setDomainTab("buy")}
+            >
+              Buy a domain
+            </button>
+          </div>
+          {domainTab === "buy" ? (
+            <DomainStore api={api} getToken={getToken} />
+          ) : (
+            <p>Enter the domain you own to get its DNS setup instructions.</p>
+          )}
+        </>
       )}
       {view === "Agents" && (
         <p>
           Give your agent a name. EachID creates its inbox at @inbox.eachid.dev.
         </p>
       )}
-      {(["Domains", "Agents", "Vault"] as Section[]).includes(view) && (
-        <form className="workspace-form" onSubmit={submit}>
-          {view === "Domains" && (
-            <label>
-              Domain
-              <input name="name" required placeholder="mail.example.com" />
-            </label>
-          )}
-          {view === "Agents" && (
-            <>
+      {(["Domains", "Agents", "Vault"] as Section[]).includes(view) &&
+        (view !== "Domains" || domainTab === "bring") && (
+          <form className="workspace-form" onSubmit={submit}>
+            {view === "Domains" && (
               <label>
-                Agent name
-                <input name="name" required maxLength={100} />
+                Domain
+                <input name="name" required placeholder="mail.example.com" />
               </label>
-              <label className="custom-domain-option">
-                <input
-                  type="checkbox"
-                  checked={customAddress}
-                  onChange={(event) => setCustomAddress(event.target.checked)}
-                />
-                Use a verified custom domain
-              </label>
-              {customAddress && (
-                <>
-                  <label>
-                    Inbox address
-                    <input type="email" name="email" required />
-                  </label>
-                  <label>
-                    Agent label
-                    <input name="agent" required maxLength={100} />
-                  </label>
-                </>
-              )}
-            </>
-          )}
-          {view === "Vault" && (
-            <>
-              <label>
-                Label
-                <input name="label" required />
-              </label>
-              <label>
-                Secret
-                <input
-                  name="value"
-                  type="password"
-                  required
-                  autoComplete="new-password"
-                />
-              </label>
-            </>
-          )}
-          <button className="primary" disabled={saving}>
-            {view === "Domains"
-              ? "Add domain"
-              : view === "Agents"
-                ? "Create agent"
-                : "Store secret"}
-          </button>
-        </form>
-      )}
+            )}
+            {view === "Agents" && (
+              <>
+                <label>
+                  Agent name
+                  <input name="name" required maxLength={100} />
+                </label>
+                <label className="custom-domain-option">
+                  <input
+                    type="checkbox"
+                    checked={customAddress}
+                    onChange={(event) => setCustomAddress(event.target.checked)}
+                  />
+                  Use a verified custom domain
+                </label>
+                {customAddress && (
+                  <>
+                    <label>
+                      Inbox address
+                      {domain ? (
+                        <span>
+                          <input
+                            name="localPart"
+                            required
+                            maxLength={64}
+                            placeholder="research"
+                            aria-label="Mailbox name"
+                          />{" "}
+                          @{domain}
+                        </span>
+                      ) : (
+                        <input type="email" name="email" required />
+                      )}
+                    </label>
+                    {!domain && (
+                      <label>
+                        Agent label
+                        <input name="agent" required maxLength={100} />
+                      </label>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {view === "Vault" && (
+              <>
+                <label>
+                  Label
+                  <input name="label" required />
+                </label>
+                <label>
+                  Secret
+                  <input
+                    name="value"
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                  />
+                </label>
+              </>
+            )}
+            <button className="primary" disabled={saving}>
+              {view === "Domains"
+                ? "Add domain"
+                : view === "Agents"
+                  ? "Create agent"
+                  : "Store secret"}
+            </button>
+          </form>
+        )}
       {operationError && <p role="alert">{operationError}</p>}
       {notice && <p role="status">{notice}</p>}
       {values && values.length === 0 && (
@@ -471,39 +550,13 @@ function Panel({ view }: { view: Section }) {
       <div className="records">
         {view === "Domains" &&
           domains.data?.map((d) => (
-            <article key={d.id}>
-              <h3>{d.name}</h3>
-              {d.verifiedAt ? (
-                <small>Verified</small>
-              ) : (
-                <>
-                  <p>Pending verification</p>
-                  <dl>
-                    <dt>TXT name</dt>
-                    <dd>
-                      <code>{d.verification.name}</code>
-                    </dd>
-                    <dt>TXT value</dt>
-                    <dd>
-                      <code>{d.verification.value}</code>
-                    </dd>
-                  </dl>
-                  <button
-                    className="secondary"
-                    disabled={mutation.isPending}
-                    onClick={() =>
-                      mutation.mutate({
-                        path: "/v1/domains/" + d.id + "/verify",
-                      })
-                    }
-                  >
-                    Verify DNS
-                  </button>
-                </>
-              )}
-            </article>
+            <DomainConnection
+              key={d.id}
+              domain={d}
+              api={api}
+              getToken={getToken}
+            />
           ))}
-        {mutation.error && <p role="alert">{errorText(mutation.error)}</p>}
         {view === "Agents" &&
           inboxes.data?.map((i) => (
             <article key={i.id}>
@@ -511,6 +564,13 @@ function Panel({ view }: { view: Section }) {
               <p>
                 {i.email} · {i.agent}
               </p>
+              {i.forwardingAddress && (
+                <p>
+                  Forwarding destination for <strong>{i.email}</strong>
+                  {" · "}
+                  <code>{i.forwardingAddress}</code>.
+                </p>
+              )}
               <Link to="/workspace" search={{ view: "Messages", inbox: i.id }}>
                 Open inbox
               </Link>

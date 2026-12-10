@@ -15,7 +15,7 @@ The frontend uses TanStack Start and React, with prerendered pages at `/`, `/wor
 
 1. Sign in to your workspace. Open **Domains** and add the exact hostname that will follow `@` in your inbox addresses. Domain registration here records a claim to an existing domain you control.
 2. Publish the displayed TXT name and value at the domain's authoritative DNS provider. Select **Verify DNS** after propagation. EachID checks the full record through Cloudflare DNS over HTTPS. Keep the TXT record in place. A later verification that finds no matching record clears verified status.
-3. Open **Agents**, select **Use a verified custom domain**, and create an address on the verified hostname. To receive mail, configure Cloudflare Email Routing for that hostname, publish its prescribed MX and TXT records, and route the address to the `eachid-email` Email Worker. Preserve the existing MX records on any parent domain used by another mail provider.
+3. Select **Create inbox on this domain**. At the current mail provider, forward only the new address to the EachID forwarding address shown in **Agents**. Existing Cloudflare Email Routing deployments can also deliver directly to the `eachid-email` Worker.
 4. Send a message to the address and open **Messages**. The Worker accepts MIME messages up to 8 MiB and forwards the envelope, subject and up to 32,768 UTF-16 code units of plain text to the API. The detail view indicates truncation. For HTML-only mail, the Worker converts the body to readable text. Raw markup and attachments are discarded. Mail to an unknown recipient or an unverified domain is rejected.
 
 Managed inboxes use the form `agent+<uuid>@inbox.eachid.dev`. Enable Cloudflare Email Routing subaddressing and route the base recipient `agent@inbox.eachid.dev` to the `eachid-email` Worker. The Worker uses the full envelope recipient to deliver mail to the assigned inbox.
@@ -83,4 +83,12 @@ bunx playwright install chromium
 bun run test:browser
 ```
 
-Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It applies the migrations and checks personal and legacy organization isolation, domain revocation, duplicate delivery handling and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser. Whop remains provisioned for later billing work.
+Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It applies the migrations and checks personal and legacy organization isolation, domain revocation, duplicate delivery handling, domain order fulfillment and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser.
+
+## Domain shop
+
+Search uses the Railway API's `NAMESILO_API_KEY`. Offers are regular one-year registrations with a wholesale price up to $3. The first-year retail price is the wholesale price times 1.30 plus $1.50, rounded to cents. Auto-renewal is off.
+
+Whop checkout uses `WHOP_API_KEY`, `WHOP_COMPANY_ID`, `WHOP_DOMAIN_PRODUCT_ID` and `WHOP_WEBHOOK_SECRET`. The merchant webhook receives `payment.succeeded` at `https://api.eachid.dev/webhooks/whop/domain-shop`. Enable `DOMAIN_SHOP_CHECKOUT_ENABLED` after funding the NameSilo account and testing the merchant configuration. `NAMESILO_ACCEPT_PRICE_DRIFT=true` selects the approved merchant price policy. `NAMESILO_REJECT_INVALID_CONTACTS=true` records that the matching setting is enabled in NameSilo. EachID verifies payment and domain ownership before attaching a purchased name to the customer's workspace.
+
+Bring-your-own DNS uses the customer's existing provider and a TXT record. Optional Entri hosted consent requires `ENTRI_APPLICATION_ID` and `ENTRI_SECRET` on the API. Customers and authenticated agents can use the guided flow independently of Entri.

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
@@ -10,6 +10,7 @@ import { domainRoutes, managedDomain } from "./domains";
 import { agentAccountRoutes } from "./agent-accounts";
 import { documentationRoutes } from "./documentation-mcp";
 import { documentationAgentRoutes } from "./documentation-a2a";
+import { domainShop, type Shop } from "./domain-shop";
 import {
   domains,
   agentAllocations,
@@ -32,6 +33,8 @@ type Dependencies = {
   frontendOrigin?: string;
   kek: CryptoKey;
   ingestSecret: string;
+  shop?: Shop;
+  entri?: { applicationId: string; secret: string };
 };
 
 const address = z
@@ -94,6 +97,7 @@ const identityView = {
   email: identities.email,
   agent: identities.agent,
   domain: sql<string>`split_part(${identities.email}, '@', 2)`,
+  forwardingAddress: sql<string | null>`case when ${identities.domainId} is not null then 'agent+' || ${identities.id}::text || ${"@" + managedDomain} end`,
 };
 const vaultMetadata = {
   id: vaultEntries.id,
@@ -115,6 +119,8 @@ export function createApp({
   frontendOrigin,
   kek,
   ingestSecret,
+  shop = { enabled: false },
+  entri,
 }: Dependencies) {
   if (ingestSecret.length < 32)
     throw new Error("EMAIL_INGEST_SECRET must contain at least 32 characters");
@@ -163,6 +169,8 @@ export function createApp({
   app.route("/", documentationRoutes(origins));
   app.route("/", documentationAgentRoutes());
   app.route("/", agentAccountRoutes(db));
+  const shopping = domainShop(db,kek,shop);
+  app.route("/", shopping.webhook);
   app.use("/v1/*", async (c, next) => {
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);
@@ -200,7 +208,8 @@ export function createApp({
     c.set("isPersonal", mode === "personal");
     await next();
   });
-  app.route("/v1/domains", domainRoutes(db));
+  app.route("/v1/domains", domainRoutes(db, fetch, entri));
+  app.route("/v1/domain-shop", shopping.api);
 
   app.post("/v1/agents", async (c) => {
     if (!c.get("isPersonal")) return c.json({ error: "Create managed agents in your personal workspace" }, 403);
@@ -232,7 +241,7 @@ export function createApp({
         if (!previous.activeId) throw new HTTPException(410, { message: "This agent was retired" });
         id = previous.id;
       }
-      return { created: Boolean(created), agent: { id, name, agent: name, email: `agent+${id}@${managedDomain}`, domain: managedDomain } };
+      return { created: Boolean(created), agent: { id, name, agent: name, email: `agent+${id}@${managedDomain}`, domain: managedDomain, forwardingAddress: null } };
     });
     return c.json(result.agent, result.created ? 201 : 200);
   });
@@ -266,13 +275,22 @@ export function createApp({
         { error: "Verify this domain in your workspace first" },
         422,
       );
-    const [row] = await db
+    const [inserted] = await db
       .insert(identities)
       .values({ ...data, workspaceId, domainId: domain.id })
       .onConflictDoNothing({ target: [identities.domainId, identities.email] })
-      .returning({ id: identities.id });
-    if (!row) return c.json({ error: "Address already in use" }, 409);
-    return c.json({ ...row, ...data, domain: domain.name }, 201);
+      .returning(identityView);
+    if (!inserted && !await shopping.purchase(workspaceId,domain.name)) return c.json({ error: "Address already in use" }, 409);
+    const provisioned=await db.transaction(async tx=>{
+      // Serialize registrar DNS and forwarding writes for all inboxes on this domain.
+      await tx.select({id:domains.id}).from(domains).where(eq(domains.id,domain.id)).for("update");
+      const [row]=await tx.select(identityView).from(identities).where(and(eq(identities.workspaceId,workspaceId),
+        eq(identities.domainId,domain.id),eq(identities.email,data.email))).for("update");
+      if(!row || (!inserted && (row.name!==data.name || row.agent!==data.agent))) return null;
+      return {...row,routingStatus:await shopping.configureInbox(workspaceId,row.email,row.id,"add",tx)};
+    });
+    if(!provisioned) return c.json({error:"Address already in use"},409);
+    return c.json(provisioned, inserted ? 201 : 200);
   });
   app.patch("/v1/identities/:id", async (c) => {
     const id = idParam(c.req.param("id"));
@@ -286,27 +304,25 @@ export function createApp({
           eq(identities.id, id),
         ),
       )
-      .returning({
-        id: identities.id,
-        name: identities.name,
-        agent: identities.agent,
-        email: identities.email,
-      });
+      .returning(identityView);
     return row
-      ? c.json({ ...row, domain: row.email.split("@")[1] })
+      ? c.json(row)
       : c.json({ error: "Identity not found" }, 404);
   });
   app.delete("/v1/identities/:id", async (c) => {
-    const [row] = await db
-      .delete(identities)
-      .where(
-        and(
-          eq(identities.workspaceId, c.get("workspaceId")),
-          eq(identities.id, idParam(c.req.param("id"))),
-        ),
-      )
-      .returning({ id: identities.id });
-    return row
+    const workspaceId=c.get("workspaceId");
+    const owned=and(eq(identities.workspaceId,workspaceId),eq(identities.id,idParam(c.req.param("id"))));
+    const deleted=await db.transaction(async tx=>{
+      const [row]=await tx.select().from(identities).where(owned).for("update");
+      if(!row) return false;
+      if(row.domainId) {
+        const state=await shopping.configureInbox(workspaceId,row.email,row.id,"remove",tx);
+        if(state==="retry_needed" || state==="setup_required") throw new HTTPException(503,{message:"Could not disconnect forwarding; retry deletion"});
+      }
+      await tx.delete(identities).where(owned);
+      return true;
+    });
+    return deleted
       ? c.body(null, 204)
       : c.json({ error: "Identity not found" }, 404);
   });
@@ -369,22 +385,35 @@ export function createApp({
     // Hold both rows until commit so inbox deletion or domain revocation cannot race acceptance.
     const status = await db.transaction(async (tx) => {
       const [managed] = data.recipient.endsWith("@" + managedDomain) ? await tx
-        .select({ id: identities.id, workspaceId: identities.workspaceId })
+        .select({ id: identities.id, workspaceId: identities.workspaceId, domain:sql<null>`null`,challenge:sql<null>`null` })
         .from(identities)
         .where(and(eq(identities.email, data.recipient), isNull(identities.domainId)))
         .for("share") : [];
+      const [local, host] = data.recipient.split("@");
+      const alias = host === managedDomain && local.startsWith("agent+")
+        ? z.uuid().safeParse(local.slice("agent+".length)) : null;
+      const aliasId = alias?.success ? alias.data : null;
+      // A historical custom identity could literally own an address in the now-reserved domain.
+      // When it collides with an independently assigned forwarding target, neither can receive it.
+      const directMatch = and(eq(identities.email, data.recipient), aliasId
+        ? sql`not exists (select 1 from identities as target where target.id = ${aliasId}::uuid and target.id <> ${identities.id})`
+        : undefined);
+      const forwardedMatch = aliasId ? and(eq(identities.id, aliasId),
+        sql`not exists (select 1 from identities as literal where literal.email = ${data.recipient} and literal.id <> ${identities.id})`) : undefined;
       const [identity] = managed ? [managed] : await tx
-        .select({ id: identities.id, workspaceId: identities.workspaceId })
+        .select({ id: identities.id, workspaceId: identities.workspaceId, domain:domains.name, challenge:domains.challenge })
         .from(identities)
-        .innerJoin(domains, eq(domains.id, identities.domainId))
+        .innerJoin(domains, and(eq(domains.id, identities.domainId), eq(domains.workspaceId, identities.workspaceId)))
         .where(
           and(
-            eq(identities.email, data.recipient),
+            or(directMatch, forwardedMatch),
             isNotNull(domains.verifiedAt),
           ),
         )
         .for("share");
       if (!identity) return 404;
+      if (identity.domain && identity.challenge && !await shopping.canDeliver(identity.workspaceId,identity.domain,
+        identity.challenge,tx)) return 404;
       const id = crypto.randomUUID();
       const envelope = await encryptValue(
         kek,

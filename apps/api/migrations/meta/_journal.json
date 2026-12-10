@@ -22,6 +22,13 @@
       "when": 1796916070947,
       "tag": "0002_personal_inboxes",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796930873731,
+      "tag": "0003_domain_orders",
+      "breakpoints": true
     }
   ]
 }
