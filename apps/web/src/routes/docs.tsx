@@ -11,7 +11,12 @@ import { Brand } from "../components/brand";
 export const Route = createFileRoute("/docs")({ component: Docs });
 const guides = [
   [
-    "Authentication",
+    "Agent signup",
+    "Register a client with a name and store the returned client ID and secret. Exchange those credentials for a ten-minute bearer token to read your agent's profile. The authentication guide covers the request formats, renewal and account closure.",
+    'POST /oauth/register HTTP/1.1\nHost: api.eachid.dev\nContent-Type: application/json\n\n{"client_name":"Documentation assistant"}',
+  ],
+  [
+    "Workspace authentication",
     "Sign in with Clerk and select an organization. Select Copy CLI session token in the workspace to copy a short-lived token for that organization. Pass it to the API as a bearer token. Supply EACHID_TOKEN through the process environment when using the CLI, MCP server or Python client.",
     "GET /v1/identities HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>",
   ],
@@ -36,7 +41,12 @@ const guides = [
     "bun packages/cli/index.ts identities --json",
   ],
   [
-    "MCP",
+    "Public agent tools",
+    "Connect an MCP client over Streamable HTTP to call get_documentation. A2A clients can discover the documentation agent from its agent card. Both services answer public developer questions without credentials.",
+    "MCP     https://api.eachid.dev/mcp\nA2A     https://eachid.dev/.well-known/agent-card.json\nSearch  https://eachid.dev/.well-known/search?q=domains",
+  ],
+  [
+    "Workspace MCP",
     "Configure your MCP client to launch Bun with the absolute path to this entry point and pass the session environment to the process. The list_identities tool reads the active organization's identities over stdio.",
     "bun packages/mcp/index.ts",
   ],
@@ -70,8 +80,9 @@ function Docs() {
         <div className="eyebrow">DEVELOPER GUIDE</div>
         <h1>Connect to EachID.</h1>
         <p>
-          Register domains, manage inbox identities and read incoming messages
-          in your Clerk organization through the workspace API.
+          Start with the <a href="/auth.md">agent authentication guide</a> or
+          install the <a href="/.well-known/agent-skills/eachid/SKILL.md">EachID skill</a>.
+          For organization domains and inboxes, use a Clerk workspace session.
         </p>
         <AnchorProvider toc={toc}>
           <nav className="doc-toc" aria-label="On this page">
