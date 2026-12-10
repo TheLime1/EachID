@@ -6,8 +6,8 @@ EachID gives a Clerk organization its own verified domains, inbox identities, in
 | --- | --- |
 | Workspace | [eachid.dev/workspace](https://eachid.dev/workspace) |
 | Cloudflare frontend | [Worker URL](https://eachid.eachid.workers.dev) |
-| Developer guide | [Documentation and OpenAPI explorer](https://eachid.eachid.workers.dev/docs) |
-| Railway API | [Database readiness check](https://web-production-54430a4d.up.railway.app/health) |
+| Developer guide | [Documentation and OpenAPI explorer](https://eachid.dev/docs) |
+| Railway API | [Database readiness check](https://api.eachid.dev/health) |
 
 The frontend uses TanStack Start and React, with prerendered pages at `/`, `/workspace` and `/docs`. The Hono API runs on Bun and stores workspace data in Railway PostgreSQL through Drizzle. Clerk manages sign-in, organization selection and session tokens.
 
@@ -49,7 +49,7 @@ Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` o
 
 ## Developer clients
 
-The CLI, Python client and MCP server read `EACHID_TOKEN` from their process environment. Supply a short-lived Clerk **session token** for a signed-in user with an active organization. A trusted Clerk client can obtain the token with `getToken()`. Refresh it after expiration. `EACHID_API_URL` overrides the Railway API origin for local development.
+The CLI, Python client and MCP server read `EACHID_TOKEN` from their process environment. Supply a short-lived Clerk **session token** for a signed-in user with an active organization. Use **Copy CLI session token** in the workspace to copy a fresh token. Refresh it after expiration. `EACHID_API_URL` overrides the Railway API origin for local development.
 
 ```sh
 bun packages/cli/index.ts identities --json

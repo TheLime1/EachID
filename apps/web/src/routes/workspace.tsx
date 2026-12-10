@@ -131,6 +131,20 @@ function Session() {
   return <OrganizationWorkspace key={userId + ":" + orgId} />;
 }
 function OrganizationWorkspace() {
+  const { getToken } = useAuth();
+  const [tokenNotice, setTokenNotice] = useState("");
+  async function copySession() {
+    try {
+      const token = await getToken({ skipCache: true });
+      if (!token) throw new Error();
+      await navigator.clipboard.writeText(token);
+      setTokenNotice("Short-lived session token copied for your CLI.");
+    } catch {
+      setTokenNotice(
+        "Could not copy the token. Check your session and clipboard permission.",
+      );
+    }
+  }
   const [client] = useState(
     () =>
       new QueryClient({
@@ -167,6 +181,10 @@ function OrganizationWorkspace() {
         <div className="work">
           <div className="work-bar">
             <OrganizationSwitcher hidePersonal />
+            <button className="secondary" onClick={copySession}>
+              Copy CLI session token
+            </button>
+            {tokenNotice && <small role="status">{tokenNotice}</small>}
             <UserButton />
           </div>
           <Panel key={view} view={view} />
@@ -179,6 +197,47 @@ function errorText(error: unknown) {
   return error instanceof Error
     ? error.message
     : "The request could not be completed.";
+}
+function VaultEntry({ entry }: { entry: Entry }) {
+  const { getToken } = useAuth();
+  const [value, setValue] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  async function reveal() {
+    setLoading(true);
+    setError("");
+    try {
+      const record = await workspaceRequest<{ value: string }>(
+        api,
+        getToken,
+        "/v1/vault/" + entry.id,
+      );
+      setValue(record.value);
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <article>
+      <h3>{entry.label}</h3>
+      <small>Stored {new Date(entry.createdAt).toLocaleDateString()}</small>
+      {value === null ? (
+        <button className="secondary" disabled={loading} onClick={reveal}>
+          Reveal secret
+        </button>
+      ) : (
+        <>
+          <button className="secondary" onClick={() => setValue(null)}>
+            Hide secret
+          </button>
+          <pre>{value}</pre>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </article>
+  );
 }
 function Panel({ view }: { view: Section }) {
   const { getToken, orgRole } = useAuth();
@@ -441,12 +500,7 @@ function Panel({ view }: { view: Section }) {
         )}
         {view === "Vault" &&
           admin &&
-          vault.data?.map((v) => (
-            <article key={v.id}>
-              <h3>{v.label}</h3>
-              <small>Stored {new Date(v.createdAt).toLocaleDateString()}</small>
-            </article>
-          ))}
+          vault.data?.map((v) => <VaultEntry key={v.id} entry={v} />)}
       </div>
     </main>
   );

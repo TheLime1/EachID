@@ -11,7 +11,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def list_identities(base_url=None, token=None):
-    base = urlsplit(base_url or os.getenv("EACHID_API_URL") or "https://web-production-54430a4d.up.railway.app")
+    base = urlsplit(base_url or os.getenv("EACHID_API_URL") or "https://api.eachid.dev")
     local = base.hostname in {"localhost", "127.0.0.1", "::1"}
     if not base.hostname or base.username or base.password or not (base.scheme == "https" or (local and base.scheme == "http")):
         raise ValueError("Use an HTTPS API origin or HTTP on localhost.")

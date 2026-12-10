@@ -12,8 +12,8 @@ export const Route = createFileRoute("/docs")({ component: Docs });
 const guides = [
   [
     "Authentication",
-    "Sign in with Clerk and select an organization. In a signed-in frontend, getToken() returns a short-lived session token for that organization. Pass it to the API as a bearer token. Supply EACHID_TOKEN through the process environment when using the CLI, MCP server or Python client.",
-    "GET /v1/identities HTTP/1.1\nHost: web-production-54430a4d.up.railway.app\nAuthorization: Bearer <Clerk session token>",
+    "Sign in with Clerk and select an organization. Select Copy CLI session token in the workspace to copy a short-lived token for that organization. Pass it to the API as a bearer token. Supply EACHID_TOKEN through the process environment when using the CLI, MCP server or Python client.",
+    "GET /v1/identities HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>",
   ],
   [
     "Verify a domain",
