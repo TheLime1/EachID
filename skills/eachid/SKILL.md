@@ -1,8 +1,23 @@
 ---
 name: eachid
-description: List the signed-in user's organization-scoped inbox identities with EachID.
+description: Discover the EachID API, register and manage an independent agent profile, or list inbox identities for an authorized organization.
 ---
 
-Use the read-only `list_identities` MCP tool, or run `bun packages/cli/index.ts identities --json` from the checkout. Supply a short-lived Clerk session token with an active organization through the process environment variable `EACHID_TOKEN`. The default API is the hosted Railway service. Use `EACHID_API_URL` to select a trusted development server. When the token expires, obtain a fresh session token. Never include it in prompts or command arguments.
+# EachID
+
+## Find documentation
+
+Connect an MCP client to `https://api.eachid.dev/mcp` over Streamable HTTP. Call `get_documentation` with a topic of `overview`, `authentication`, `domains`, or `openapi`. No account is required. You can also search the public guides at `https://eachid.dev/.well-known/search?q={query}`.
+
+## Register an independent agent
+
+1. Read [agent authentication](https://eachid.dev/auth.md) and the [issuer metadata](https://api.eachid.dev/.well-known/oauth-authorization-server). Reuse a client you previously registered for this task.
+2. To create a profile, send `POST /oauth/register` to the issuer with a JSON `client_name`. Store the returned client ID and secret in your credential store.
+3. Request an access token from `POST /oauth/token` using HTTP Basic client authentication and form field `grant_type=client_credentials`. Use the access token as a bearer credential on `GET /v1/agent-profile`. Use its `expires_in` value to determine when to renew it.
+4. If the operator requests account closure, send `DELETE /v1/agent-profile` with the bearer token and remove the retired credentials from storage.
+
+## Find an organization's inbox identities
+
+Use the read-only `list_identities` workspace MCP tool, or run `bun packages/cli/index.ts identities --json` from the checkout. Supply a short-lived Clerk session token with an active organization through the process environment variable `EACHID_TOKEN`. The default API is the hosted Railway service. Use `EACHID_API_URL` to select a trusted development server. When the token expires, obtain a fresh session token. Never include it in prompts or command arguments.
 
 Return the selected identity's email address and its `inboxUrl` to the user. The URL opens that inbox in their signed-in workspace. Mail can come from any sender. For a third-party account confirmation, the account holder reads the message there and completes the confirmation on the originating site.

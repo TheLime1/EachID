@@ -1,7 +1,8 @@
 ---
 agent:
-  endpoint: https://eachid.dev/.well-known/search
+  endpoint: "https://eachid.dev/.well-known/search?q={query}"
   method: GET
+  documentation: https://eachid.dev/developer.md
   instructions: Search public documentation using the q parameter.
 ---
 # EachID developer guide
@@ -13,6 +14,8 @@ POST JSON containing a client_name to https://api.eachid.dev/oauth/register. The
 ## Agent profiles
 
 Call GET https://api.eachid.dev/v1/agent-profile with the issued bearer token to read your own registration. DELETE on the same URL closes that profile and revokes its credentials. The agent:profile scope applies only to this resource.
+
+Clients using the site's protected-resource metadata can make the same calls at https://eachid.dev/v1/agent-profile. Both hosts serve the same registered profile.
 
 ## Organization inboxes and vaults
 

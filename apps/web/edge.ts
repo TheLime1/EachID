@@ -10,27 +10,25 @@ const discoveryLinks = [
   '</.well-known/search>; rel="search"',
   '</.well-known/ai-catalog.json>; rel="ai-catalog"',
   '</.well-known/ard.json>; rel="ard"',
-  '</index.md>; rel="alternate"; type="text/markdown"',
 ].join(", ");
+const searchHeaders = {
+  "Accept-Query": "text/plain, application/json",
+  "Access-Control-Allow-Origin": "*",
+  Vary: "Accept",
+};
 
-function wantsMarkdown(accept: string) {
-  function quality(type: string) {
-    const item = accept
-      .toLowerCase()
-      .split(",")
-      .map((x) => x.trim().split(";"))
-      .find(([media]) => media === type);
-    if (!item) return 0;
-    const q = item
-      .slice(1)
-      .map((x) => x.trim())
-      .find((x) => x.startsWith("q="));
-    return q ? Number(q.slice(2)) : 1;
-  }
-  return (
-    quality("text/markdown") > 0 &&
-    quality("text/markdown") >= quality("text/html")
-  );
+function quality(accept: string, type: string) {
+  const item = accept
+    .toLowerCase()
+    .split(",")
+    .map((x) => x.trim().split(";"))
+    .find(([media]) => media === type);
+  if (!item) return 0;
+  const q = item
+    .slice(1)
+    .map((x) => x.trim())
+    .find((x) => x.startsWith("q="));
+  return q ? Number(q.slice(2)) : 1;
 }
 
 async function search(request: Request, assets: Assets) {
@@ -59,8 +57,22 @@ async function search(request: Request, assets: Assets) {
         bytes.set(chunk, offset);
         offset += chunk.length;
       }
-      const payload = JSON.parse(new TextDecoder().decode(bytes));
-      query = typeof payload?.query === "string" ? payload.query : "";
+      const body = new TextDecoder().decode(bytes);
+      const type = request.headers
+        .get("Content-Type")
+        ?.split(";")[0]
+        .trim()
+        .toLowerCase();
+      if (type === "text/plain") query = body.trim();
+      else if (type === "application/json") {
+        const payload = JSON.parse(body);
+        query = payload?.q ?? payload?.query;
+      } else return new Response(null, { status: 415, headers: searchHeaders });
+      if (typeof query !== "string" || !query.trim())
+        return Response.json(
+          { error: "Missing search query" },
+          { status: 400 },
+        );
     } catch {
       return Response.json(
         { error: "Expected JSON with a query string" },
@@ -110,46 +122,91 @@ async function search(request: Request, assets: Assets) {
     .sort((a, b) => b.score - a.score)
     .slice(0, 8)
     .map(({ score, ...item }) => item);
-  return wantsMarkdown(request.headers.get("Accept") ?? "")
+  const accept = request.headers.get("Accept") ?? "";
+  return quality(accept, "text/markdown") >= quality(accept, "application/json")
     ? new Response(
-        results.map((r) => r.text + "\n\n" + r.url).join("\n\n") ||
-          "No matching public documentation.",
+        "# Search results for: " +
+          JSON.stringify(query.replace(/[\r\n]/g, " ")) +
+          "\n\n" +
+          (results.map((r) => r.text + "\n\n" + r.url).join("\n\n") ||
+            "No matching public documentation."),
         {
           headers: {
             "Content-Type": "text/markdown; charset=utf-8",
-            Vary: "Accept",
+            ...searchHeaders,
           },
         },
       )
-    : Response.json(
-        { results },
-        { headers: { "Access-Control-Allow-Origin": "*", Vary: "Accept" } },
-      );
+    : Response.json({ results }, { headers: searchHeaders });
 }
 export default {
   async fetch(request: Request, env: { ASSETS: Assets }) {
     const url = new URL(request.url);
-    if (
-      url.pathname === "/.well-known/search" &&
-      ["GET", "QUERY"].includes(request.method)
-    )
-      return search(request, env.ASSETS);
+    if (url.pathname === "/.well-known/search") {
+      if (request.method === "OPTIONS")
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...searchHeaders,
+            Allow: "GET, HEAD, QUERY, OPTIONS",
+            "Access-Control-Allow-Methods": "GET, HEAD, QUERY, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Accept",
+          },
+        });
+      if (request.method === "HEAD") {
+        const result = await search(request, env.ASSETS);
+        return new Response(null, result);
+      }
+      if (["GET", "QUERY"].includes(request.method))
+        return search(request, env.ASSETS);
+      return new Response(null, {
+        status: 405,
+        headers: { Allow: "GET, HEAD, QUERY, OPTIONS" },
+      });
+    }
+    if (url.pathname === "/v1/agent-profile") {
+      if (!["GET", "HEAD", "DELETE"].includes(request.method))
+        return new Response(null, {
+          status: 405,
+          headers: { Allow: "GET, HEAD, DELETE" },
+        });
+      const auth = request.headers.get("Authorization") ?? "";
+      const headers = new Headers();
+      if (/^Bearer eachid_at_[\w-]{43}$/i.test(auth))
+        headers.set("Authorization", auth);
+      const api = await fetch(issuer + "/v1/agent-profile", {
+        method: request.method,
+        headers,
+        redirect: "error",
+      });
+      const response = new Response(api.body, api);
+      response.headers.set("Cache-Control", "no-store");
+      if (response.status === 401)
+        response.headers.set(
+          "WWW-Authenticate",
+          'Bearer resource_metadata="' +
+            home +
+            '/.well-known/oauth-protected-resource", scope="agent:profile"',
+        );
+      return response;
+    }
     if (!["GET", "HEAD"].includes(request.method))
       return new Response(null, {
         status: 405,
-        headers: {
-          Allow:
-            url.pathname === "/.well-known/search"
-              ? "GET, HEAD, QUERY"
-              : "GET, HEAD",
-        },
+        headers: { Allow: "GET, HEAD" },
       });
     if (url.pathname === "/.well-known/oauth-authorization-server")
       return Response.redirect(issuer + url.pathname, 302);
     if (url.pathname === "/.well-known/oauth-protected-resource")
-      return Response.redirect(
-        issuer + url.pathname + "/v1/agent-profile",
-        302,
+      return Response.json(
+        {
+          resource: home,
+          authorization_servers: [issuer],
+          scopes_supported: ["agent:profile"],
+          bearer_methods_supported: ["header"],
+          resource_documentation: home + "/auth.md",
+        },
+        { headers: { "Access-Control-Allow-Origin": "*" } },
       );
     const page =
       url.pathname === "/"
@@ -157,14 +214,25 @@ export default {
         : /^\/docs\/?$/.test(url.pathname)
           ? "/developer.md"
           : undefined;
-    const markdown = page && wantsMarkdown(request.headers.get("Accept") ?? "");
+    const accept = request.headers.get("Accept") ?? "";
+    const markdownQuality = quality(accept, "text/markdown");
+    const markdown =
+      page &&
+      markdownQuality > 0 &&
+      markdownQuality >= quality(accept, "text/html");
     const origin = await env.ASSETS.fetch(
       markdown ? new Request(new URL(page!, url), request) : request,
     );
     const response = new Response(origin.body, origin);
     if (page) {
       response.headers.append("Vary", "Accept");
-      response.headers.set("Link", discoveryLinks);
+      response.headers.set(
+        "Link",
+        discoveryLinks +
+          ", <" +
+          page +
+          '>; rel="alternate"; type="text/markdown"',
+      );
     }
     if (markdown || url.pathname.endsWith(".md"))
       response.headers.set("Content-Type", "text/markdown; charset=utf-8");

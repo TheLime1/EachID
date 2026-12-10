@@ -96,7 +96,12 @@ export function agentAccountRoutes(db: Database) {
       return c.json({ error: "unsupported_grant_type" }, 400);
     if (form.has("scope") && form.get("scope") !== scope)
       return c.json({ error: "invalid_scope" }, 400);
-    if (form.has("resource") && form.get("resource") !== profile)
+    const resources = form.getAll("resource");
+    if (
+      resources.some(
+        (resource) => resource !== profile && resource !== "https://eachid.dev",
+      )
+    )
       return c.json({ error: "invalid_target" }, 400);
     const basic = /^Basic ([a-zA-Z0-9+/]+=*)$/i.exec(
       c.req.header("Authorization") ?? "",
@@ -141,13 +146,11 @@ export function agentAccountRoutes(db: Database) {
         .from(agentTokens)
         .where(eq(agentTokens.clientId, id));
       if (active.n >= 60) return false;
-      await tx
-        .insert(agentTokens)
-        .values({
-          clientId: id,
-          digest: digest(token),
-          expiresAt: new Date(Date.now() + lifetime * 1000),
-        });
+      await tx.insert(agentTokens).values({
+        clientId: id,
+        digest: digest(token),
+        expiresAt: new Date(Date.now() + lifetime * 1000),
+      });
       return true;
     });
     if (!issued) {

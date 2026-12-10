@@ -1,10 +1,13 @@
 ---
 agent:
-  endpoint: https://eachid.dev/.well-known/search
+  endpoint: "https://eachid.dev/.well-known/search?q={query}"
   method: GET
+  documentation: https://eachid.dev/developer.md
   instructions: Search EachID public documentation using the q parameter.
 ---
 # EachID
+
+## About EachID
 
 EachID provides organization-scoped inbox identities on verified domains. Members read incoming mail in the workspace. Administrators manage domains, inbox registrations and encrypted vault entries.
 

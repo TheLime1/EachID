@@ -8,11 +8,12 @@
   "entries": [
     {
       "identifier": "urn:air:eachid.dev:skills:eachid",
-      "displayName": "EachID workspace inbox lookup",
+      "displayName": "EachID agent guide",
       "type": "application/agent-skills+md",
       "url": "https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md",
-      "description": "List inbox identities for the signed-in user's active organization.",
+      "description": "Discover the API, register an independent agent profile and look up authorized workspace inboxes.",
       "representativeQueries": [
+        "How can my agent register a profile?",
         "Which inbox identities belong to my EachID workspace?",
         "Where can I open an inbox for an identity in my organization?"
       ]
