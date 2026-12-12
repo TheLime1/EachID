@@ -11,8 +11,7 @@ type Claim = {
   id: string;
   workspaceId: string;
   zone: string;
-  name: string;
-  value: string;
+  records: { name: string; type: "TXT" | "MX"; value: string; priority?: number }[];
 };
 type Send = (url: string, init: RequestInit) => Promise<Response>;
 const nonce = () => randomBytes(32).toString("base64url");
@@ -28,8 +27,7 @@ export async function cloudflareApproval(key: CryptoKey, claim: Claim) {
       verifier,
       state,
       zone: claim.zone,
-      name: claim.name,
-      value: claim.value,
+      records: claim.records,
       expires: Date.now() + 600_000,
     }),
     "dns-approval",
@@ -74,6 +72,60 @@ const zones = z.object({
     .length(1),
 });
 
+// Cloudflare can return a TXT record as multiple quoted strings.
+function txtContent(content: string): string {
+  if (!content.startsWith('"')) return content;
+  const parts = content.match(/"(?:[^"\\]|\\.)*"/g);
+  if (!parts || parts.join(" ") !== content) throw new Error();
+  return parts.map(part => JSON.parse(part)).join("");
+}
+
+const page = z.object({
+  success: z.literal(true),
+  result: z.array(z.object({
+    name: z.string(), type: z.string(), content: z.string(),
+    priority: z.number().nullable().optional(),
+  })),
+  result_info: z.object({ total_count: z.number().int() }),
+});
+
+async function addMissingRecords(claim: Claim, endpoint: string, headers: Record<string, string>, send: Send) {
+  // Read both names again after consent. Never edit or delete existing records.
+  const pending = new Set(claim.records);
+  const names = [...new Set(claim.records.map(record => record.name))];
+  const options = () => ({ headers, redirect: "error" as const, signal: AbortSignal.timeout(8000) });
+  const groups = await Promise.all(names.map(async name => {
+    if (name !== claim.zone && !name.endsWith("." + claim.zone)) throw new Error();
+    const query = new URLSearchParams({ name, per_page: "100" });
+    const res = await send(endpoint + "?" + query, { ...options(), method: "GET" });
+    if (!res.ok) throw new Error();
+    const { result, result_info } = page.parse(await res.json());
+    if (result_info.total_count !== result.length || result.some(r => r.name !== name)) throw new Error();
+    return result;
+  }));
+  for (const { name, type, content, priority } of groups.flat()) {
+    if (type === "CNAME" || (type === "NS" && name !== claim.zone)) return "conflict";
+    if (type !== "TXT" && type !== "MX") continue;
+    const value = type === "MX" ? content.toLowerCase().replace(/\.$/, "")
+      : txtContent(content);
+    const match = claim.records.find(r => r.name === name && r.type === type && r.value === value
+      && (type !== "MX" || r.priority === priority));
+    if (match) pending.delete(match);
+    else if (type === "MX" || /^(?:eachid-verification|forward-email(?:-site-verification)?)=/i.test(value))
+      return "conflict";
+  }
+  if (pending.size) {
+    const posts = [...pending].map(({ type, name, value, priority }) => ({
+      type, name, content: type === "TXT" ? JSON.stringify(value) : value, priority, ttl: 1,
+    }));
+    const res = await send(endpoint + "/batch", {
+      ...options(), method: "POST", body: JSON.stringify({ posts }),
+    });
+    if (!res.ok || (await res.json())?.success !== true) throw new Error();
+  }
+  return "saved";
+}
+
 export async function finishApproval(
   key: CryptoKey,
   claim: Claim,
@@ -98,9 +150,8 @@ export async function finishApproval(
     );
     if (
       data.state !== state ||
-      data.name !== claim.name ||
       data.zone !== claim.zone ||
-      data.value !== claim.value ||
+      JSON.stringify(data.records) !== JSON.stringify(claim.records) ||
       data.expires < Date.now()
     )
       return { valid: false } as const;
@@ -117,7 +168,7 @@ export async function finishApproval(
     });
   }
   let issued: z.infer<typeof tokens> | undefined;
-  let saved = false;
+  let outcome: "saved" | "conflict" | undefined;
   let revoked = true;
   try {
     const exchange = await post("token", {
@@ -144,22 +195,7 @@ export async function finishApproval(
     if (!lookup.ok) throw new Error();
     const [zone] = zones.parse(await lookup.json()).result;
     if (zone.name !== claim.zone || zone.status !== "active") throw new Error();
-    // The browser never supplies the record or zone. Only add this existing
-    // workspace challenge. Never replace, delete or import a user's DNS records.
-    const create = await send(api + "/" + zone.id + "/dns_records", {
-      method: "POST",
-      headers,
-      redirect: "error",
-      signal: AbortSignal.timeout(8000),
-      body: JSON.stringify({
-        type: "TXT",
-        name: claim.name,
-        content: JSON.stringify(claim.value),
-        ttl: 1,
-      }),
-    });
-    const data = await create.json();
-    saved = create.ok && data?.success === true;
+    outcome = await addMissingRecords(claim, api + "/" + zone.id + "/dns_records", headers, send);
   } catch {
     // Provider error bodies can contain sensitive data. Return only status flags.
   } finally {
@@ -181,5 +217,5 @@ export async function finishApproval(
       revoked = results.every((r) => r.status === "fulfilled" && r.value.ok);
     }
   }
-  return { valid: true, saved, revoked } as const;
+  return { valid: true, saved: outcome === "saved", conflict: outcome === "conflict", revoked } as const;
 }

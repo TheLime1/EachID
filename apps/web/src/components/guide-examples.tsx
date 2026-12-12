@@ -80,6 +80,7 @@ export function DomainPrompt() {
     connectionPrompt,
     "Use the existing grant for domain setup. Never ask for passwords or tokens.",
     "Use prepare_domain and show me the ownership TXT, routing TXT, both MX records and the current mail servers. Explain that Forward Email processes all mail for this hostname. Suggest a dedicated subdomain if needed. Get approval before replacing mail routing. Preserve unrelated records and nameservers.",
+    "Skip records with present true. Stop on conflicts or unavailable lookups. Let me approve Set up with Cloudflare in EachID Domains if offered. On Namecheap guide me through Advanced DNS, Host Records for TXT and Mail Settings → Custom MX for both servers at priority 0.",
     "After propagation, use verify_domain and confirm both verifiedAt and routingVerifiedAt. If either is missing, stop and explain what to check. Keep the records published.",
     "Only if I confirm the agent name and address, use create_agent with a fresh UUID idempotencyKey. Reuse it on retries. No further routing changes are needed. Ask me to test delivery. Do not read my email.",
   ].join("\n\n");

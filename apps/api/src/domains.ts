@@ -97,11 +97,14 @@ export async function checkRouting(row: MailDomain, resolve: Resolver = fetch) {
   const answers = (data: typeof mx, type: number) => (data.Status === 0 ? data.Answer ?? [] : [])
     .filter(a => a.type === type && a.name.toLowerCase().replace(/\.$/, "") === row.name)
     .map(a => a.data);
-  const currentMx = answers(mx, 15).map(v => v.toLowerCase().replace(/^\d+\s+/, "").replace(/\.$/, ""));
+  const entries = answers(mx, 15).map(v => v.toLowerCase().replace(/\.$/, ""));
+  const currentMx = entries.map(v => v.replace(/^\d+\s+/, "") || ".");
+  const matchedMx = exchanges.filter(host => entries.includes("0 " + host));
   const rules = answers(txt, 16).map(txtValue).filter(v => /^forward-email(?:-site-verification)?=/i.test(v));
-  const conflict = currentMx.some(v => !exchanges.includes(v)) || rules.some(v => v !== routeValue(row));
-  const ready = !conflict && exchanges.every(v => currentMx.includes(v)) && rules.includes(routeValue(row));
-  return { currentMx, status: conflict ? "conflict" : ready ? "ready" : "pending" } as const;
+  const rulePresent = rules.includes(routeValue(row));
+  const conflict = entries.some(v => !exchanges.some(host => v === "0 " + host)) || rules.some(v => v !== routeValue(row));
+  const ready = !conflict && matchedMx.length === exchanges.length && rulePresent;
+  return { currentMx, matchedMx, rulePresent, status: conflict ? "conflict" : ready ? "ready" : "pending" } as const;
 }
 
 function dnsProvider(zone: string | null, nameservers: string[]) {
@@ -141,25 +144,38 @@ export async function domainSetup(row: typeof domains.$inferSelect, configured =
   }
   const host = zone ? proof.name.slice(0, -(zone.length + 1)) : null;
   const mailHost = zone === row.name ? "@" : zone ? row.name.slice(0, -(zone.length + 1)) : row.name;
-  const routing = await checkRouting(row, resolve).catch(() => ({ status: "unavailable" as const, currentMx: [] }));
+  const [present, routing] = await Promise.all([
+    hasOwnershipProof(proof, resolve).catch(() => null),
+    checkRouting(row, resolve).catch(() => null),
+  ]);
+  const status = routing?.status ?? "unavailable";
   return {
     zone, nameservers, provider: dnsProvider(zone, nameservers),
-    record: { ...proof, host, ttl: "Automatic" as const },
+    record: { ...proof, host, ttl: "Automatic" as const, present },
     automatic: configured && Boolean(zone) && !row.verifiedAt,
     routing: {
-      ...routing,
+      status, currentMx: routing?.currentMx ?? [],
       records: [
-        { type: "TXT", host: mailHost, name: row.name, value: routeValue(row) },
-        ...exchanges.map(value => ({ type: "MX", host: mailHost, name: row.name, value, priority: 0 })),
+        { type: "TXT" as const, host: mailHost, name: row.name, value: routeValue(row), present: routing?.rulePresent ?? null },
+        ...exchanges.map(value => ({
+          type: "MX" as const, host: mailHost, name: row.name, value, priority: 0,
+          present: routing?.matchedMx.includes(value) ?? null,
+        })),
       ],
       message: {
         ready: "Mail records match. Verify DNS to activate all inboxes.",
-        conflict: "Existing mail routing detected. Changing MX moves all mail on this hostname. Use a dedicated subdomain to keep other mail separate.",
+        conflict: "Review the existing MX priorities and forwarding rules before changing mail delivery. Use a dedicated subdomain to keep existing mail separate.",
         pending: "Publish the routing TXT and both MX records for this hostname.",
         unavailable: "DNS lookup failed. Retry before making changes.",
-      }[routing.status],
+      }[status],
     },
   };
+}
+
+function canAddRecords(setup: Awaited<ReturnType<typeof domainSetup>>) {
+  return setup.provider.name === "Cloudflare" && setup.record.present !== null &&
+    setup.routing.status !== "conflict" && setup.routing.status !== "unavailable" &&
+    (!setup.record.present || setup.routing.status !== "ready");
 }
 
 type Entri = { applicationId: string; secret: string };
@@ -294,7 +310,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     const row = await workspaceDomain(c.get("workspaceId"), id.data);
     if (!row) return c.json({ error: "Domain not found" }, 404);
     const setup = await domainSetup(row, Boolean(entri), resolve);
-    return c.json({ ...setup, cloudflare: Boolean(dnsKey && c.get("isPersonal") && !row.verifiedAt && setup.provider.name === "Cloudflare") });
+    return c.json({ ...setup, cloudflare: Boolean(dnsKey && c.get("isPersonal") && c.get("isAdmin") && canAddRecords(setup)) });
   });
   // Browser approval is only available to the signed-in owner. No MCP delegate
   // receives the PKCE transaction or Cloudflare credentials.
@@ -305,12 +321,23 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     if (!id.success || !["start", "finish"].includes(step)) return c.json({ error: "Invalid DNS request" }, 400);
     const row = await workspaceDomain(c.get("workspaceId"), id.data);
     if (!row) return c.json({ error: "Domain not found" }, 404);
-    if (row.verifiedAt || row.name === managedDomain) return c.json({ error: "This domain does not need verification." }, 409);
+    if (row.name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 409);
     const setup = await domainSetup(row, false, resolve);
     if (!setup.zone || setup.provider.name !== "Cloudflare")
-      return c.json({ error: "Could not confirm Cloudflare as your DNS provider. Use the manual record below." }, 409);
-    const claim = { id: row.id, workspaceId: row.workspaceId, zone: setup.zone, name: setup.record.name, value: setup.record.value };
-    if (step === "start") return c.json(await cloudflareApproval(dnsKey, claim));
+      return c.json({ error: "Could not confirm Cloudflare as your DNS provider. Check the records below." }, 409);
+    // Bind consent to the exact server-generated records, excluding transient DNS observations.
+    const records = [setup.record, ...setup.routing.records].map(r => ({
+      name: r.name, type: r.type, value: r.value, priority: "priority" in r ? r.priority : undefined,
+    }));
+    const claim = { id: row.id, workspaceId: row.workspaceId, zone: setup.zone, records };
+    if (step === "start") {
+      // Older pages only disclosed an ownership TXT. Require the updated consent screen.
+      const intent = await c.req.json().catch(() => null);
+      if (intent?.setup !== "ownership-and-mail")
+        return c.json({ error: "Refresh Domains to review the ownership and mail setup." }, 409);
+      if (!canAddRecords(setup)) return c.json({ error: "Check DNS again and review the records before continuing." }, 409);
+      return c.json(await cloudflareApproval(dnsKey, claim));
+    }
     const result = await finishApproval(dnsKey, claim, await c.req.json().catch(() => null));
     if (!result.valid) return c.json({ error: "This approval is invalid or expired. Start again." }, 400);
     return c.json(result);

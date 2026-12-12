@@ -159,9 +159,22 @@ Every new agent needs an address on a verified domain. Connect a domain or subdo
 Choose the exact hostname after the @ sign. Forward Email receives all mail for that hostname and relays it to EachID. Use a subdomain like `mail.example.com` to keep the current provider for `example.com`. The routing rule is public in DNS. EachID stores messages only for addresses you create.
 
 1. In [Domains](https://eachid.dev/workspace?view=Domains), enter the hostname and select **Connect domain**. An authorized agent can also use `prepare_domain`.
-2. Publish the ownership TXT and the routing TXT. Copy the values exactly, including the dollar sign. The routing rule identifies this domain and preserves the recipient’s mailbox name.
-3. Check for an existing mail service before switching. Replace only the MX records for the selected hostname with both servers in `routing.records`. Keep unrelated DNS records and nameservers intact.
+2. Review the current mail servers in **DNS setup**. If you already receive email here, use a dedicated subdomain or agree on a mail migration before continuing.
+3. Use **Set up with Cloudflare** when available, or copy the missing records into your provider’s DNS editor. Keep unrelated records and nameservers intact.
 4. Select **Verify DNS** or call `verify_domain`. Both `verifiedAt` and `routingVerifiedAt` must be set before you create inboxes. If DNS is still updating, wait and retry. Keep all four records published.
+
+For `mail.example.com` in the `example.com` zone, use the following hosts. Set TTL to **Automatic**. Copy the two TXT values directly from EachID, including the dollar sign in the routing rule.
+
+| Record and host | Value to enter |
+| --- | --- |
+| TXT · `_eachid.mail` | Copy your `eachid-verification=…` value to prove ownership. |
+| TXT · `mail` | Copy your `forward-email=…` rule to preserve the recipient’s mailbox name. |
+| MX · `mail` | `mx1.forwardemail.net` with priority **0** |
+| MX · `mail` | `mx2.forwardemail.net` with priority **0** |
+
+For the root of a zone, use `_eachid` for ownership and `@` for the other three records. Choose **Show full names** if your provider expects complete DNS names. Once verified, new inboxes work without additional DNS changes.
+
+**Check progress.** The setup endpoint and `prepare_domain` return `record.present` for ownership and `routing.records[].present` for mail. A match is `true`, a pending record is `false`, and an unavailable lookup is `null`. Retry unavailable checks before editing DNS. If `routing.status` is `conflict`, review all MX targets, their priorities and existing forwarding rules. Other mail servers on the same hostname prevent activation.
 
 ```http HTTP
 POST /v1/domains HTTP/1.1
@@ -176,13 +189,13 @@ GET /v1/domains/{id}/setup
 POST /v1/domains/{id}/verify
 ```
 
-**Cloudflare.** When the dashboard offers **Add TXT in Cloudflare**, select only the account hosting this domain. Zone Read and DNS Write apply to the selected account. EachID adds only the verification TXT record, requests immediate token revocation and checks the public record. Add the routing TXT and both MX records in DNS. If Cloudflare Email Routing already manages the hostname, review its rules before switching or use a dedicated subdomain.
+**Cloudflare.** The owner can select **Set up with Cloudflare** in Domains. Approve Zone Read and DNS Write for the account hosting the zone. EachID checks the records again, adds missing TXT and MX records in one batch, requests token revocation and checks public DNS. It skips matches and stops on conflicts. If DNS is still updating, wait and select **Verify DNS** again. Leave Cloudflare Email Routing on a separate hostname.
 
-**Namecheap.** In **Advanced DNS**, add the two TXT records under **Host Records**. For a root domain, select **Mail Settings → Custom MX** and save both MX records. Use the host and priority in EachID. Switching away from Namecheap forwarding replaces its mail routes.
+**Namecheap.** Select **Open Namecheap Advanced DNS**. Add missing TXT records under **Host Records**. Under **Mail Settings → Custom MX**, save both mail servers with priority 0 using the host shown in EachID. Switching from Namecheap forwarding replaces its mail routes. Preserve any other hosts’ mail settings. Return to EachID to check the records.
 
-**Other providers.** Use the relative host if the provider appends the zone name. If setup returns `automatic: true`, request a provider consent link with `POST /v1/domains/{id}/connect`. Review the proposed change before approving it.
+**Other providers.** Use the relative host if the provider appends the zone name. If setup returns `automatic: true`, request a consent link for the ownership TXT only with `POST /v1/domains/{id}/connect`. Add the three routing records separately.
 
-**Remove a connection.** Select the trash icon beside an unused domain and confirm **Remove domain**, or use `DELETE /v1/domains/{id}`. Pending connections can be removed without verification. This leaves your DNS records unchanged. Reconnecting requires a new TXT record. Remove linked mailboxes before disconnecting a domain.
+**Remove a connection.** Select the trash icon beside an unused domain and confirm **Remove domain**, or use `DELETE /v1/domains/{id}`. Pending connections can be removed without verification. This leaves your DNS records unchanged. Reconnecting generates new values for both TXT records. Remove linked mailboxes before disconnecting a domain.
 
 ### Create an agent
 

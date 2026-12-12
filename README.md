@@ -115,6 +115,6 @@ Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integ
 
 ## Connect a domain
 
-Bring-your-own DNS uses the customer's existing provider and a TXT record. Customers using Cloudflare can authorize the public PKCE client on eachid.dev. Its exact redirect URI is `https://eachid.dev/workspace/cloudflare`. The API binds a ten-minute approval to one workspace, domain and TXT challenge. It uses Zone Read and DNS Write, requests token revocation after the write attempt, and leaves ownership verification to the public DNS check. Local previews use manual setup. Namecheap users get a direct link to Advanced DNS and copyable fields. Optional Entri hosted consent requires `ENTRI_APPLICATION_ID` and `ENTRI_SECRET` on the API.
+The public Cloudflare PKCE client redirects to `https://eachid.dev/workspace/cloudflare`. A ten-minute approval binds the workspace, domain, zone and all four DNS records. With Zone Read and DNS Write, EachID checks the live zone, batches missing records, stops on conflicts and requests immediate token revocation. Public DNS determines activation. Local previews use manual setup. Namecheap users get Advanced DNS guidance and copyable records. Optional Entri hosted consent covers ownership only and requires `ENTRI_APPLICATION_ID` and `ENTRI_SECRET` on the API.
 
 Use `DELETE /v1/domains/{id}` to remove a pending or unused customer-connected domain. The workspace administrator must remove linked mailboxes separately. The operation leaves external DNS unchanged.

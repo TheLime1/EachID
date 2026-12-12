@@ -6,6 +6,9 @@ import postgres from "postgres";
 import { fileURLToPath } from "node:url";
 import { loadBotKey, createBotIdentity } from "./web-bot-auth";
 import { createApp } from "./app";
+import { Hono } from "hono";
+import type { AppEnv } from "./types";
+import { domainRoutes } from "./domains";
 import { encryptValue, importVaultKey } from "./crypto";
 import * as schema from "./schema";
 
@@ -166,6 +169,39 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         .delete(schema.agentClients)
         .where(eq(schema.agentClients.id, client.client_id));
     }
+  });
+
+  test("one Cloudflare approval can finish incomplete mail setup, but old and conflicting requests cannot start", async () => {
+    const name = "mail-" + suffix + ".example.test";
+    const claim = await (await request("/v1/domains", "owner", "POST", { name }, {})).json();
+    const [row] = await db.update(domains).set({ verifiedAt: new Date() })
+      .where(eq(domains.id, claim.id)).returning();
+    let conflict = false;
+    const dns = async (url: URL) => {
+      const type = url.searchParams.get("type");
+      if (type === "SOA") return Response.json({Status: 0, Authority: [{type: 6, name, data: "ns.example.test."}]});
+      if (type === "NS") return Response.json({Status: 0, Answer: [{type: 2, name, data: "joe.ns.cloudflare.com."}]});
+      if (type === "MX" && conflict)
+        return Response.json({Status: 0, Answer: [{type: 15, name, data: "5 mail.example.test."}]});
+      return Response.json({Status: 0, Answer: [{type: 16, name: claim.verification.name, data: claim.verification.value}]});
+    };
+    const router = new Hono<AppEnv>();
+    router.use("*", async (c, next) => {
+      c.set("workspaceId", row.workspaceId);
+      c.set("isPersonal", true);
+      c.set("isAdmin", true);
+      await next();
+    });
+    router.route("/", domainRoutes(db, dns, undefined, vaultKey));
+    const setup = async () => (await router.request("/" + claim.id + "/setup")).json();
+    const start = (body?: string) => router.request("/" + claim.id + "/cloudflare/start", { method: "POST", body });
+    const intent = JSON.stringify({ setup: "ownership-and-mail" });
+    expect(await setup()).toMatchObject({ cloudflare: true, record: { present: true }, routing: { status: "pending" } });
+    expect((await start()).status).toBe(409);
+    expect((await start(intent)).status).toBe(200);
+    conflict = true;
+    expect(await setup()).toMatchObject({ cloudflare: false, routing: { status: "conflict" } });
+    expect((await start(intent)).status).toBe(409);
   });
 
   test("a workspace admin can remove an unused domain, including a pending claim", async () => {

@@ -51,7 +51,7 @@ test("relative hosts follow authoritative zones even for delegated subdomains", 
   const setup = await domainSetup(domain, true, zoneResolver("example.com",
     ["dns1.registrar-servers.com.", "dns2.registrar-servers.com."]));
   expect(setup.provider).toEqual({ name: "Namecheap", settingsUrl: "https://ap.www.namecheap.com/domains/domaincontrolpanel/example.com/advancedns" });
-  expect(setup.record).toEqual({ type: "TXT", name: "_eachid.mail.example.com", host: "_eachid.mail", value: "eachid-verification=test-value", ttl: "Automatic" });
+  expect(setup.record).toEqual({ type: "TXT", name: "_eachid.mail.example.com", host: "_eachid.mail", value: "eachid-verification=test-value", ttl: "Automatic", present: false });
   expect(setup.automatic).toBe(true);
   const delegated = await domainSetup({ ...domain, verifiedAt: new Date() }, true,
     zoneResolver("mail.example.com", ["joe.ns.cloudflare.com."]));
@@ -69,6 +69,13 @@ test("one correct TXT and both exclusive MX targets activate a domain", async ()
   const status = async (...Answer: (typeof txt)[]) => (await checkRouting(domain, resolver({Status: 0, Answer}))).status;
   expect(await status(txt, ...mx, {...txt,data:"v=spf1 -all"})).toBe("ready");
   expect(await status(txt, mx[0])).toBe("pending");
+  const wrongPriority = { ...mx[0], data: "10 mx1.forwardemail.net." };
+  expect(await status(txt, wrongPriority, mx[1])).toBe("conflict");
+  const partial = await domainSetup(domain, false, resolver({ Status: 0, Answer: [txt, wrongPriority, mx[1]] }));
+  expect(partial.routing.records.map(r => r.present)).toEqual([true, false, true]);
+  const outage = await domainSetup(domain, false, resolver({ Status: 2 }));
+  expect(outage.record.present).toBeNull();
+  expect(outage.routing.records.map(r => r.present)).toEqual([null, null, null]);
   expect(await status(...mx, {...txt,name:"another.example.com"})).toBe("pending");
   expect(await status(...mx, {...txt,data:"forward-email=elsewhere@example.com"})).toBe("conflict");
   expect(await status(txt, ...mx, {...mx[0],data:"10 old.example.com."})).toBe("conflict");

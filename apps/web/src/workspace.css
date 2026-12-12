@@ -353,20 +353,7 @@ html:has(.ws-shell) {
   margin-top: 16px;
   padding: 16px;
 }
-.ws-card .dns-setup dl {
-  margin-block: 16px;
-}
-.ws-card .dns-setup dt {
-  font-size: 12px;
-  font-weight: 600;
-}
-.ws-card .dns-setup dd {
-  margin: 4px 0 12px;
-}
-.ws-card .dns-setup summary {
-  cursor: pointer;
-  font-size: 13px;
-}
+
 .ws-card .ws-empty {
   text-align: center;
   padding: 30px 12px;
@@ -670,7 +657,7 @@ html:has(.ws-shell) {
 }
 .ws-domains .ws-editor > .workspace-form button {min-height:43px}
 .domain-row {scroll-margin:80px}
-.domain-heading,.domain-controls,.dns-actions,.dns-check,.dns-top,.domain-status,.domain-status span,.dns-field dd {
+.domain-heading,.domain-controls,.dns-actions,.dns-check,.dns-top,.domain-status,.domain-status span,.dns-field {
   display:flex;
   align-items:center;
   gap:10px;
@@ -698,39 +685,66 @@ html:has(.ws-shell) {
 .remove-domain {margin-top:16px;padding:18px;border:1px solid #f286803b;border-radius:9px;background:#f2868006}
 .ws-domains .dns-setup {padding:clamp(14px,2vw,22px);border-radius:10px}
 .dns-top,.dns-check {justify-content:space-between}
-.dns-routing-title {border-top:1px solid var(--line);margin-top:22px;padding-top:20px}
-.ws-domains .dns-routing-info {border-left:2px solid var(--lime);padding:6px 12px;overflow-wrap:anywhere}
+.dns-setup {container-type:inline-size;overflow-wrap:anywhere}
+.ws-domains .dns-routing-info {border-left:2px solid #ffcc73;padding:6px 12px;background:#ffcc730a}
 .dns-top span,.dns-check span,.dns-setup small {font-size:12px;color:var(--muted)}
 .dns-top span {border:1px solid var(--line);padding:4px 9px;border-radius:6px}
-.ws-domains .dns-setup p {margin:8px 0 15px;max-width:78ch}
-.ws-domains .dns-fields {
-  display:grid;
-  grid-template-columns:auto minmax(0,1fr) minmax(0,2.4fr) auto;
-  margin:12px 0;
-  border:1px solid var(--line);
-  background:var(--line);
-  border-radius:8px;
-  overflow:hidden;
-  gap:1px;
+.ws-domains .dns-setup p {margin:8px 0 15px;max-width:82ch}
+.dns-guide {list-style:decimal;padding-left:18px;font-size:13px;color:var(--muted);line-height:1.8}
+.dns-guide strong {color:var(--ink);font-weight:500}
+.dns-guide li::marker {color:var(--lime)}
+.dns-table-tools {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:24px 0 10px;font-size:14px}
+.dns-table-tools .ws-link {font-size:12px;color:var(--muted)}
+.dns-table {width:100%;table-layout:fixed;background:var(--surface);border:1px solid var(--line);border-spacing:0;border-collapse:separate;border-radius:10px;color:var(--muted);text-align:left;overflow:hidden;font-size:13px}
+.dns-table :is(th,td) {padding:12px;text-align:left;font-weight:450;vertical-align:middle}
+.dns-table thead th {font-size:12px;background:var(--hover);padding-block:9px}
+.dns-table thead th:first-child {width:108px}
+.dns-table thead th:nth-child(2) {width:18%}
+.dns-table thead th:nth-child(4) {width:78px}
+.dns-table thead th:nth-child(5) {width:62px}
+.dns-table thead th:last-child {width:107px}
+.dns-table tbody :is(th,td) {border-top:1px solid var(--line)}
+.dns-table tbody tr:hover {background:#ffffff03}
+.dns-table tbody th small {display:block;margin-top:4px;white-space:nowrap}
+.dns-table td:last-child span {display:flex;align-items:center;gap:6px;font-size:12px;font-weight:550}
+.dns-type {font:600 11px/1.6 var(--mono);letter-spacing:.04em;display:inline-block;border-radius:5px;padding:1px 7px}
+.dns-TXT {color:#d3bbff;background:#b490ff19}
+.dns-MX {color:#99d3ff;background:#77baff19}
+.dns-field {position:relative;justify-content:space-between;gap:4px;min-width:0;color:var(--ink)}
+.dns-field code {user-select:all;min-width:0;overflow-wrap:anywhere;word-break:break-all;white-space:normal;font:450 12px/1.65 var(--mono)}
+.dns-field .dns-icon {width:30px;height:32px}
+.dns-field small {position:absolute;}
+.dns-field small:not(:empty) {right:0;bottom:94%;padding:2px 6px;border-radius:4px;background:var(--hover);color:var(--lime);z-index:1}
+@container (max-width:740px) {
+  .dns-table {display:block;overflow:visible;border:0;background:none}
+  .dns-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .dns-table tbody {display:grid;gap:10px}
+  .dns-table tbody tr {display:grid;grid-template-columns:1fr auto;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:10px 12px;gap:6px 0}
+  .dns-table tbody :is(th,td) {border:0;padding:0}
+  .dns-table tbody th {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .dns-table tbody th small {margin:0}
+  .dns-table td:last-child {grid-area:1 / 2;justify-self:end}
+  .dns-table td[data-label] {display:flex;align-items:center;font-size:12px;gap:8px}
+  .dns-table td[data-label]::before {content:attr(data-label);font-size:11px;font-weight:500;color:var(--muted)}
+  .dns-table td:is(:nth-child(2),:nth-child(3)) {grid-column:1 / -1;border-top:1px solid var(--line);padding-top:6px}
+  .dns-table td:is(:nth-child(2),:nth-child(3))::before {width:44px;flex:none}
+  .dns-field {flex:1}
+  .dns-table td:nth-child(5) {justify-self:end}
+  .dns-table tbody tr:hover {background:var(--surface)}
+  .dns-table td:is(:nth-child(4),:nth-child(5)) {color:var(--ink)}
 }
-.dns-fields > div {padding:12px 14px 8px;background:var(--surface);min-width:0}
-.ws-domains .dns-setup dt {color:var(--muted);font-size:12px;font-weight:500}
-.ws-domains .dns-setup dd {min-height:34px;margin:3px 0 0;align-content:center;font:500 13px/1.5 var(--mono)}
-.dns-field dd {justify-content:space-between}
-.dns-field code {user-select:all;min-width:0;overflow-wrap:anywhere}
-.dns-field small:not(:empty) {color:var(--lime)}
-.dns-setup summary {color:var(--muted)}
+@container (max-width:270px) {
+  .dns-table tbody tr {padding:10px 8px}
+  .dns-table td:is(:nth-child(2),:nth-child(3)) {display:block}
+  .dns-table td:last-child span {white-space:nowrap}
+  .dns-actions .secondary,.dns-actions .primary {font-size:12px}
+}
 .dns-actions {gap:12px;margin-top:16px}
 .dns-actions .ws-link {font-size:13px}
 .dns-check {border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
 .ws-domains .ws-card .domain-row > p {margin:12px 0 0}
 .ws-domains .ws-card .domain-row > p[role=alert] {color:#ffada5}
-@media(max-width:1080px){
-  .ws-domains .dns-fields {grid-template-columns:minmax(0,1fr)}
-  .dns-fields > div {display:grid;grid-template-columns:76px minmax(0,1fr);padding:6px 12px;align-items:center;gap:6px}
-  .dns-fields small {grid-column:2}
-  .dns-fields small:empty {display:none}
-}
+
 @media(max-width:740px){
   .ws-domains .ws-editor,.ws-domains .ws-editor > .workspace-form {grid-template-columns:minmax(0,1fr)}
   .ws-domains .ws-editor > .workspace-form button,.dns-check .primary {width:100%}
@@ -738,8 +752,7 @@ html:has(.ws-shell) {
   .domain-controls {width:100%;margin:0;gap:5px}
   .ws-domains .domain-controls .secondary {padding:7px 9px}
   .domain-controls .dns-remove {margin-left:auto}
-  .ws-domains .dns-fields > div {display:block;padding:10px 12px}
-  .ws-domains .dns-setup dd {min-height:0}
+
   .dns-actions .primary,.dns-actions .secondary {width:100%;padding-inline:7px}
   .domain-heading {gap:12px}
   .domain-status {gap:5px 12px}

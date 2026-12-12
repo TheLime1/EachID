@@ -115,13 +115,13 @@ const tools = {
   },
   prepare_domain: {
     description:
-      "Get ownership TXT, routing TXT, both MX records and the current mail servers. Replacing MX changes all mail on the hostname. Confirm with the owner first. Does not edit DNS.",
+      "Prepare one hostname and return ownership TXT, routing TXT, both MX records, per-record present flags and current mail servers. Skip matches. Stop on conflicts or unknown DNS. Confirm any mail changes with the owner. Does not edit DNS.",
     scope: "domains:write",
     schema: z.strictObject({ name: z.string().trim().min(1).max(253) }),
   },
   verify_domain: {
     description:
-      "Check ownership and mail routing. Wait for both verifiedAt and routingVerifiedAt before creating inboxes. Missing records can clear verification.",
+      "Check both TXT records and both exclusive MX servers at priority 0. Require verifiedAt and routingVerifiedAt before creating inboxes. Missing records can clear verification. Reuse the verified setup for all inboxes on this hostname.",
     scope: "domains:write",
     schema: z.strictObject({ id: z.uuid() }),
   },

@@ -26,24 +26,32 @@ export type Domain = {
   mailboxCount?: number;
   verification: { name: string; value: string };
 };
+type DnsRecord = {
+  type: "TXT" | "MX";
+  name: string;
+  host: string | null;
+  value: string;
+  priority?: number;
+  present: boolean | null;
+};
 type Setup = {
   automatic: boolean;
   routing: {
     status: "ready" | "pending" | "conflict" | "unavailable";
     currentMx: string[];
     message: string;
-    records: { type: "TXT" | "MX"; name: string; host: string; value: string; priority?: number }[];
+    records: DnsRecord[];
   };
   cloudflare?: boolean;
   zone: string | null;
   provider: { name: string; settingsUrl: string | null };
-  record: { host: string | null; name: string; value: string };
+  record: DnsRecord;
 };
 type Approval = { state: string; proof: unknown };
 type Result = Approval & { id: string; code: string | null };
 type Mode = "delete" | "verify" | "connect" | "cloudflare" | "finish";
 
-function CopyRecord({ label, value }: { label: string; value: string }) {
+function CopyValue({ label, value }: { label: string; value: string }) {
   const [status, setStatus] = useState("");
   useEffect(() => {
     if (!status) return;
@@ -60,21 +68,59 @@ function CopyRecord({ label, value }: { label: string; value: string }) {
   }
   return (
     <div className="dns-field">
-      <dt>{label}</dt>
-      <dd>
-        <code>{value}</code>
-        <button
-          type="button"
-          className="dns-icon"
-          aria-label={"Copy " + label}
-          title={"Copy " + label}
-          onClick={copy}
-        >
-          {status === "Copied" ? <Check size={16} /> : <Copy size={16} />}
-        </button>
-      </dd>
+      <code>{value}</code>
+      <button type="button" className="dns-icon" aria-label={"Copy " + label}
+        title={status || "Copy " + label} onClick={copy}>
+        {status === "Copied" ? <Check className="dns-ok" size={15} /> : <Copy size={15} />}
+      </button>
       <small role="status">{status}</small>
     </div>
+  );
+}
+
+function DnsTable({ records, zone }: { records: DnsRecord[]; zone: string | null }) {
+  const [full, setFull] = useState(false);
+  return (
+    <>
+      <div className="dns-table-tools">
+        <strong>DNS records</strong>
+        {zone && <button type="button" className="ws-link" aria-pressed={full} onClick={() => setFull(!full)}>
+          {full ? "Show short hosts" : "Show full names"}
+        </button>}
+      </div>
+      <table className="dns-table" aria-label="Required DNS records">
+        <thead>
+          <tr>
+            <th>Type</th><th>{full || !zone ? "Full name" : "Host"}</th><th>Value</th>
+            <th>Priority</th><th>TTL</th><th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {records.map((r, index) => {
+            const purpose = index === 0 ? "Ownership" : r.type === "TXT" ? "Routing" : "Mail server " + (index - 1);
+            return (
+              <tr key={r.name + r.value}>
+                <th scope="row">
+                  <span className={"dns-type dns-" + r.type}>{r.type}</span>
+                  <small>{purpose}</small>
+                </th>
+                <td data-label={full || !zone ? "Full name" : "Host"}>
+                  <CopyValue value={full ? r.name : r.host ?? r.name} label={purpose + " host"} />
+                </td>
+                <td data-label="Value"><CopyValue value={r.value} label={purpose + " value"} /></td>
+                <td data-label="Priority">{r.priority ?? "—"}</td>
+                <td data-label="TTL">Auto</td>
+                <td>
+                  {r.present == null ? <span>Unknown</span> : r.present
+                    ? <span className="dns-ok"><CircleCheck size={14} /> Found</span>
+                    : <span className="dns-pending"><Clock3 size={14} /> Pending</span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -95,7 +141,7 @@ export function DomainConnection({
   const [warning, setWarning] = useState("");
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
-  const [manual, setManual] = useState(false);
+
   const [confirm, setConfirm] = useState(false);
   const [checkOnReturn, setCheckOnReturn] = useState(false);
   const client = useQueryClient();
@@ -108,11 +154,14 @@ export function DomainConnection({
   });
   const provider = setup.data?.provider;
   const routing = setup.data?.routing;
-  const ready = active && (!routing || routing.status === "ready");
-  const host = setup.data?.record.host;
+  const records = setup.data ? [setup.data.record, ...setup.data.routing.records] : [];
+  const found = records.filter(r => r.present).length;
+  const ready = active && (!setup.data || (setup.data.record.present && routing?.status === "ready"));
+  const conflict = routing?.status === "conflict";
+  const unknown = records.some(r => r.present == null);
   const cloudflare =
     setup.data?.cloudflare && location.origin === "https://eachid.dev";
-  const automatic = cloudflare || setup.data?.automatic;
+  const automatic = !setup.isError && (cloudflare || (setup.data?.automatic && !setup.data.record.present && !conflict && !unknown));
   const inUse = Boolean(domain.mailboxCount);
   const canRemove = !inUse;
   const request = <T,>(suffix: string, data?: unknown) =>
@@ -121,19 +170,14 @@ export function DomainConnection({
   async function copyInstructions() {
     const task = {
       domain: domain.name,
-      action:
-        "Configure mail once for this exact hostname. Add both TXT records and both MX records. Get approval before replacing any current mail service. Preserve unrelated DNS. Verify ownership and routing before creating inboxes.",
-      mailRecords: routing?.records,
+      action: "Use prepare_domain to refresh DNS. Explain that Forward Email processes all mail for this hostname. Get owner approval before changing mail. Skip matching records. Stop for conflicting or unavailable DNS. Preserve unrelated records and nameservers. Call verify_domain and wait for both verifiedAt and routingVerifiedAt before creating inboxes.",
+      instructions: cloudflare ? "Have the owner select Set up with Cloudflare in EachID Domains."
+        : provider?.name === "Namecheap" ? "Use Advanced DNS, Host Records for TXT and Mail Settings → Custom MX for MX. The owner must select Custom MX first." : undefined,
+      records,
+      routingStatus: routing?.status,
       currentMx: routing?.currentMx,
       zone: setup.data?.zone ?? null,
       provider: provider ?? null,
-      dnsRecord: {
-        type: "TXT",
-        name: domain.verification.name,
-        host: host ?? null,
-        value: domain.verification.value,
-        ttl: "Automatic",
-      },
       verify: {
         method: "POST",
         url: new URL(path + "/verify", api).href,
@@ -161,6 +205,7 @@ export function DomainConnection({
       } else if (mode === "cloudflare") {
         const { url, state, proof } = await request<Approval & { url: string }>(
           "/cloudflare/start",
+          { setup: "ownership-and-mail" },
         );
         const link = new URL(url);
         if (
@@ -194,11 +239,11 @@ export function DomainConnection({
           const { proof, state, code } = result;
           if (!code) {
             setNotice(
-              "Cloudflare approval was cancelled. You can retry or add the TXT record manually.",
+              "Cloudflare approval was cancelled. You can retry or add the records manually.",
             );
             return;
           }
-          const response = await request<{ saved: boolean; revoked: boolean }>(
+          const response = await request<{ saved: boolean; revoked: boolean; conflict: boolean }>(
             "/cloudflare/finish",
             { proof, state, code },
           );
@@ -206,21 +251,25 @@ export function DomainConnection({
             setWarning(
               "Cloudflare didn’t confirm revocation. In Cloudflare, open My Profile → Access Management → Connected Applications and revoke EachID DNS verification.",
             );
-          if (!response.saved)
-            setNotice(
-              "Couldn’t confirm the Cloudflare change. Check the TXT record before retrying.",
-            );
-          else setNotice("TXT record added. Waiting for public DNS.");
+          if (!response.saved) {
+            setError(response.conflict
+              ? "Cloudflare found conflicting DNS records. Nothing was added. Review the existing records or use another hostname."
+              : "Couldn’t confirm the Cloudflare change. Check DNS before retrying.");
+            await setup.refetch();
+            return;
+          }
+          setNotice("Cloudflare setup complete. Checking public DNS…");
         }
         const updated = await request<Domain>("/verify");
         await client.invalidateQueries({ queryKey: ["domain-setup", domain.id] });
         setNotice(updated.routingVerifiedAt
           ? "Mail routing verified. All inboxes on this domain share this setup."
-          : "Ownership verified. Complete the mail records below, then check DNS again.");
-        setOpen(!updated.routingVerifiedAt);
+          : "Ownership verified. Check the mail records and allow time for DNS updates.");
+        if (!updated.routingVerifiedAt) setOpen(true);
       }
       await client.invalidateQueries({ queryKey: ["domains"] });
     } catch (e) {
+      setNotice("");
       const reason =
         e instanceof Error ? e.message : "DNS setup failed. Try again.";
       setError(
@@ -228,8 +277,7 @@ export function DomainConnection({
           ? "The TXT record isn’t visible yet. Allow a few minutes for DNS updates, then select Verify DNS."
           : reason,
       );
-      if (mode === "finish" || mode === "cloudflare" || mode === "connect")
-        setManual(true);
+      if (mode !== "delete") await setup.refetch();
       if (mode === "delete" || mode === "verify" || mode === "finish")
         await client.invalidateQueries({ queryKey: ["domains"] });
     } finally {
@@ -239,7 +287,7 @@ export function DomainConnection({
   }
 
   useEffect(() => {
-    if (verified) return;
+
     let result: Result | undefined;
     try {
       result = JSON.parse(
@@ -250,6 +298,7 @@ export function DomainConnection({
     } catch {
       return;
     }
+    setOpen(true);
     panel.current?.scrollIntoView({ block: "center" });
     void action("finish", result);
   }, [domain.id, verified]);
@@ -337,7 +386,7 @@ export function DomainConnection({
           <strong>Remove {domain.name}?</strong>
           <p>
             This disconnects it from EachID. Your DNS records
-            stay unchanged. Adding it again requires a new TXT record.
+            stay unchanged. Reconnecting generates new ownership and routing TXT values.
           </p>
           <div className="dns-actions">
             <button
@@ -359,143 +408,64 @@ export function DomainConnection({
       ) : (
         open && (
           <div className="dns-setup" id={"dns-" + domain.id}>
-            <>
+            {setup.data && routing ? (
+              <>
                 <div className="dns-top">
-                  <strong>1. Verify ownership {verified && "✓"}</strong>
-                  <span>
-                    {setup.isLoading
-                      ? "Checking DNS…"
-                      : provider?.name === "DNS provider"
-                        ? "Manual setup"
-                        : provider?.name}
-                  </span>
+                  <strong>{provider?.name === "DNS provider" ? "Manual setup" : provider?.name + " DNS"}</strong>
+                  <span role="status">{setup.isFetching ? "Checking DNS…" : found + " of " + records.length + " found"}</span>
                 </div>
-                {automatic && (
-                  <>
-                    <p>
-                      {cloudflare
-                        ? "Select the Cloudflare account that owns this domain. Zone Read and DNS Write apply to the selected account. EachID adds only the verification TXT, then immediately requests token revocation."
-                        : "Approve one verification TXT record with your DNS provider."}
-                    </p>
-                    <div className="dns-actions">
-                      <button
-                        className="primary"
-                        disabled={!!busy}
-                        onClick={() =>
-                          void action(cloudflare ? "cloudflare" : "connect")
-                        }
-                      >
-                        {busy && busy !== "verify" ? (
-                          <LoaderCircle size={16} />
-                        ) : (
-                          <Cloud size={16} />
-                        )}
-                        {cloudflare
-                          ? "Add TXT in Cloudflare"
-                          : "Connect DNS automatically"}{" "}
-                        <ArrowUpRight size={14} />
-                      </button>
-                      <button
-                        className="ws-link"
-                        aria-expanded={manual}
-                        onClick={() => setManual(!manual)}
-                      >
-                        {manual ? "Hide manual setup" : "Set up manually"}
-                      </button>
-                    </div>
-                  </>
-                )}
-                {(!automatic || manual) && (
-                  <>
-                    <p>
-                      {provider?.name === "Namecheap"
-                        ? "In Advanced DNS, find Host Records and select Add New Record. Choose TXT Record, paste the host and value, then save with the checkmark."
-                        : "Add a TXT record at your DNS provider. Keep the other records unchanged."}
-                    </p>
-                    <dl className="dns-fields">
-                      <div>
-                        <dt>Type</dt>
-                        <dd>TXT</dd>
-                      </div>
-                      <CopyRecord
-                        label={host ? "Host" : "Full TXT name"}
-                        value={host || domain.verification.name}
-                      />
-                      <CopyRecord
-                        label="TXT value"
-                        value={domain.verification.value}
-                      />
-                      <div>
-                        <dt>TTL</dt>
-                        <dd>Automatic</dd>
-                      </div>
-                    </dl>
-                    {host && (
-                      <details>
-                        <summary>Need the full record name?</summary>
-                        <dl>
-                          <CopyRecord
-                            label="Full TXT name"
-                            value={domain.verification.name}
-                          />
-                        </dl>
-                      </details>
-                    )}
-                  </>
-                )}
-                <div className="dns-top dns-routing-title">
-                  <strong>2. Route incoming mail</strong>
-                  <span>{routing?.status === "ready" ? "Records found" : "Once per domain"}</span>
-                </div>
-                <p>Forward Email receives all mail for <strong>{domain.name}</strong> and routes it to EachID. Only addresses you create receive messages. Use a dedicated subdomain to keep existing email separate.</p>
-                {routing ? (
-                  <>
-                    {routing.status !== "ready" && (
-                      <p className="dns-routing-info">
-                        {routing.message} {routing.currentMx.length > 0 && "Current MX: " + routing.currentMx.join(", ")}
-                      </p>
-                    )}
-                    <p>{provider?.name === "Namecheap"
-                      ? "Add the routing TXT under Advanced DNS → Host Records. For the root domain, choose Mail Settings → Custom MX and save both mail servers."
-                      : "Add the routing TXT, then replace the MX records on this hostname with both servers below. Keep all unrelated DNS records."}</p>
-                    {routing.records.map(record => (
-                      <dl key={record.value} className="dns-fields">
-                        <div><dt>Type</dt><dd>{record.type}</dd></div>
-                        <CopyRecord label="Host" value={record.host} />
-                        <CopyRecord label={record.type === "TXT" ? "Routing TXT" : "Mail server"} value={record.value} />
-                        <div><dt>{record.type === "TXT" ? "TTL" : "Priority"}</dt><dd>{record.priority ?? "Automatic"}</dd></div>
-                      </dl>
-                    ))}
-                  </>
-                ) : setup.isLoading ? <p>Checking mail records…</p> : (
-                  <button className="secondary" onClick={() => void setup.refetch()}>Retry DNS lookup</button>
+                <p>
+                  Forward Email handles all incoming mail for <strong>{domain.name}</strong>.
+                  {" "}One setup covers every inbox you create here.
+                  {!ready && " Use a separate subdomain to keep your existing email service."}
+                </p>
+                {conflict && <p className="dns-routing-info" role="alert">
+                  {routing.message} {routing.currentMx.length > 0 && "Current MX servers are " + routing.currentMx.join(", ") + "."}
+                </p>}
+                {(unknown || setup.isError) && <p className="dns-routing-info" role="alert">
+                  Couldn’t check all records. Retry before changing DNS.
+                </p>}
+                {automatic && <p>{cloudflare
+                  ? "Approve Zone Read and DNS Write for the Cloudflare account hosting this domain. EachID adds missing TXT and MX records, skips matches and stops on conflicts. It requests access revocation immediately afterward."
+                  : "Approve the ownership TXT with your provider, then add the three mail records manually."}</p>}
+                {provider?.name === "Namecheap" && !ready && !conflict && !unknown && found < records.length && (
+                  <ol className="dns-guide">
+                    <li>In <strong>Host Records</strong>, add any missing TXT records. Copy each value exactly, including the dollar sign.</li>
+                    <li>Under <strong>Mail Settings → Custom MX</strong>, add any missing mail servers with priority 0. Save all changes.</li>
+                  </ol>
                 )}
                 <div className="dns-actions">
+                  {automatic && (
+                    <button className="primary" disabled={!!busy}
+                      onClick={() => void action(cloudflare ? "cloudflare" : "connect")}>
+                      {busy && busy !== "verify" ? <LoaderCircle size={16} /> : <Cloud size={16} />}
+                      {cloudflare ? "Set up with Cloudflare" : "Add ownership TXT"} <ArrowUpRight size={14} />
+                    </button>
+                  )}
                   {provider?.settingsUrl && (
                     <a className="secondary" href={provider.settingsUrl} target="_blank" rel="noreferrer"
                       onClick={() => setCheckOnReturn(true)}>
                       Open {provider.name === "Namecheap" ? "Namecheap Advanced DNS" : provider.name + " DNS"} <ArrowUpRight size={14} />
                     </a>
                   )}
-                  {routing && <button className="ws-link" onClick={copyInstructions}>
+                  <button className="ws-link" onClick={copyInstructions}>
                     <Bot size={16} /> Copy for agent
-                  </button>}
+                  </button>
                   <small role="status">{copied}</small>
                 </div>
+                <DnsTable records={records} zone={setup.data.zone} />
                 <div className="dns-check">
-                  <span>Keep both TXT and both MX records in place.</span>
-                  <button
-                    className={automatic && !manual ? "secondary" : "primary"}
-                    disabled={!!busy}
-                    onClick={() => void action("verify")}
-                  >
-                    <RefreshCw size={14} />{" "}
-                    {busy === "verify" || busy === "finish"
-                      ? "Checking…"
-                      : "Verify DNS"}
+                  <span>{ready ? "Keep all four records in place." : "After saving, allow a few minutes for DNS updates."}</span>
+                  <button className={automatic || ready ? "secondary" : "primary"}
+                    disabled={!!busy} onClick={() => void action("verify")}>
+                    <RefreshCw size={14} />
+                    {busy === "verify" || busy === "finish" ? "Checking…" : ready ? "Recheck DNS" : "Verify DNS"}
                   </button>
                 </div>
-            </>
+              </>
+            ) : setup.isLoading ? <p>Checking DNS…</p> : (
+              <button className="secondary" onClick={() => void setup.refetch()}>Retry DNS lookup</button>
+            )}
           </div>
         )
       )}

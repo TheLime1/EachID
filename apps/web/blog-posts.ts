@@ -272,7 +272,7 @@ export const posts: Post[] = [
         heading: "Choose the hostname for agent mail",
         paragraphs: [
           "If Cloudflare already routes mail on your main domain, leave that configuration in place. Connect a separate hostname such as agents.example.com in EachID.",
-          "Use the DNS provider’s record editor to publish the two TXT records and both MX records shown in Domains. Forward Email handles incoming mail for that hostname. Verify DNS once, then create addresses in EachID.",
+          "Use Set up with Cloudflare or the DNS provider’s record editor to publish the two TXT records and both MX records shown in Domains. Forward Email handles incoming mail for that hostname. Verify DNS once, then create addresses in EachID.",
         ],
       },
       {
@@ -386,7 +386,7 @@ export const posts: Post[] = [
         heading: "Verify ownership and delivery separately",
         paragraphs: [
           "Open Domains, enter a hostname you control and select Connect domain. Publish the exact TXT record shown in the setup screen. Check whether your DNS provider appends the zone name automatically. A record accidentally saved under example.com.example.com won’t verify.",
-          "Add the routing TXT and both MX records shown under mail routing. Publish only the two listed mail servers at this hostname. Forward Email uses the public routing rule to relay incoming mail to EachID.",
+          "Add the routing TXT and both MX records from the table. Set both MX priorities to 0. Publish only the two listed mail servers at this hostname. Forward Email uses the public routing rule to relay incoming mail to EachID.",
           "Choose Verify DNS and keep all four records published. An authorized MCP client can use prepare_domain and verify_domain. Once both checks pass, create inboxes in Agents. Every new inbox uses this same setup.",
         ],
       },

@@ -27,7 +27,7 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
   ["domains", [
     "# Verify a domain",
     "Connect a domain you control by submitting the exact inbox hostname through POST /v1/domains with a JSON name field.",
-    "In Domains, publish the ownership TXT and all three routing records. The Cloudflare approval button adds only ownership TXT. At Namecheap use Advanced DNS and Custom MX. Forward Email receives all mail for the selected hostname. Use a dedicated subdomain to keep existing mail separate. Get approval before replacing MX.",
+    "In Domains, review the ownership TXT, routing TXT and both MX records at priority 0. Set up with Cloudflare adds missing records after owner consent and stops on conflicts. In Namecheap Advanced DNS use Host Records for TXT and Mail Settings → Custom MX for MX. Forward Email handles all mail for this hostname. Get approval before switching or use a dedicated subdomain. Select Verify DNS once for all inboxes.",
     "To remove an unused connected domain, including a pending one, confirm Remove domain in the dashboard. This leaves external DNS unchanged.",
     "GET /v1/domains/{id}/setup returns the DNS provider, record and routing.records. POST /v1/domains/{id}/verify checks both. The MCP tools prepare_domain and verify_domain provide the same workflow. Wait for verifiedAt and routingVerifiedAt. All new mailboxes then receive automatically.",
   ].join("\n\n")],

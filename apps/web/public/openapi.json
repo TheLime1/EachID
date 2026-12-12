@@ -747,7 +747,7 @@
       },
       "post": {
         "summary": "Request a DNS ownership challenge",
-        "description": "Returns a TXT challenge for the exact hostname. Publish its name and value in authoritative DNS, then call verify.",
+        "description": "Connect the exact hostname, then get its setup instructions. Keep both TXT and both MX records published and verify DNS before creating inboxes.",
         "requestBody": {
           "required": true,
           "content": {
@@ -828,7 +828,7 @@
           "Domains"
         ],
         "summary": "Remove a domain connection",
-        "description": "Removes a pending or verified domain that you connected and that has no mailboxes. External DNS records stay unchanged. Reconnecting issues a new TXT challenge.",
+        "description": "Removes a pending or verified domain that you connected and that has no mailboxes. External DNS records stay unchanged. Reconnecting issues new ownership and routing TXT values.",
         "responses": {
           "204": {
             "description": "Connection removed"
@@ -865,7 +865,7 @@
       ],
       "post": {
         "summary": "Verify ownership and mail routing",
-        "description": "Checks the ownership TXT, routing TXT and both exclusive MX targets. Missing ownership clears both timestamps. Missing or conflicting routing clears routingVerifiedAt. Resolver outages leave the previous result unchanged.",
+        "description": "Checks the ownership TXT, routing TXT and both exclusive MX targets at priority 0. Missing ownership clears both timestamps. Missing or conflicting routing clears routingVerifiedAt. Resolver outages leave the previous result unchanged.",
         "responses": {
           "200": {
             "description": "Success",
@@ -942,7 +942,7 @@
           "Domains"
         ],
         "summary": "Get DNS setup instructions",
-        "description": "Returns ownership and mail routing records for the whole hostname. Review current mail servers before replacing MX.",
+        "description": "Check the four records required once per hostname. Forward Email processes all incoming mail for this hostname. Stop on conflicts or unavailable DNS and get owner approval before changing mail routing.",
         "responses": {
           "200": {
             "description": "Workspace domain setup",
@@ -1002,6 +1002,13 @@
                         },
                         "ttl": {
                           "const": "Automatic"
+                        },
+                        "present": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ],
+                          "description": "True if public DNS matches, false if pending, null if the lookup was unavailable."
                         }
                       },
                       "required": [
@@ -1009,16 +1016,17 @@
                         "name",
                         "host",
                         "value",
-                        "ttl"
+                        "ttl",
+                        "present"
                       ]
                     },
                     "automatic": {
                       "type": "boolean",
-                      "description": "Whether the API can request a hosted DNS setup link for this pending domain."
+                      "description": "Whether hosted consent for the ownership TXT alone is available."
                     },
                     "cloudflare": {
                       "type": "boolean",
-                      "description": "When true, the owner can approve adding the TXT record in the EachID Domains dashboard."
+                      "description": "When true the owner can use Set up with Cloudflare in Domains to add missing TXT and MX records together. Existing mail conflicts block automatic setup."
                     },
                     "routing": {
                       "type": "object",
@@ -1048,7 +1056,8 @@
                               "name",
                               "type",
                               "host",
-                              "value"
+                              "value",
+                              "present"
                             ],
                             "properties": {
                               "type": {
@@ -1067,7 +1076,16 @@
                                 "type": "string"
                               },
                               "priority": {
-                                "type": "integer"
+                                "type": "integer",
+                                "const": 0,
+                                "description": "Both MX records require priority 0."
+                              },
+                              "present": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ],
+                                "description": "True if public DNS matches, false if pending, null if the lookup was unavailable."
                               }
                             }
                           }
