@@ -15,6 +15,7 @@ export type Identity = {
 export type Message = {
   id: string;
   sender: string;
+  senderName?: string | null;
   recipient: string;
   subject: string;
   receivedAt: string;
@@ -88,7 +89,7 @@ export function WorkspaceOverview({
                   <div>
                     <strong>{message.subject || "(No subject)"}</strong>
                     <small>
-                      {message.sender} → {message.recipient}
+                      <bdi title={message.sender}>{message.senderName || message.sender || "Unknown sender"}</bdi> → {message.recipient}
                     </small>
                   </div>
                   {agent && <AgentTag agent={agent} />}

@@ -49,7 +49,7 @@
 .agent-tag span:last-child,
 .mail-subject,
 .mail-address,
-.mail-sender span:last-child,
+.mail-row .mail-byline bdi,
 .inbox-shortcuts a span:last-child,
 .mail-agent span:not(.color-dot) {
   overflow: hidden;
@@ -303,6 +303,9 @@
   font: 540 12px var(--display);
   color: #d4d6df;
 }
+.mail-byline {display:grid;gap:2px;min-width:0;text-align:start}
+.mail-from-address,.mail-recipient {font-size:12px;color:var(--muted);font-weight:410}
+.mail-recipient bdi {color:#c7cad2}
 .mail-subject {
   color: #d3d5dc;
   font-weight: 420;
@@ -342,7 +345,8 @@
   background: var(--surface);
   border-left: 1px solid var(--line);
   left: auto;
-  width: min(100%, 680px);
+  width: min(100%, 760px);
+  --letter-pad: clamp(20px, 3vw, 36px);
   box-shadow: -20px 0 80px #0005;
   display: flex;
   flex-direction: column;
@@ -352,43 +356,49 @@
   border-bottom: 1px solid var(--line);
   gap: 3px;
 }
-.mail-reader-tools button:first-child {
-  margin-right: auto;
+.mail-reader[data-expanded="true"] {width:min(100%,1120px)}
+.mail-reader-tools {flex:none;padding:9px 18px}
+.mail-expand {margin-right:auto}
+.mail-icon:disabled {opacity:.35;cursor:default}
+.mail-delete {margin-left:auto;margin-right:8px}
+.mail-delete:hover {color:#ff9e96;background:#ff706a10}
+.mail-confirm {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:14px var(--letter-pad);font-size:13px;
+  background:#ff706a08;border-bottom:1px solid #ff706a36;
 }
+.mail-confirm strong {margin-right:auto}
+.mail-confirm p {width:100%}
 .mail-letter {
-  padding: clamp(22px, 3vw, 40px);
-  overflow: auto;
-  overflow-wrap: anywhere;
+  flex:none;max-height:42dvh;
+  padding:24px var(--letter-pad);
+  overflow:auto;overflow-wrap:anywhere;
+  border-bottom:1px solid var(--line);
 }
+.mail-meta,.mail-author {display:flex;align-items:center;gap:12px;justify-content:space-between}
+.mail-meta time {margin-left:auto;color:var(--muted);font-size:12px;flex:none}
+.mail-meta .agent-tag {min-width:0}
 .mail-letter h2 {
-  font: 570 clamp(23px, 2.2vw, 32px) / 1.22 var(--display);
-  letter-spacing: -0.04em;
-  margin: 20px 0 28px;
+  font: 570 clamp(22px, 2vw, 30px) / 1.22 var(--display);
+  letter-spacing:-.04em;margin:16px 0 22px;
 }
-.mail-letter .mail-sender {
-  font-weight: 550;
-  font-size: 15px;
+.mail-author {flex-wrap:wrap}
+.mail-author p {min-width:0;max-width:100%;margin:0}
+.mail-author .mail-avatar {width:40px;height:40px;font-size:14px;color:var(--lime);background:var(--highlight);border-color:#b9ef3829}
+.mail-author .mail-byline {font-size:15px;font-weight:550;line-height:1.45}
+.mail-mode {display:flex;gap:2px;font-size:12px;padding:3px;border:1px solid var(--line);background:var(--bg);border-radius:8px}
+.mail-mode button {padding:5px 10px;border-radius:5px;color:var(--muted);font-weight:500}
+.mail-mode [aria-pressed=true] {background:#292c31;color:var(--ink)}
+.mail-html,.mail-plain {flex:1;min-height:0;width:100%;border:0;background:#101114}
+.mail-html {display:block;color-scheme:dark}
+.mail-plain {overflow:auto;overscroll-behavior:contain;padding:26px var(--letter-pad) 48px}
+.mail-plain pre {
+  max-width:78ch;margin:0 auto;
+  font:400 15px/1.75 "Geist Variable", sans-serif;
+  white-space:pre-wrap;overflow-wrap:anywhere;color:#e1e3e9;
 }
-.mail-letter .mail-sender span:last-child {
-  white-space: normal;
-}
-.mail-letter p,
-.mail-letter time {
-  display: block;
-  font-size: 13px;
-  color: var(--muted);
-  margin: 6px 0 0 42px;
-}
-.mail-letter pre {
-  margin-top: 28px;
-  border-top: 1px solid var(--line);
-  padding-top: 26px;
-  font:
-    400 15px/1.75 "Geist Variable",
-    sans-serif;
-  white-space: pre-wrap;
-  color: #dadee4;
-}
+.mail-plain p,.mail-feedback {font-size:13px;color:var(--muted);padding:16px var(--letter-pad)}
+.mail-plain p {padding-inline:0}
 @media (max-width: 1000px) {
   .mail-columns {
     display: none;
@@ -453,10 +463,13 @@
   .mail-reader-tools {
     padding: 9px;
   }
-  .mail-letter p,
-  .mail-letter time {
-    margin-left: 0;
-  }
+  .mail-reader-tools .mail-expand {display:none}
+  .mail-letter {padding-block:16px}
+  .mail-letter h2 {margin:12px 0 16px}
+  .mail-meta time {font-size:11px}
+  .mail-author .mail-avatar {width:32px;height:32px}
+  .mail-plain {padding-top:18px}
+  .mail-confirm {max-height:28dvh;overflow:auto}
 }
 @media (max-width: 380px) {
   .mail-toolbar .secondary {

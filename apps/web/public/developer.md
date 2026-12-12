@@ -234,9 +234,16 @@ GET /v1/messages?inbox={identityId}
 GET /v1/messages?q=Research
 GET /v1/messages?before={lastMessageId}
 GET /v1/messages/{id}
+GET /v1/messages/{id}?format=html
 ```
 
 The API returns up to 200 headers per page, newest first. Search matches the agent, address, sender or subject. If `truncated` is true, only part of the body is available.
+
+The inbox shows the sender’s name and From address when available. Sender details are unverified. Switch between **Formatted** and **Text** for messages with a saved HTML alternative. EachID blocks remote images and active content. Older messages and oversized alternatives may have only text.
+
+The API and MCP return text by default. Request `format=html` to include filtered HTML in the API response when available. Render it in an isolated sandbox. Text is limited to 262,144 UTF-16 code units and incoming HTML to 524,288. Attachments are excluded.
+
+Owners and administrators can permanently remove one message with the trash icon or `DELETE /v1/messages/{id}`. This keeps the mailbox connected. MCP has no delete permission.
 
 ### Verify a signup
 

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   useInfiniteQuery,
+  useQueryClient,
+  useMutation,
   useQuery,
   type UseQueryResult,
 } from "@tanstack/react-query";
@@ -14,6 +16,9 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Trash2,
+  Maximize2,
+  Minimize2,
   X,
 } from "lucide-react";
 import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
@@ -77,24 +82,45 @@ function received(iso: string) {
     : date.toLocaleDateString();
 }
 
-function Sender({ sender }: { sender: string }) {
-  const parts = sender
-    .split("@")[0]
-    .split(/[._+-]+/)
-    .filter(Boolean);
-  const initials = parts
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
+function Sender({ message, full = false }: { message: Message; full?: boolean }) {
+  const { sender, senderName } = message;
+  const name = senderName && senderName !== sender ? senderName : null;
+  const label = name || sender || "Unknown sender";
+  const initials = (name || sender.split("@")[0]).split(/[\s._+-]+/).filter(Boolean)
+    .slice(0, 2).map(part => Array.from(part)[0]).join("").toUpperCase();
   return (
     <span className="mail-sender" title={sender}>
-      <span className="mail-avatar" aria-hidden>
-        {initials || "?"}
+      <span className="mail-avatar" aria-hidden>{initials || "?"}</span>
+      <span className="mail-byline">
+        <bdi>{label}</bdi>
+        {name && <bdi className="mail-from-address">{sender}</bdi>}
+        {full && <span className="mail-recipient">To <bdi>{message.recipient}</bdi></span>}
       </span>
-      <span>{sender || "Unknown sender"}</span>
     </span>
   );
+}
+
+// Only the API's filtered HTML enters this scriptless, opaque-origin document.
+function FormattedMail({ html }: { html: string }) {
+  const source = `<!doctype html><html><head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+    <meta name="referrer" content="no-referrer">
+    <style>
+      :root {color-scheme:dark;color:#e3e5ea;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
+      body {margin:0;padding:20px clamp(14px,4vw,30px) 36px}
+      * {box-sizing:border-box;max-width:100%!important}
+      table {border-collapse:collapse;table-layout:fixed}
+      td,th {overflow-wrap:anywhere}
+      h1,h2,h3 {line-height:1.25;letter-spacing:-.03em}
+      a {color:#b8ee4d;text-underline-offset:3px}
+      blockquote {margin-inline:0;padding-inline-start:14px;border-inline-start:2px solid #79818c}
+      pre,code {white-space:pre-wrap;word-break:break-word}
+      hr {border:none;border-top:1px solid #868c9970}
+      @media(max-width:480px) {td,th {padding-inline:5px!important} h1 {font-size:1.4em!important}}
+    </style></head><body dir="auto">${html}</body></html>`;
+  return <iframe title="Formatted message" className="mail-html" referrerPolicy="no-referrer"
+    sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={source} />;
 }
 
 function Reader({
@@ -112,13 +138,26 @@ function Reader({
   onNext?: () => void;
   onClose: () => void;
 }) {
+  const [plain, setPlain] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const client = useQueryClient();
+  const path = "/v1/messages/" + message.id;
+  const remove = useMutation({
+    mutationFn: () => workspaceRequest(api, getToken, path, "DELETE"),
+    onSuccess: async () => {
+      onClose();
+      client.removeQueries({ queryKey: ["message", message.id] });
+      await Promise.all(["mail", "messages"].map(key => client.invalidateQueries({ queryKey: [key] })));
+    },
+  });
   const detail = useQuery({
     queryKey: ["message", message.id],
     queryFn: () =>
-      workspaceRequest<Message & { text: string; truncated: boolean }>(
+      workspaceRequest<Message & { text: string; html?: string; truncated: boolean }>(
         api,
         getToken,
-        "/v1/messages/" + message.id,
+        path, "GET", undefined, new URLSearchParams({ format: "html" }),
       ),
   });
   return (
@@ -129,52 +168,59 @@ function Reader({
       }}
     >
       <Dialog.Overlay className="mail-shade" />
-      <Dialog.Content className="mail-reader">
+      <Dialog.Content className="mail-reader" data-expanded={expanded}>
         <div className="mail-reader-tools">
           <Dialog.Close className="mail-icon" aria-label="Close message">
             <X size={19} />
           </Dialog.Close>
-          <button
-            className="mail-icon"
-            disabled={!onPrevious}
-            onClick={onPrevious}
-            aria-label="Newer message"
-          >
-            <ChevronLeft size={18} />
+          <button className="mail-icon mail-expand" aria-label={expanded ? "Restore reader" : "Expand reader"}
+            title={expanded ? "Restore reader" : "Expand reader"} onClick={() => setExpanded(!expanded)}>
+            {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
-          <button
-            className="mail-icon"
-            disabled={!onNext}
-            onClick={onNext}
-            aria-label="Older message"
-          >
-            <ChevronRight size={18} />
+          <button className="mail-icon mail-delete" aria-label="Delete message" title="Delete message"
+            disabled={remove.isPending} onClick={() => { remove.reset(); setConfirm(!confirm); }}>
+            <Trash2 size={17} />
           </button>
+          <button className="mail-icon" disabled={!onPrevious || remove.isPending}
+            onClick={onPrevious} aria-label="Newer message"><ChevronLeft size={18} /></button>
+          <button className="mail-icon" disabled={!onNext || remove.isPending}
+            onClick={onNext} aria-label="Older message"><ChevronRight size={18} /></button>
         </div>
-        <div className="mail-letter" key={message.id}>
-          {agent && <AgentTag agent={agent} />}
-          <Dialog.Title>{message.subject || "(No subject)"}</Dialog.Title>
-          <Sender sender={message.sender} />
-          <Dialog.Description>To {message.recipient}</Dialog.Description>
-          <time dateTime={message.receivedAt}>
-            {new Date(message.receivedAt).toLocaleString()}
-          </time>
-          {detail.isLoading && <p role="status">Loading message…</p>}
-          {detail.error && (
-            <p role="alert">
-              {detail.error.message}{" "}
-              <button className="ws-link" onClick={() => void detail.refetch()}>
-                Try again
-              </button>
-            </p>
-          )}
-          {detail.data && (
-            <>
-              <pre>{detail.data.text || "No plain text in this message."}</pre>
-              {detail.data.truncated && <p>Message text was truncated.</p>}
-            </>
-          )}
+        {confirm && <div className="mail-confirm" role="group" aria-label="Confirm deletion">
+          <strong>Permanently delete this message?</strong>
+          <button className="secondary" disabled={remove.isPending} onClick={() => setConfirm(false)}>Cancel</button>
+          <button className="secondary dns-danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+            {remove.isPending ? "Deleting…" : "Delete permanently"}
+          </button>
+          {remove.error && <p role="alert">{remove.error.message}</p>}
+        </div>}
+        <div className="mail-letter">
+          <div className="mail-meta">
+            {agent && <AgentTag agent={agent} />}
+            <time dateTime={message.receivedAt} title={new Date(message.receivedAt).toLocaleString()}>
+              {new Date(message.receivedAt).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}
+            </time>
+          </div>
+          <Dialog.Title dir="auto">{message.subject || "(No subject)"}</Dialog.Title>
+          <div className="mail-author">
+            <Dialog.Description><Sender message={message} full /></Dialog.Description>
+            {detail.data?.html && <div className="mail-mode" role="group" aria-label="Message format">
+              <button aria-pressed={!plain} onClick={() => setPlain(false)}>Formatted</button>
+              <button aria-pressed={plain} onClick={() => setPlain(true)}>Text</button>
+            </div>}
+          </div>
         </div>
+        {detail.isLoading && <p className="mail-feedback" role="status">Loading message…</p>}
+        {detail.error && <p className="mail-feedback" role="alert">
+          {detail.error.message}{" "}
+          <button className="ws-link" onClick={() => void detail.refetch()}>Try again</button>
+        </p>}
+        {detail.data && (detail.data.html && !plain
+          ? <FormattedMail html={detail.data.html} />
+          : <div className="mail-plain" tabIndex={0}>
+              <pre dir="auto">{detail.data.text || "No text in this message."}</pre>
+              {detail.data.truncated && <p>Only the beginning of this message was saved.</p>}
+            </div>)}
       </Dialog.Content>
     </Dialog.Root>
   );
@@ -346,7 +392,7 @@ export function WorkspaceInbox({
               className="mail-row"
               onClick={() => setOpenId(message.id)}
             >
-              <Sender sender={message.sender} />
+              <Sender message={message} />
               <span className="mail-subject">
                 {message.subject || "(No subject)"}
               </span>
@@ -376,6 +422,7 @@ export function WorkspaceInbox({
       )}
       {selected && (
         <Reader
+          key={selected.id}
           api={api}
           getToken={getToken}
           message={selected}

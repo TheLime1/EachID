@@ -19,7 +19,8 @@ interface EmailBindings {
 
 // PostalMime retains both the incoming MIME and decoded parts in Worker memory.
 const maxMimeBytes = 8 * 1024 * 1024;
-const maxTextLength = 32768;
+const maxTextLength = 262144;
+const maxHtmlLength = 524288;
 const readableHtml = compile({
   wordwrap: false,
   limits: { maxInputLength: maxMimeBytes, maxDepth: 128 },
@@ -67,6 +68,11 @@ export async function receive(message: InboundEmail, env: EmailBindings, deliver
     throw error;
   }
   const { subject = "", text: plainText = "" } = parsed;
+  // Display metadata only. Retain the SMTP sender for routing diagnostics and deduplication.
+  const fromAddress = parsed.from?.address;
+  const senderName = parsed.from?.name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, " ").trim().slice(0, 160);
+  // Never slice HTML in the middle of markup. Oversize messages still get the text reader.
+  const html = parsed.html && parsed.html.length <= maxHtmlLength ? parsed.html : undefined;
   let readable = plainText;
   if (parsed.html && !plainText.trim()) {
     readable = readableHtml(parsed.html);
@@ -96,6 +102,7 @@ export async function receive(message: InboundEmail, env: EmailBindings, deliver
     },
     body: JSON.stringify({
       deliveryId, recipient, sender: message.from,
+      fromAddress, senderName: fromAddress && senderName || undefined, html,
       subject: subject.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 998),
       text, truncated,
       receivedAt: new Date().toISOString(),

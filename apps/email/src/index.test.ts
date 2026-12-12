@@ -57,12 +57,31 @@ test("managed delivery retains the full subaddress in the envelope recipient", a
 });
 
 test("long plain text is truncated without splitting a surrogate pair", async () => {
-  const message = makeMessage("hop", "A".repeat(32767) + "🍏B");
+  const message = makeMessage("hop", "A".repeat(262143) + "🍏B");
   await receive(message, env, async (_url, request) => {
     const body = JSON.parse(String(request.body));
     expect(body.truncated).toBe(true);
-    expect(body.text).toBe("A".repeat(32767));
+    expect(body.text).toBe("A".repeat(262143));
     return Response.json({ accepted: true }, { status: 201 });
+  });
+});
+
+test("long multipart mail keeps the author separate from its forwarding envelope", async () => {
+  const message = makeMessage("hop", "");
+  message.from = "SRS0=abc1=AB=example.test=chris@forwardemail.net";
+  const text = "hello ".repeat(15000);
+  message.raw = new Response([
+    "From: =?UTF-8?Q?Chris_Team?= <chris@example.test>",
+    "Content-Type: multipart/alternative; boundary=part", "", "--part",
+    "Content-Type: text/plain", "", text, "--part",
+    "Content-Type: text/html", "", "<strong>Welcome!</strong>", "--part--", "",
+  ].join("\r\n")).body!;
+  await receive(message, env, async (_url, request) => {
+    const body = JSON.parse(String(request.body));
+    expect(body).toMatchObject({sender: message.from, fromAddress: "chris@example.test", senderName: "Chris Team", truncated: false});
+    expect(body.text.trim()).toBe(text.trim());
+    expect(body.html.trim()).toBe("<strong>Welcome!</strong>");
+    return Response.json({ accepted: true }, {status:201});
   });
 });
 
@@ -72,7 +91,8 @@ test("HTML-only mail produces readable text without markup or remote image URLs"
   await receive(message, env, async (_url, request) => {
     const body = JSON.parse(String(request.body));
     expect(body.text.trim()).toBe("Project & team");
-    expect(request.body).not.toContain("https://example.test/pixel");
+    expect(body.text).not.toContain("https://example.test/pixel");
+    expect(body.html).toContain("<p>Project &amp; team</p>");
     return Response.json({ accepted: true }, { status: 201 });
   });
 });

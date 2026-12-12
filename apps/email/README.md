@@ -2,7 +2,7 @@
 
 The Worker preserves recognizable HTTPS signup links from HTML buttons in the encrypted plain-text body. When a multipart message has a plain-text alternative, it keeps that text and fills in missing verification links from the HTML. It never requests those URLs. Older messages can only provide links that were stored at delivery.
 
-`eachid-email` receives Cloudflare Email Routing events. It sends the SMTP envelope sender and recipient, decoded subject, and up to 32,768 UTF-16 code units of plain text to the EachID API over HTTPS. The API accepts mail for registered inboxes on verified workspace domains and encrypts the stored body. Longer text carries a truncation flag. HTML-only mail is converted to readable text before encryption. Attachments and HTML are excluded from storage. The incoming MIME size limit is 8 MiB.
+The Worker forwards the SMTP envelope, decoded sender and subject, up to 262,144 UTF-16 code units of text, and a complete HTML alternative up to 524,288 units over HTTPS. Larger HTML falls back to text. The API filters markup, removes remote resources and encrypts the body. Sender headers are untrusted display data. The envelope recipient controls delivery. Attachments are excluded. Incoming MIME is limited to 8 MiB.
 
 ## Connect a domain
 

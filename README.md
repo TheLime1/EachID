@@ -16,7 +16,7 @@ The frontend uses TanStack Start and React, with prerendered pages at `/`, `/wor
 1. Sign in to your workspace. Open **Domains** and add the exact hostname that will follow `@` in your inbox addresses. EachID issues a TXT challenge for that hostname.
 2. Publish the ownership TXT, routing TXT and both MX records at the authoritative DNS provider. Changing MX affects all incoming mail for that hostname. Use a dedicated subdomain for agents if existing mail must stay separate.
 3. Select **Verify DNS** and check both ownership and routing. Create inboxes without further DNS changes.
-4. Send a message to the address and open **Messages**. The Worker accepts MIME messages up to 8 MiB and forwards the envelope, subject and up to 32,768 UTF-16 code units of plain text to the API. The detail view indicates truncation. For HTML-only mail, the Worker converts the body to readable text. Raw markup and attachments are discarded. Mail to an unknown recipient or an unverified domain is rejected.
+4. Send a test message from another mailbox and open **Inbox**. The Worker accepts up to 8 MiB of MIME and forwards text plus a bounded HTML alternative. The API sanitizes HTML and encrypts the body. The reader displays the From header with a fallback for older deliveries. Only the envelope recipient selects the inbox. Attachments are excluded.
 
 Forward Email uses a public DNS substitution rule to carry the domain route key and recipient in the envelope. Enable Cloudflare Email Routing subaddressing and route the base recipient `agent@inbox.eachid.dev` to the `eachid-email` Worker. No mailbox-specific provider records are required.
 
