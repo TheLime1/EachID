@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Tabs } from "radix-ui";
-import { Globe2, Play } from "lucide-react";
+import { Globe2, KeyRound, Play, Unplug } from "lucide-react";
+import type { Sample } from "../../compile-guide";
 import { shopTlds } from "@eachid/contracts";
 import { CopyButton } from "./agent-setup";
 import { withIntegrationMarks } from "./integration-name";
-
-import type { Sample } from "../../compile-guide";
 
 export function Examples({
   samples,
@@ -23,24 +22,28 @@ export function Examples({
       label={"Copy " + choice + " example"}
     />
   );
-  if (samples.length > 4) {
+  if (selected.hint) {
     return (
-      <div className="guide-code">
+      <Tabs.Root className="guide-code" value={choice} onValueChange={setChoice}>
+        <Tabs.List className="guide-clients" aria-label={title}>
+          {samples.map(({ label }) => (
+            <Tabs.Trigger key={label} value={label}>
+              {label === "Sign in on connect" && <KeyRound size={16} />}
+              {label === "Local stdio bridge" && <Unplug size={16} />}
+              <span>{withIntegrationMarks(label)}</span>
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
         <div className="code-bar">
-          <select
-            aria-label={title}
-            value={choice}
-            onChange={(event) => setChoice(event.target.value)}
-          >
-            {samples.map(({ label }) => (
-              <option key={label}>{label}</option>
-            ))}
-          </select>
+          <div className="code-hint" aria-live="polite">
+            {withIntegrationMarks(selected.hint)}
+          </div>
           {copy}
         </div>
-        <div className="code-hint" aria-live="polite">{selected.hint}</div>
-        <div dangerouslySetInnerHTML={{ __html: selected.html }} />
-      </div>
+        <Tabs.Content value={choice} key={choice}>
+          <div dangerouslySetInnerHTML={{ __html: selected.html }} />
+        </Tabs.Content>
+      </Tabs.Root>
     );
   }
   return (

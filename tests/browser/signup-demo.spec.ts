@@ -14,7 +14,12 @@ test("the signup demo stays local and offers seven examples on mobile", async ({
   const demo = page.getByRole("region", { name: "Account setup demo" });
   const prompt = demo.getByLabel("Example signup prompt");
   await expect(demo.getByRole("status")).toContainText("Steam login saved");
-  await demo.getByRole("button", { name: /Choose demo model/ }).click();
+  const picker = demo.getByRole("button", { name: /Choose demo model/ });
+  await expect(picker).toHaveAccessibleName(/Codex with GPT-6\.3 Astra/);
+  await picker.click();
+  await page.getByRole("menuitemradio", { name: /ChatGPT/ }).click();
+  await expect(picker).toHaveAccessibleName(/ChatGPT with GPT-6\.3 Astra/);
+  await picker.click();
   await page.getByRole("menuitemradio", { name: /Claude Code/ }).click();
   await expect(demo.locator(".demo-source")).toContainText("Claude Code");
   const targets = demo.getByRole("group", {

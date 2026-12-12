@@ -4,10 +4,21 @@ test("harness examples copy one endpoint in the selected client format", async (
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto("/docs#harness-setup");
-  const picker = page.getByRole("combobox", { name: "Harness setup" });
+  const picker = page.getByRole("tablist", { name: "Harness setup" });
+  const marks = picker.locator("[data-integration]");
+  await expect(marks).toHaveCount(10);
+  const urls = await marks.evaluateAll((items) =>
+    items.map((item) => getComputedStyle(item, "::before").maskImage),
+  );
+  for (const mask of new Set(urls)) {
+    expect(mask).toContain("/images/integrations/");
+    const asset = await page.request.get(mask.slice(5, -2));
+    expect(asset.headers()["content-type"]).toContain("image/svg+xml");
+  }
   const url = "https://api.eachid.dev/mcp";
   for (const label of ["Cursor", "OpenCode", "Pi", "Grok Build", "VS Code", "Sign in on connect", "Local stdio bridge"]) {
-    await picker.selectOption({ label });
+    await picker.getByRole("tab", { name: label, exact: true }).click();
+    await expect(picker.getByRole("tab", { selected: true })).toHaveText(label);
     await page.getByRole("button", { name: "Copy " + label + " example" }).click();
     const example = await page.evaluate(() => navigator.clipboard.readText());
     expect(example).toContain(url);
@@ -20,6 +31,9 @@ test("harness examples copy one endpoint in the selected client format", async (
         expect(server.headers["EachID-Require-Auth"]).toBe("true");
     } else expect(example).toContain("mcp add");
   }
+  await picker.getByRole("tab", { name: /JetBrains/ }).click();
+  await expect(page.locator('.code-hint [data-integration="PyCharm"]')).toBeVisible();
+  await expect(page.locator("pre [data-integration]")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 

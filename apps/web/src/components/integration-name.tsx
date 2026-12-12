@@ -1,4 +1,5 @@
-export const integrationPattern = /\b(Claude|Codex|ChatGPT|MCP)\b/g;
+export const integrationPattern =
+  /\b(Claude Code|Claude|Codex|ChatGPT|MCP|Cursor|Grok Build|OpenCode|Pi|Gemini CLI|VS Code|Copilot CLI|JetBrains|PyCharm)\b/g;
 
 // Keep visible names accessible and copyable. CSS supplies the decorative marks.
 export function withIntegrationMarks(text: string) {

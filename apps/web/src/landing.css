@@ -144,15 +144,6 @@
   margin-left: 2px;
   white-space: nowrap;
 }
-[data-integration="Grok Build"] {
-  --mark: url("/images/integrations/grok.svg");
-}
-[data-integration="OpenCode"] {
-  --mark: url("/images/integrations/opencode.svg");
-}
-[data-integration="Gemini CLI"] {
-  --mark: url("/images/integrations/geminicli.svg");
-}
 .hero-clients:is(:hover, :focus-visible) .hero-primary-clients {
   border-color: var(--lime);
 }

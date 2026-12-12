@@ -68,6 +68,7 @@ svg {
 [data-integration] {
   white-space: nowrap;
 }
+[data-integration="Claude Code"],
 [data-integration="Claude"] {
   --mark: url("/images/integrations/claude.svg");
 }
@@ -79,6 +80,33 @@ svg {
 }
 [data-integration="MCP"] {
   --mark: url("/images/integrations/mcp.svg");
+}
+[data-integration="Cursor"] {
+  --mark: url("/images/integrations/cursor.svg");
+}
+[data-integration="Grok Build"] {
+  --mark: url("/images/integrations/grok.svg");
+}
+[data-integration="OpenCode"] {
+  --mark: url("/images/integrations/opencode.svg");
+}
+[data-integration="Pi"] {
+  --mark: url("/images/integrations/pi.svg");
+}
+[data-integration="Gemini CLI"] {
+  --mark: url("/images/integrations/geminicli.svg");
+}
+[data-integration="VS Code"] {
+  --mark: url("/images/integrations/visualstudiocode.svg");
+}
+[data-integration="Copilot CLI"] {
+  --mark: url("/images/integrations/githubcopilot.svg");
+}
+[data-integration="JetBrains"] {
+  --mark: url("/images/integrations/jetbrains.svg");
+}
+[data-integration="PyCharm"] {
+  --mark: url("/images/integrations/pycharm.svg");
 }
 [data-integration]::before {
   content: "";

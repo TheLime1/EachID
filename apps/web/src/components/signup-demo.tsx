@@ -13,13 +13,15 @@ import {
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
+const gpt = "GPT-6.3 Astra";
+const claude = "Opus 5.5";
 const agents = [
-  { name: "Codex", icon: "Codex", model: "GPT-5.4" },
-  { name: "Claude Code", icon: "Claude", model: "Sonnet 4.6" },
-  { name: "Gemini CLI", icon: "Gemini CLI", model: "Gemini 3" },
-  { name: "ChatGPT", icon: "ChatGPT", model: "GPT-5.4" },
+  { name: "Codex", icon: "Codex", model: gpt },
+  { name: "Claude Code", icon: "Claude", model: claude },
+  { name: "Gemini CLI", icon: "Gemini CLI", model: "Gemini 3.5 Flash" },
+  { name: "ChatGPT", icon: "ChatGPT", model: gpt },
   { name: "Grok Build", icon: "Grok Build", model: "Grok 4.7" },
-  { name: "OpenCode", icon: "OpenCode", model: "Sonnet 4.6" },
+  { name: "OpenCode", icon: "OpenCode", model: claude },
 ];
 
 // Service marks from Simple Icons 16.40.0 (CC0). These are examples, not API integrations.
