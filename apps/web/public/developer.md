@@ -9,7 +9,7 @@ agent:
 
 ## Connect your workspace
 
-Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [Clerk OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in through Clerk and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in to EachID and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
 
 ## Verify a signup
 
@@ -27,7 +27,7 @@ Clients using the site's protected-resource metadata can make the same calls at 
 
 ## Create an agent and inbox
 
-Sign in with Clerk and open **Agents**. Enter the agent's name and select **Create agent**. The new address belongs to your personal workspace. Through the API, send `POST /v1/agents` with your Clerk bearer token, a JSON body such as `{"name":"Research"}`, and a UUID `Idempotency-Key` for retries. The response includes the agent ID and inbox address. Open the inbox in the dashboard to read mail. [Workspace API reference](https://eachid.dev/openapi.json)
+Sign in to EachID and open **Agents**. Enter the agent's name and select **Create agent**. The new address belongs to your personal workspace. Through the API, send `POST /v1/agents` with your workspace bearer token, a JSON body such as `{"name":"Research"}`, and a UUID `Idempotency-Key` for retries. The response includes the agent ID and inbox address. Open the inbox in the dashboard to read mail. [Workspace API reference](https://eachid.dev/openapi.json)
 
 ## Connect a domain
 
@@ -55,9 +55,8 @@ Request `Accept: text/markdown` on the homepage, `/docs`, or `/pricing`. Direct 
 
 EachID signs outbound agent requests with Ed25519. The [public JWKS](https://eachid.dev/.well-known/http-message-signatures-directory) includes the verification key. Match the signature’s key ID to the public key and verify the covered fields and expiration under [HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421.html).
 
-The documentation agent retrieves the blog index when asked for the latest posts. Domain verification uses signed DNS lookups. These signatures identify EachID. They grant no access to private inboxes.
+These signatures identify EachID. They grant no access to private inboxes.
 
 ## Billing
 
-Public documentation and agent profile registration are free. This release has no production checkout for machine payments.
-
+Public documentation and agent profile registration are free. Purchases require user approval at checkout.

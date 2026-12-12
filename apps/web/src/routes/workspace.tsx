@@ -110,7 +110,7 @@ function Workspace() {
     return (
       <Gate>
         <p>
-          Sign in with Clerk to manage your agents, read their mail, and connect
+          Sign in to EachID to manage your agents, read their mail, and connect
           your domains.
         </p>
         <button
@@ -130,7 +130,7 @@ function Workspace() {
     return (
       <Gate>
         <p role="alert">
-          The Clerk publishable key is missing from this build.
+          Sign-in is temporarily unavailable. Please try again later.
         </p>
       </Gate>
     );
@@ -148,7 +148,7 @@ function Session() {
   if (!isLoaded) {
     return (
       <Gate>
-        <p role="status">Connecting to Clerk…</p>
+        <p role="status">Connecting to EachID…</p>
       </Gate>
     );
   }

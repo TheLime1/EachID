@@ -95,7 +95,7 @@ const integrations = [
   { Icon: Braces, name: "REST API", href: "/openapi.json" },
   { Icon: Cable, name: "MCP", href: "/docs#workspace-mcp" },
   { Icon: BookOpen, name: "Agent skill", href: "/.well-known/agent-skills/eachid/SKILL.md" },
-  { Icon: CodeXml, name: "SDKs", href: "/docs#typescript" },
+  { Icon: CodeXml, name: "Code examples", href: "/docs#typescript" },
 ];
 
 function Home() {

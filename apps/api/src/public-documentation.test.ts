@@ -1,0 +1,40 @@
+import { expect, test } from "bun:test";
+import spec from "../../web/public/openapi.json";
+
+test("OpenAPI advertises only supported customer operations", () => {
+  expect(spec.servers.map(({ url }) => url)).toEqual(["https://api.eachid.dev"]);
+  expect(Object.keys(spec.components.securitySchemes).sort()).toEqual([
+    "agentClientBasic", "agentProfile", "workspaceSession",
+  ]);
+  const operations = Object.fromEntries(
+    Object.entries(spec.paths).map(([path, item]) => [
+      path,
+      Object.keys(item).filter((key) => key !== "parameters").sort().join(" "),
+    ]),
+  );
+  expect(operations).toEqual({
+    "/oauth/register": "post",
+    "/oauth/token": "post",
+    "/v1/agent-profile": "delete get",
+    "/v1/agents": "post",
+    "/v1/domains": "get post",
+    "/v1/domains/{id}/connect": "post",
+    "/v1/domains/{id}/setup": "get",
+    "/v1/domains/{id}/verify": "post",
+    "/v1/domain-shop/search": "get",
+    "/v1/domain-shop/checkout": "post",
+    "/v1/domain-shop/orders": "get",
+    "/v1/domain-shop/orders/{id}": "get",
+    "/v1/domain-shop/orders/{id}/reconcile": "post",
+    "/v1/identities": "get post",
+    "/v1/identities/{id}": "delete patch",
+    "/v1/messages": "get",
+    "/v1/messages/{id}": "get",
+    "/v1/vault": "get post",
+    "/v1/vault/{id}": "delete get",
+  });
+  for (const [, ref] of JSON.stringify(spec).matchAll(/"\$ref":"([^"]+)"/g)) {
+    expect(ref).toStartWith("#/components/");
+    expect(spec).toHaveProperty(ref.slice(2).split("/"));
+  }
+});

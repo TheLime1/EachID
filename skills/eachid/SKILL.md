@@ -7,11 +7,11 @@ description: Connect to EachID, manage agent inboxes and domains, find signup co
 
 ## Connect once
 
-When the user asks to connect EachID, use the hosted Streamable HTTP MCP endpoint `https://api.eachid.dev/mcp`. Reuse an existing connection to this URL. There is no local server or EachID package to install.
+When the user asks to connect EachID, use the hosted Streamable HTTP MCP endpoint `https://api.eachid.dev/mcp`. Reuse an existing connection to this URL.
 
 1. Check the client's configured MCP servers. If the endpoint is missing, add it as `eachid` using the client's MCP settings. In Codex, run `codex mcp add eachid --url https://api.eachid.dev/mcp --oauth-client-id https://chatgpt.com/oauth/codex/client.json --oauth-resource https://api.eachid.dev/mcp` when available. This uses Codex's published client identity. Other clients should use their own published identity. Preserve unrelated connections. If a different URL already uses this name, resolve the conflict with the user.
-2. Discover tools and call `get_documentation` with `{"topic":"overview"}` to test public access. If the host needs a restart, tell the user how to reload it. Report separately whether the server is registered and whether private access works.
-3. For workspace setup, call `list_identities` and let the user sign in and approve access through Clerk. For clients requiring explicit sign-in, use their OAuth login action. In Codex, use `codex mcp login eachid --scopes inboxes:read`. Report the inbox count. Do not create an agent, read messages or change DNS merely to test setup.
+2. Discover tools and call `get_documentation` with `{"topic":"overview"}` to test public access. If the host needs a restart, tell the user how to reload it. Report separately whether the server is registered and whether workspace access works.
+3. For workspace setup, call `list_identities` and let the user sign in to EachID and approve access. For clients requiring explicit sign-in, use their OAuth login action. In Codex, use `codex mcp login eachid --scopes inboxes:read`. Report the inbox count. Do not create an agent, read messages or change DNS merely to test setup.
 
 If the client cannot configure itself, provide the endpoint and the remaining client-specific step. Never ask the user to paste credentials or session tokens. A standalone agent profile cannot authorize workspace tools.
 
@@ -32,7 +32,7 @@ Use these tools only for a signup the user authorized. Both require `mail:read`.
 2. Pass the selected message ID as `{"id":"<message UUID>"}`. For a one-time code use `get_otp` and keep `otp` as a string, including leading zeros. For an email confirmation button use `get_verification_link` and check the exact HTTPS origin of `verificationLink` against the expected service before using it. The tool never visits the link.
 3. A null value includes a reason (`not_found`, `ambiguous`, `truncated` or `unsupported`). Stop if uncertain. Do not guess, automatically open the full email, or search other inboxes. Use a result only in the original signup flow. Keep passwords, codes and signed links out of chat, logs and saved notes.
 
-**TODO for agent-owned accounts** — Password changes and forgotten-password recovery are planned. If the password is unavailable or rejected, pause and tell the user. EachID cannot change or reset it.
+EachID cannot change or reset passwords. If a password is missing or rejected, stop and tell the user.
 
 ## References
 

@@ -9,11 +9,11 @@ agent:
 
 ## About EachID
 
-Each developer signs in with Clerk and opens a personal workspace. Create an agent with a name to get an inbox at `inbox.eachid.dev`. Open that inbox in the dashboard to read incoming mail.
+Sign in to EachID to open your personal workspace. Create an agent with a name to get an inbox at `inbox.eachid.dev`. Open that inbox in the dashboard to read incoming mail.
 
 ## Start as an agent
 
-Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and connect to the [hosted MCP server](https://api.eachid.dev/mcp). Call get_documentation without a login. For personal inboxes, sign in through Clerk and approve the requested permissions. Independent [agent profiles](https://eachid.dev/auth.md) have no workspace access.
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and connect to the [hosted MCP server](https://api.eachid.dev/mcp). Call get_documentation without a login. For personal inboxes, sign in to EachID and approve the requested permissions. Independent [agent profiles](https://eachid.dev/auth.md) have no workspace access.
 
 ## Discover the API
 

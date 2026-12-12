@@ -6,10 +6,12 @@ import { signupVerification } from "./signup-verification";
 export type Dispatch = (userId: string, request: Request) => Promise<Response>;
 type PrivateTool = Exclude<ToolName, "get_documentation">;
 
+class ToolInputError extends McpError {}
+
 function parse<S extends z.ZodObject>(schema: S, input: unknown) {
   const result = schema.safeParse(input);
   if (!result.success)
-    throw new McpError(ErrorCode.InvalidParams, "Invalid tool arguments");
+    throw new ToolInputError(ErrorCode.InvalidParams, "Invalid tool arguments");
   return result.data;
 }
 
@@ -21,6 +23,21 @@ function withInboxUrl<T extends { id: string }>(row: T) {
 }
 
 class WorkspaceError extends Error {}
+
+// Only reviewed messages may cross the workspace boundary into an agent's context.
+const operationFailed = "EachID could not complete this operation.";
+const publicErrors = new Set([
+  "Invalid inbox filters",
+  "Identity not found",
+  "Message not found",
+  "Idempotency-Key was used for a different agent request",
+  "This agent was retired",
+  "Provide a valid domain name",
+  "Reserved managed inbox domain",
+  "Domain not found",
+  "Domain already claimed",
+  "The expected TXT record was not found",
+]);
 
 export async function callWorkspaceTool(
   dispatch: Dispatch,
@@ -50,9 +67,9 @@ export async function callWorkspaceTool(
     if (!response.ok) {
       const failure = await response.json().catch(() => null);
       throw new WorkspaceError(
-        response.status < 500 && typeof failure?.error === "string"
+        response.status < 500 && publicErrors.has(failure?.error)
           ? failure.error
-          : "EachID could not complete this operation.",
+          : operationFailed,
       );
     }
     return response.json() as Promise<T>;
@@ -75,7 +92,7 @@ export async function callWorkspaceTool(
       case "update_agent": {
         const { id, name: label, color } = parse(mcpTools[name].schema, input);
         if (!label && !color)
-          throw new McpError(ErrorCode.InvalidParams, "Supply a name or color");
+          throw new ToolInputError(ErrorCode.InvalidParams, "Supply a name or color");
         return withInboxUrl(
           await request<{ id: string }>("identities/" + id, "PATCH", {
             name: label,
@@ -130,10 +147,11 @@ export async function callWorkspaceTool(
       ],
     };
   } catch (error) {
-    if (!(error instanceof WorkspaceError)) throw error;
+    if (error instanceof ToolInputError) throw error;
+    const text = error instanceof WorkspaceError ? error.message : operationFailed;
     return {
       isError: true,
-      content: [{ type: "text" as const, text: error.message }],
+      content: [{ type: "text" as const, text }],
     };
   }
 }

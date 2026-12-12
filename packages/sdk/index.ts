@@ -1,6 +1,6 @@
 import { identitySchema } from "@eachid/contracts";
 
-export const productionApi = "https://web-production-54430a4d.up.railway.app";
+export const productionApi = "https://api.eachid.dev";
 export type TokenProvider = () => Promise<string | null>;
 
 export function apiOrigin(baseUrl: string) {
@@ -31,7 +31,7 @@ export async function workspaceRequest<T>(
     throw new Error("Invalid workspace API path.");
   const origin = apiOrigin(baseUrl);
   const token = await getToken();
-  if (!token) throw new Error("Sign in to your EachID developer account.");
+  if (!token) throw new Error("Sign in to your EachID account.");
   const url = new URL(path, origin);
   if (query) url.search = query.toString();
   const response = await fetch(url, {

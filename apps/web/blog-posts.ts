@@ -14,7 +14,7 @@ export interface Post {
 }
 
 export const disclosure =
-  "We build EachID. This comparison draws on the linked product documentation and our own implementation. We haven’t benchmarked delivery speed or reliability.";
+  "EachID publishes this comparison using the linked product documentation. We haven’t benchmarked delivery speed or reliability.";
 
 export const posts: Post[] = [
   {
@@ -90,7 +90,7 @@ export const posts: Post[] = [
           ["Outgoing mail", "Receive only", "Send and reply from an inbox"],
           [
             "Agent connection",
-            "Hosted MCP with Clerk consent",
+            "Hosted MCP with user consent",
             "Hosted MCP and API",
           ],
           [
@@ -440,7 +440,7 @@ export const posts: Post[] = [
         heading: "Test public access before signing in",
         paragraphs: [
           "Ask Codex to call get_documentation with the overview topic and summarize the supported inbox operations. This checks that it can reach the server. A public answer tells you nothing about whether it can see your workspace.",
-          "Next, ask it to call list_identities and report only the count. Complete the Clerk approval flow for inboxes:read. A result of zero is a successful check in an empty workspace. There’s no reason to create a test account or reveal a token in chat.",
+          "Next, ask it to call list_identities and report only the count. Approve inboxes:read in EachID. A result of zero is a successful check in an empty workspace. There’s no reason to create a test account or reveal a token in chat.",
         ],
       },
       {

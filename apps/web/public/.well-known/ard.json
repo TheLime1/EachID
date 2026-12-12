@@ -11,7 +11,7 @@
       "displayName": "EachID agent guide",
       "type": "application/agent-skills+md",
       "url": "https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md",
-      "description": "Connect to one EachID MCP server, find the API reference, manage agent inboxes and search received email with Clerk consent.",
+      "description": "Connect to one EachID MCP server, find the API reference, manage agent inboxes and search received email with your consent.",
       "representativeQueries": [
         "How can my agent register a profile?",
         "How do I create an agent with its own inbox?",

@@ -14,7 +14,7 @@ import { publicHead } from "../seo";
 export const Route = createFileRoute("/docs")({
   head: () => {
     const head = publicHead("/docs", "Agent Email API and MCP Developer Guide · EachID",
-    "Connect an AI agent to EachID with MCP and Clerk, create inboxes, verify custom domains and search incoming mail with the REST API.", "/developer.md");
+    "Connect an AI agent to EachID with MCP, create inboxes, verify custom domains and search incoming mail with the REST API.", "/developer.md");
     return { ...head, meta: [...head.meta, { name: "theme-color", content: "#070809" }] };
   },
   component: Docs,
@@ -22,8 +22,8 @@ export const Route = createFileRoute("/docs")({
 const guides = [
   [
     "Create an agent",
-    "Sign in with Clerk. Under Agents, enter a friendly name, choose a tag color and select Create agent. EachID returns the inbox address. You can change the color later in the agent directory. When using the API, reuse a UUID Idempotency-Key to retry the same request.",
-    'POST /v1/agents HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>\nContent-Type: application/json\n\n{"name":"Research","color":"teal"}',
+    "Sign in to EachID. Under Agents, enter a friendly name, choose a tag color and select Create agent. EachID returns the inbox address. You can change the color later in the agent directory. When using the API, reuse a UUID Idempotency-Key to retry the same request.",
+    'POST /v1/agents HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <workspace session token>\nContent-Type: application/json\n\n{"name":"Research","color":"teal"}',
   ],
   [
     "Independent OAuth profiles",
@@ -32,8 +32,8 @@ const guides = [
   ],
   [
     "Workspace authentication",
-    "MCP clients use Clerk OAuth. For direct REST requests, obtain a Clerk session token from the signed-in application and send it as a bearer. Keep tokens out of prompts.",
-    "GET /v1/identities HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>",
+    "MCP clients use OAuth. For direct REST requests, obtain a workspace session token from the signed-in application and send it as a bearer. Keep tokens out of prompts.",
+    "GET /v1/identities HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <workspace session token>",
   ],
   [
     "Verify a domain",
@@ -47,17 +47,17 @@ const guides = [
   ],
   [
     "Find a domain",
-    "Choose Buy a domain under Domains and enter a name such as coolagent. Search checks current NameSilo availability. Each price covers the first year. When checkout is available, enter your registrant details, pay the displayed total through Whop, and follow your order in the workspace. Auto-renewal is off.",
+    "Choose Buy a domain under Domains and enter a name such as coolagent. Search checks current availability. Each price covers the first year. When checkout is available, enter your registrant details, pay the displayed total, and follow your order in the workspace. Auto-renewal is off.",
     "GET /v1/domain-shop/search?q=coolagent\nGET /v1/domain-shop/orders",
   ],
   [
     "Vault",
-    "You can store a labeled secret and retrieve it by ID. The collection returns labels and timestamps. Reading a single entry decrypts its value.",
+    "You can store a labeled secret and retrieve it by ID. The collection returns labels and timestamps. Reading a single entry returns its value.",
     "POST /v1/vault\nGET /v1/vault\nGET /v1/vault/{id}\nDELETE /v1/vault/{id}",
   ],
   [
     "Workspace MCP",
-    "Choose Copy agent setup and paste it into your agent. It can use the skill to connect to one Streamable HTTP server. If your client needs manual setup, add the URL below. Public documentation works immediately. Clerk asks for consent when you use your personal workspace.",
+    "Choose Copy agent setup and paste it into your agent. It can use the skill to connect to one Streamable HTTP server. If your client needs manual setup, add the URL below. Public documentation works immediately. EachID asks for consent when you use your personal workspace.",
     "https://api.eachid.dev/mcp",
   ],
   [
@@ -77,13 +77,13 @@ const guides = [
   ],
   [
     "TypeScript",
-    "Use the workspace SDK from a Bun workspace that depends on @eachid/sdk. Pass the session explicitly or use workspaceRequest with a Clerk getToken function to obtain a fresh token for each request.",
-    'import { listIdentities, productionApi } from "@eachid/sdk";\nconst token = process.env.EACHID_TOKEN;\nif (!token) throw new Error("Set EACHID_TOKEN");\nconst rows = await listIdentities(process.env.EACHID_API_URL || productionApi, token);',
+    "Pass a current workspace session token to list your inboxes. Keep the token out of source code and logs.",
+    "async function listInboxes(sessionToken: string) {\n  const response = await fetch(\"https://api.eachid.dev/v1/identities\", {\n    headers: { Authorization: \"Bearer \" + sessionToken },\n    redirect: \"error\",\n    cache: \"no-store\",\n  });\n  if (!response.ok) throw new Error(\"Request failed: \" + response.status);\n  return response.json();\n}",
   ],
   [
     "Python",
-    "Run from the repository root. The standard-library client reads the session token and optional API origin from the process environment.",
-    "from packages.python.eachid import list_identities\n\nfor identity in list_identities():\n    print(identity[\"email\"])",
+    "Use the Python standard library to list inboxes with a current workspace session token.",
+    "from http.client import HTTPSConnection\nimport json\n\ndef list_inboxes(session_token):\n    connection = HTTPSConnection(\"api.eachid.dev\", timeout=15)\n    try:\n        connection.request(\"GET\", \"/v1/identities\", headers={\n            \"Authorization\": \"Bearer \" + session_token\n        })\n        response = connection.getresponse()\n        if response.status != 200:\n            raise RuntimeError(f\"Request failed: {response.status}\")\n        return json.load(response)\n    finally:\n        connection.close()",
   ],
 ];
 const guideAnchor = (title: string) => title.toLowerCase().replaceAll(" ", "-");
@@ -101,7 +101,7 @@ function Docs() {
         <div className="eyebrow">DEVELOPER GUIDE</div>
         <h1>Connect to EachID.</h1>
         <p>
-          Copy the setup prompt and paste it into your agent. Approve the permissions you want through Clerk.
+          Copy the setup prompt and paste it into your agent. Sign in to EachID and approve only the permissions you need.
         </p>
         <div className="agent-setup-actions">
           <AgentSetup className="primary" />

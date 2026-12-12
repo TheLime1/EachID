@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createHash } from "node:crypto";
+import { internalDetails } from "../public-docs";
 
 interface SearchTool {
   name: string;
@@ -12,6 +13,7 @@ test("published skill digest matches the downloadable artifact", async ({
   const index = await request.get("/.well-known/agent-skills/index.json");
   expect(index.ok()).toBe(true);
   const { skills } = await index.json();
+  expect(skills.map((item: { name: string }) => item.name)).toEqual(["eachid"]);
   const skill = skills.find((item: { name: string }) => item.name === "eachid");
   const artifact = await request.get(skill.url);
   expect(artifact.ok()).toBe(true);
@@ -21,6 +23,22 @@ test("published skill digest matches the downloadable artifact", async ({
         .update(await artifact.body())
         .digest("hex"),
   );
+});
+
+test("public guides and discovery downloads contain only customer material", async ({
+  request,
+}) => {
+  for (const path of [
+    "/docs", "/developer.md", "/auth.md", "/index.md", "/pricing.md",
+    "/llms.txt", "/llms-full.txt", "/openapi.json", "/.well-known/ard.json",
+    "/.well-known/ai-catalog.json", "/.well-known/agent-card.json",
+    "/.well-known/agent-skills/index.json", "/.well-known/agent-skills/eachid/SKILL.md",
+    "/.well-known/mcp/server-card.json",
+  ]) {
+    const response = await request.get(path);
+    expect(response.ok(), path).toBe(true);
+    expect(await response.text(), path).not.toMatch(internalDetails);
+  }
 });
 
 test("one copy action connects agents to the same server advertised by the skill", async ({

@@ -3,7 +3,7 @@ import { Check, Copy, X } from "lucide-react";
 import skill from "../../../../skills/eachid/SKILL.md?raw";
 
 const prompt =
-  "Connect my personal EachID workspace. Read https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and follow its setup steps. Add or reuse just one MCP server at https://api.eachid.dev/mcp. Let me approve Clerk sign-in, then verify the connection by counting my inboxes. Do not read email or change workspace data during setup.";
+  "Connect my personal EachID workspace. Read https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and follow its setup steps. Add or reuse just one MCP server at https://api.eachid.dev/mcp. Let me sign in to EachID and approve access, then verify the connection by counting my inboxes. Do not read email or change workspace data during setup.";
 
 export function AgentSetup({
   className = "secondary",

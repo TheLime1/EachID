@@ -3,21 +3,17 @@
   "info": {
     "title": "EachID workspace API",
     "version": "0.2.0",
-    "description": "Each Clerk developer account owns its personal workspace. Create an agent and its hosted inbox in one request. Historical organization workspaces are available to authorized legacy clients using the X-EachID-Workspace: organization header."
+    "description": "Create agents and inboxes, check incoming mail, manage your own domains and store credentials in your personal workspace. Independent agent profiles have no workspace access."
   },
   "servers": [
     {
       "url": "https://api.eachid.dev",
-      "description": "EachID production API"
-    },
-    {
-      "url": "http://127.0.0.1:3100",
-      "description": "Local development"
+      "description": "EachID API"
     }
   ],
   "security": [
     {
-      "clerk": []
+      "workspaceSession": []
     }
   ],
   "components": {
@@ -37,16 +33,11 @@
         "type": "http",
         "scheme": "basic"
       },
-      "clerk": {
+      "workspaceSession": {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Short-lived Clerk session token for the signed-in developer"
-      },
-      "EmailWorker": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "Shared EMAIL_INGEST_SECRET for the Cloudflare Email Worker and the Railway API."
+        "description": "Short-lived EachID session token for the signed-in user."
       }
     },
     "schemas": {
@@ -133,7 +124,7 @@
           "renewalCents": {
             "type": "integer",
             "minimum": 1,
-            "description": "Estimated one-year renewal in USD cents, based on the current registrar renewal rate and EachID markup. Auto-renew is off."
+            "description": "Estimated annual renewal in USD cents. Renewal prices may change. Auto-renewal is off."
           }
         },
         "required": [
@@ -207,13 +198,21 @@
             "type": "string"
           },
           "forwardingAddress": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "email",
             "description": "Forward a custom address to this hosted destination through its current mail provider. Managed inboxes receive directly."
           },
           "routingStatus": {
             "type": "string",
-            "enum": ["customer_managed", "ready", "setup_required", "retry_needed"],
+            "enum": [
+              "customer_managed",
+              "ready",
+              "setup_required",
+              "retry_needed"
+            ],
             "description": "Returned when creating a custom inbox. ready confirms registrar forwarding, customer_managed uses the owner's mail provider, setup_required needs a registrar DNS or forwarding correction, and retry_needed means a provider is temporarily unavailable."
           },
           "color": {
@@ -470,57 +469,6 @@
           "error"
         ]
       },
-      "EmailDelivery": {
-        "type": "object",
-        "properties": {
-          "deliveryId": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "recipient": {
-            "type": "string",
-            "format": "email",
-            "maxLength": 254
-          },
-          "sender": {
-            "type": "string",
-            "anyOf": [
-              {
-                "format": "email",
-                "maxLength": 254
-              },
-              {
-                "const": ""
-              }
-            ]
-          },
-          "subject": {
-            "type": "string",
-            "maxLength": 998
-          },
-          "receivedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 32768
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "deliveryId",
-          "recipient",
-          "sender",
-          "subject",
-          "receivedAt",
-          "text",
-          "truncated"
-        ],
-        "additionalProperties": false
-      },
       "InboxColor": {
         "type": "string",
         "enum": [
@@ -537,7 +485,7 @@
     },
     "responses": {
       "InvalidSession": {
-        "description": "A Clerk session bearer token is missing, invalid or expired.",
+        "description": "A workspace session bearer token is missing, invalid or expired.",
         "content": {
           "application/json": {
             "schema": {
@@ -586,7 +534,7 @@
           }
         }
       },
-      "InternalError": {
+      "ServiceError": {
         "description": "The operation could not be completed.",
         "content": {
           "application/json": {
@@ -644,13 +592,13 @@
             "description": "Invalid input"
           },
           "401": {
-            "description": "Clerk session required"
+            "description": "Workspace session required"
           },
           "403": {
             "description": "Personal workspace required"
           },
           "503": {
-            "description": "Registrar unavailable or unconfigured"
+            "description": "Domain search is currently unavailable"
           }
         },
         "parameters": [
@@ -669,7 +617,7 @@
     "/v1/domain-shop/checkout": {
       "post": {
         "operationId": "createDomainCheckout",
-        "summary": "Accept registration terms and open a one-time Whop checkout",
+        "summary": "Accept registration terms and open a one-time checkout",
         "tags": [
           "Domain shop"
         ],
@@ -698,7 +646,7 @@
             "description": "Invalid input"
           },
           "401": {
-            "description": "Clerk session required"
+            "description": "Workspace session required"
           },
           "403": {
             "description": "Personal workspace required"
@@ -761,7 +709,7 @@
             "description": "Invalid input"
           },
           "401": {
-            "description": "Clerk session required"
+            "description": "Workspace session required"
           },
           "403": {
             "description": "Personal workspace required"
@@ -791,7 +739,7 @@
             "description": "Invalid input"
           },
           "401": {
-            "description": "Clerk session required"
+            "description": "Workspace session required"
           },
           "403": {
             "description": "Personal workspace required"
@@ -816,7 +764,7 @@
     "/v1/domain-shop/orders/{id}/reconcile": {
       "post": {
         "operationId": "reconcileDomainOrder",
-        "summary": "Recheck provider records for your order",
+        "summary": "Refresh the payment status of your domain order",
         "tags": [
           "Domain shop"
         ],
@@ -835,7 +783,7 @@
             "description": "Invalid input"
           },
           "401": {
-            "description": "Clerk session required"
+            "description": "Workspace session required"
           },
           "403": {
             "description": "Personal workspace required"
@@ -875,63 +823,6 @@
             }
           }
         }
-      }
-    },
-    "/webhooks/whop/domain-shop": {
-      "post": {
-        "operationId": "receiveWhopDomainPayment",
-        "summary": "Verify the signed raw event and retrieve the payment",
-        "tags": [
-          "Domain shop"
-        ],
-        "responses": {
-          "204": {
-            "description": "Processed or unrelated event"
-          },
-          "401": {
-            "description": "Invalid event signature"
-          },
-          "503": {
-            "description": "Billing unavailable"
-          }
-        },
-        "parameters": [
-          {
-            "name": "webhook-id",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "webhook-timestamp",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "webhook-signature",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
-            }
-          }
-        },
-        "security": []
       }
     },
     "/oauth/register": {
@@ -1169,7 +1060,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "500": {
-            "$ref": "#/components/responses/InternalError"
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1190,31 +1081,6 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Domain"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/InvalidSession"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
-          },
-          "413": {
-            "$ref": "#/components/responses/TooLarge"
-          },
           "200": {
             "description": "This workspace already registered the hostname.",
             "content": {
@@ -1225,6 +1091,25 @@
               }
             }
           },
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
             "description": "The domain changed concurrently. Retry registration.",
             "content": {
@@ -1234,6 +1119,12 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1255,7 +1146,7 @@
       ],
       "post": {
         "summary": "Verify the TXT challenge",
-        "description": "Resolves the expected TXT record through Cloudflare DNS over HTTPS. A missing proof clears prior verified status. A DNS outage leaves the status intact.",
+        "description": "Checks the TXT record for your domain. Missing proof clears verification. A DNS outage leaves the status unchanged.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1267,17 +1158,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
             "description": "The requested record is absent from the selected workspace.",
@@ -1298,6 +1186,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           },
           "503": {
             "description": "DNS verification is temporarily unavailable.",
@@ -1473,7 +1364,7 @@
           "Domains"
         ],
         "summary": "Start hosted DNS authorization",
-        "description": "A workspace administrator requests a consent link with a single TXT record. The DNS provider authorizes the change. Check ownership separately with the verify endpoint.",
+        "description": "Request a consent link for a single TXT record. Approve the change with your DNS provider and verify ownership separately.",
         "responses": {
           "200": {
             "description": "Hosted authorization link",
@@ -1570,7 +1461,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "500": {
-            "$ref": "#/components/responses/InternalError"
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1593,7 +1484,13 @@
         "responses": {
           "200": {
             "description": "Replayed purchased-domain inbox creation and retried its forwarding setup.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Identity" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
           },
           "201": {
             "description": "Success",
@@ -1605,23 +1502,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
-          },
-          "413": {
-            "$ref": "#/components/responses/TooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedContent"
           },
           "409": {
             "description": "This inbox address is already in use.",
@@ -1633,6 +1521,12 @@
               }
             }
           },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedContent"
+          },
           "422": {
             "description": "The email domain has not been verified by the selected workspace.",
             "content": {
@@ -1642,6 +1536,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1663,7 +1560,7 @@
       ],
       "patch": {
         "summary": "Update an inbox identity",
-        "description": "Requires the workspace owner or a legacy organization administrator.",
+        "description": "Requires permission to manage this workspace.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1685,23 +1582,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
-          },
-          "413": {
-            "$ref": "#/components/responses/TooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedContent"
           },
           "404": {
             "description": "The requested record is absent from the selected workspace.",
@@ -1712,6 +1600,15 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedContent"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1725,17 +1622,14 @@
           "204": {
             "description": "Deleted"
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
             "description": "The requested record is absent from the selected workspace.",
@@ -1746,6 +1640,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1809,7 +1706,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "500": {
-            "$ref": "#/components/responses/InternalError"
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1843,17 +1740,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
             "description": "The requested record is absent from the selected workspace.",
@@ -1864,12 +1758,15 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
           "Messages"
         ],
-        "description": "Decrypts the stored plain-text body for the authorized developer. A true truncated flag means that the Worker shortened the body."
+        "description": "Returns the plain-text message. If truncated is true, only part of the original message is available."
       }
     },
     "/v1/vault": {
@@ -1897,7 +1794,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "500": {
-            "$ref": "#/components/responses/InternalError"
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1906,7 +1803,7 @@
       },
       "post": {
         "summary": "Store an encrypted value",
-        "description": "Envelope-encrypts the submitted value and returns entry metadata.",
+        "description": "Stores a secret and returns only its label, ID and creation time.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1928,23 +1825,23 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
-          },
           "413": {
             "$ref": "#/components/responses/TooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedContent"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -1966,7 +1863,7 @@
       ],
       "get": {
         "summary": "Read one vault entry",
-        "description": "Returns the decrypted secret for this entry. The response uses Cache-Control: no-store.",
+        "description": "Returns the secret for this entry. Never log it or include it in prompts.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1978,17 +1875,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
             "description": "The requested record is absent from the selected workspace.",
@@ -1999,6 +1893,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -2007,22 +1904,19 @@
       },
       "delete": {
         "summary": "Delete a vault entry",
-        "description": "Requires the workspace owner or a legacy organization administrator.",
+        "description": "Requires permission to manage this workspace.",
         "responses": {
           "204": {
             "description": "Deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
           },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
           },
           "404": {
             "description": "The requested record is absent from the selected workspace.",
@@ -2033,6 +1927,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
           }
         },
         "tags": [
@@ -2040,136 +1937,10 @@
         ]
       }
     },
-    "/health": {
-      "get": {
-        "summary": "Check database readiness",
-        "tags": [
-          "Health"
-        ],
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "The API reached PostgreSQL.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "const": "ok"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                }
-              }
-            }
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          }
-        }
-      }
-    },
-    "/internal/email": {
-      "post": {
-        "summary": "Deliver inbound mail from the Email Worker",
-        "description": "Internal integration. The Worker supplies the SMTP envelope and decoded, bounded plain text. The API checks the recipient and domain, encrypts the body, and deduplicates deliveries by identity and delivery ID.",
-        "tags": [
-          "Worker integration"
-        ],
-        "security": [
-          {
-            "EmailWorker": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EmailDelivery"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "This delivery was already accepted.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "accepted": {
-                      "const": true
-                    }
-                  },
-                  "required": [
-                    "accepted"
-                  ]
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Message stored.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "accepted": {
-                      "const": true
-                    }
-                  },
-                  "required": [
-                    "accepted"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidInput"
-          },
-          "401": {
-            "description": "Invalid delivery credential.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Unknown recipient or unverified domain.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "$ref": "#/components/responses/TooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedContent"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          }
-        }
-      }
-    },
     "/v1/agents": {
       "post": {
         "summary": "Create a personal agent and its inbox",
-        "description": "The signed-in developer owns the new agent. The response includes its unique managed address on inbox.eachid.dev. Reuse an Idempotency-Key when retrying the same operation.",
+        "description": "Creates an agent in your workspace and returns its managed address on inbox.eachid.dev. Reuse the same Idempotency-Key when retrying.",
         "tags": [
           "Agents"
         ],
@@ -2212,8 +1983,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Agent and inbox created.",
+          "200": {
+            "description": "Previously created agent for this key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2222,8 +1993,8 @@
               }
             }
           },
-          "200": {
-            "description": "Previously created agent for this key.",
+          "201": {
+            "description": "Agent and inbox created.",
             "content": {
               "application/json": {
                 "schema": {

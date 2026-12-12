@@ -7,6 +7,8 @@ import type { Database } from "./types";
 import staticCard from "../../web/public/.well-known/mcp/server-card.json";
 import { mcpTools, mcpUrl, scopes } from "@eachid/contracts/mcp";
 import { clerkMcpAuth } from "./mcp-auth";
+import { callWorkspaceTool, type Dispatch } from "./mcp-tools";
+import { internalDetails } from "../../../tests/public-docs";
 import type { ClerkClient } from "@clerk/backend";
 
 const origin = "https://eachid.dev";
@@ -64,14 +66,23 @@ test("a remote MCP client discovers and reads every published document without a
     );
     const { tools } = await client.listTools();
     expect<unknown>(tools).toEqual(staticCard.tools);
+    expect(tools.map(({ name }) => name).sort()).toEqual([
+      "create_agent", "get_documentation", "get_otp", "get_verification_link",
+      "list_identities", "list_messages", "prepare_domain", "read_message",
+      "search_messages", "update_agent", "verify_domain",
+    ]);
     const { resources } = await client.listResources();
     expect(resources).toEqual(staticCard.resources);
+    expect(resources.map(({ name }) => name).sort()).toEqual([
+      "authentication", "domains", "openapi", "overview", "server-card", "skill",
+    ]);
     const tool = staticCard.tools[0];
     for (const topic of mcpTools.get_documentation.schema.shape.topic.options) {
       const resource = resources.find(({ name }) => name === topic)!;
       const result = await client.readResource({ uri: resource.uri });
       const text = textContent(result);
       expect(text.length).toBeGreaterThan(80);
+      expect(text).not.toMatch(internalDetails);
       if (topic === "openapi")
         expect(JSON.parse(text).info.title).toBe("EachID workspace API");
       const response = await client.callTool({
@@ -101,6 +112,23 @@ test("a remote MCP client discovers and reads every published document without a
     ).rejects.toThrow();
   } finally {
     await client.close();
+  }
+});
+
+test("MCP keeps unexpected workspace failures out of tool results", async () => {
+  const detail = "SQL error at /server/private.ts";
+  const failures: Dispatch[] = [
+    async () => { throw new Error(detail); },
+    async () => Response.json({ error: detail }, { status: 400 }),
+    async () => Response.json({ error: detail }, { status: 500 }),
+    async () => new Response(detail),
+  ];
+  for (const dispatch of failures) {
+    const result = await callWorkspaceTool(dispatch, "user", "list_identities", {});
+    expect(result).toEqual({
+      isError: true,
+      content: [{ type: "text", text: "EachID could not complete this operation." }],
+    });
   }
 });
 

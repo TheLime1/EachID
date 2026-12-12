@@ -9,11 +9,11 @@ agent:
 
 ## EachID authentication
 
-Choose the connection that matches the task. For inboxes and mail, use Clerk through the workspace MCP. For an independent profile, the [authorization server](https://api.eachid.dev/.well-known/oauth-authorization-server) publishes an `agent_auth` guide to the client credentials flow. It grants only `agent:profile`. EachID does not support identity assertions or account claims through this flow.
+Choose the connection that matches the task. For inboxes and mail, connect to the workspace MCP server with OAuth. For an independent profile, the [authorization server](https://api.eachid.dev/.well-known/oauth-authorization-server) publishes an `agent_auth` guide to the client credentials flow. It grants only `agent:profile`. EachID does not support identity assertions or account claims through this flow.
 
 ## Connect your workspace
 
-Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [Clerk OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in through Clerk and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in to EachID and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
 
 ## Independent agent profile registration
 
@@ -71,8 +71,8 @@ The response contains `client_id`, `client_name`, `created_at` and `scope` for t
 
 The developer guide, OpenAPI specification, MCP documentation tools and A2A documentation agent are public. Read the [developer guide](https://eachid.dev/docs) or [OpenAPI specification](https://eachid.dev/openapi.json).
 
-## Create an inbox from your developer account
+## Create an inbox in your workspace
 
-Sign in with Clerk to open your personal workspace. Under **Agents**, enter a name and select **Create agent**. EachID assigns its inbox automatically. Direct REST clients send the signed-in user’s short-lived Clerk session bearer to https://api.eachid.dev/v1/. [Open the workspace](https://eachid.dev/workspace).
+Sign in to EachID to open your personal workspace. Under **Agents**, enter a name and select **Create agent**. EachID assigns its inbox automatically. Direct REST clients send the signed-in user’s short-lived workspace session bearer to https://api.eachid.dev/v1/. [Open the workspace](https://eachid.dev/workspace).
 
-To perform the same operation through the API, send `POST /v1/agents` with a Clerk session bearer, `Content-Type: application/json`, and `{"name":"Research"}`. Use a UUID in `Idempotency-Key` for safe retries. Open the returned identity in your workspace or list identities with `GET /v1/identities`.
+To perform the same operation through the API, send `POST /v1/agents` with a workspace session bearer, `Content-Type: application/json`, and `{"name":"Research"}`. Use a UUID in `Idempotency-Key` for safe retries. Open the returned identity in your workspace or list identities with `GET /v1/identities`.

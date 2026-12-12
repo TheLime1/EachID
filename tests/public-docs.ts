@@ -1,0 +1,2 @@
+// Check both the bundled server resources and the actual downloads after the web build.
+export const internalDetails = /\/internal\/|\/webhooks\/|\/health\b|EmailWorker|EmailDelivery|X-EachID-Workspace|EMAIL_INGEST_SECRET|VAULT_KEK_BASE64|DATABASE_URL|VITE_[A-Z_]+|127\.0\.0\.1|up\.railway\.app|@eachid\/sdk|packages\.python|repository root|verify-eachid-web|\b(?:TODO|PostgreSQL|Drizzle|SQL|Bun|Clerk|NameSilo|Whop)\b/i;
