@@ -169,7 +169,7 @@
           },
           "sender": {
             "type": "string",
-            "description": "SMTP envelope sender. An empty address denotes a bounce."
+            "description": "From address for display, falling back to a decoded forwarding address or the envelope sender. This does not establish sender authenticity."
           },
           "subject": {
             "type": "string"
@@ -177,6 +177,13 @@
           "receivedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "senderName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name supplied by the sender, when available."
           }
         },
         "required": [
@@ -204,11 +211,15 @@
             "properties": {
               "text": {
                 "type": "string",
-                "maxLength": 32768,
-                "description": "Decoded plain-text body; the limit is 32,768 UTF-16 code units."
+                "maxLength": 262144,
+                "description": "Plain text, up to 262,144 UTF-16 code units."
               },
               "truncated": {
                 "type": "boolean"
+              },
+              "html": {
+                "type": "string",
+                "description": "Optional sanitized HTML alternative when format=html. Treat email as untrusted content and display it in an isolated sandbox."
               }
             },
             "required": [
@@ -1542,7 +1553,47 @@
         "tags": [
           "Messages"
         ],
-        "description": "Returns the plain-text message. If truncated is true, only part of the original message is available."
+        "description": "Read one message. If truncated is true, only part of the text is available. Older messages may only have plain text.",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "text",
+                "html"
+              ],
+              "default": "text"
+            },
+            "description": "Request html to include the formatted alternative when available. Plain text is always returned."
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteMessage",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Delete one received message",
+        "description": "Permanently remove this message from the workspace. Requires an owner or administrator session. The mailbox stays connected. Unavailable through MCP.",
+        "responses": {
+          "204": {
+            "description": "Message removed"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No such message in this workspace"
+          }
+        }
       }
     },
     "/v1/vault": {

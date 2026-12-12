@@ -25,7 +25,7 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/identities": "get post",
     "/v1/identities/{id}": "delete patch",
     "/v1/messages": "get",
-    "/v1/messages/{id}": "get",
+    "/v1/messages/{id}": "delete get",
     "/v1/vault": "get post",
     "/v1/vault/{id}": "delete get",
   });

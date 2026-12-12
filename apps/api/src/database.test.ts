@@ -383,6 +383,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(await data("search_messages",{query:"design",inbox:agent.id})).toEqual(page);
     expect((await data("list_messages",{inbox:agent.id,before:id})).messages).toEqual([]);
     expect((await data("read_message",{id})).text).toBe(message.text);
+    expect((await (await tool(full,"delete_message",{id})).json()).error.code).toBe(-32602);
+    expect((await request("/v1/messages/"+id,full,"DELETE",undefined,{})).status).toBe(401);
     const other="mcp-other,mail:read,inboxes:write";
     for(const [name,expected] of [["get_otp",{otp:"000192"}],["get_verification_link",{verificationLink}]] as const){
       expect(await data(name,{id},"mcp-owner,mail:read")).toEqual(expected);
@@ -512,6 +514,30 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(200);
     const forwardedList = await (await request(inboxPath, "owner")).json();
     expect(forwardedList).toHaveLength(2);
+    expect(forwardedList.every((m: { sender: string }) => m.sender === "sender@example.test")).toBe(true);
+    expect(await (await request(inboxPath + "&q=sender%40example.test", "owner")).json()).toHaveLength(2);
+    const rich = { ...forwarded, deliveryId: "d".repeat(64), fromAddress: "updates@example.test", senderName: "Example Team",
+      text: "Hello".repeat(45000), html: "<p>Private alternative</p>".repeat(3000) + "<script>bad()</script>" };
+    expect((await request("/internal/email", ingestSecret, "POST", rich)).status).toBe(201);
+    const hits = await (await request(inboxPath + "&q=Example%20Team", "owner")).json();
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({sender: rich.fromAddress, senderName: rich.senderName});
+    expect(hits[0].html).toBeUndefined();
+    const mailPath = "/v1/messages/" + hits[0].id;
+    const plain = await (await request(mailPath, "member")).json();
+    expect(plain.text).toBe(rich.text);
+    expect(plain.html).toBeUndefined();
+    const formatted = await (await request(mailPath + "?format=html", "owner")).json();
+    expect(formatted.html).toContain("Private alternative");
+    expect(formatted.html).not.toContain("bad()");
+    const [encryptedMail] = await db.select().from(messages).where(eq(messages.id,hits[0].id));
+    expect(JSON.stringify(encryptedMail)).not.toContain("Private alternative");
+    expect((await request(mailPath + "?format=html", "other")).status).toBe(404);
+    expect((await request(mailPath, "other", "DELETE")).status).toBe(404);
+    expect((await request(mailPath, "member", "DELETE")).status).toBe(403);
+    expect((await request(mailPath, "owner", "DELETE")).status).toBe(204);
+    expect((await request(mailPath, "owner")).status).toBe(404);
+    expect(await (await request(inboxPath, "owner")).json()).toEqual(forwardedList);
     expect(forwardedList.every((item: { recipient: string }) => item.recipient === address)).toBe(true);
     expect(await (await request(inboxPath, "other")).json()).toEqual([]);
     // Removing proof immediately stops future deliveries, including new retries.

@@ -7,6 +7,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { accountInput, accountService, inboxColors } from "@eachid/contracts";
 import { decryptValue, encryptValue } from "./crypto";
+import { safeMailHtml } from "./mail-content";
 import { domainRoutes, managedDomain } from "./domains";
 import { agentAccountRoutes } from "./agent-accounts";
 import { mcpRoutes, type McpAuth } from "./documentation-mcp";
@@ -60,7 +61,10 @@ const delivery = z
     sender: z.string().max(512).regex(/^[^\u0000-\u001f\u007f]*$/u),
     subject: z.string().max(998),
     receivedAt: z.iso.datetime({ offset: true }),
-    text: z.string().max(32768),
+    fromAddress: address.optional().catch(undefined),
+    senderName: label.regex(/^[^\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$/u).optional().catch(undefined),
+    text: z.string().max(262144),
+    html: z.string().max(524288).optional(),
     truncated: z.boolean(),
   })
   .strict();
@@ -107,10 +111,15 @@ const vaultMetadata = {
   identityId: vaultEntries.identityId,
   createdAt: vaultEntries.createdAt,
 };
+// Older deliveries only retained the reverse path. Decode recognizable SRS0
+// addresses for display/search only. Neither source proves who sent a message.
+const visibleSender = sql<string>`coalesce(${messages.fromAddress}, regexp_replace(${messages.sender},
+  '^SRS0[+=-][^=@ ]+=[a-z0-9]{2}=([a-z0-9.-]+)=([^@ ]+)@[^@ ]+$', '\\2@\\1', 'i'))`;
 const messageMetadata = {
   id: messages.id,
   recipient: identities.email,
-  sender: messages.sender,
+  sender: visibleSender,
+  senderName: messages.senderName,
   subject: messages.subject,
   receivedAt: messages.receivedAt,
 };
@@ -167,13 +176,12 @@ export function createApp({
       maxAge: 600,
     }),
   );
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: 256 * 1024,
-      onError: (c) => c.json({ error: "Request too large" }, 413),
-    }),
-  );
+  const limit = (maxSize: number) => bodyLimit({
+    maxSize, onError: (c) => c.json({ error: "Request too large" }, 413),
+  });
+  const normalLimit = limit(256 * 1024);
+  const mailLimit = limit(5 * 1024 * 1024);
+  app.use("*", (c, next) => c.req.path === "/internal/email" ? next() : normalLimit(c, next));
   // The internal workspace router accepts a verified session through Hono's
   // in-process bindings. No request header can supply that binding.
   type WorkspaceEnv = AppEnv & { Bindings: { session: Session } };
@@ -371,7 +379,7 @@ export function createApp({
           and(
             workspace,
             inbox ? eq(identities.id, inbox) : undefined,
-            q ? or(...[identities.name, identities.agent, identities.email, messages.sender, messages.subject]
+            q ? or(...[identities.name, identities.agent, identities.email, visibleSender, messages.senderName, messages.subject]
               .map(column => sql`strpos(lower(${column}), lower(${q})) > 0`)) : undefined,
             cursor ? sql`(${messages.receivedAt}, ${messages.id}) < ${cursor}` : undefined,
           ),
@@ -386,6 +394,7 @@ export function createApp({
       .select({
         ...messageMetadata,
         truncated: messages.truncated,
+        rich: messages.rich,
         wrappedKey: messages.wrappedKey,
         wrapIv: messages.wrapIv,
         ciphertext: messages.ciphertext,
@@ -400,24 +409,36 @@ export function createApp({
         ),
       );
     if (!row) return c.json({ error: "Message not found" }, 404);
-    const text = await decryptValue(kek, { ...row, workspaceId }, "message");
+    const body = await decryptValue(kek, { ...row, workspaceId }, "message");
+    const { text, html } = row.rich ? JSON.parse(body) as { text: string; html: string } : { text: body, html: undefined };
     return c.json({
       id: row.id,
       recipient: row.recipient,
       sender: row.sender,
+      senderName: row.senderName,
+      html: c.req.query("format") === "html" ? html : undefined,
       subject: row.subject,
       receivedAt: row.receivedAt,
       truncated: row.truncated,
       text,
     });
   });
-  app.post("/internal/email", async (c) => {
-    const token = /^Bearer (\S+)$/i.exec(
-      c.req.header("Authorization") ?? "",
-    )?.[1];
+  workspaceApi.delete("/v1/messages/:id", async (c) => {
+    if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
+    const [removed] = await db.delete(messages).where(and(
+      eq(messages.id, idParam(c.req.param("id"))),
+      sql`${messages.identityId} in (select ${identities.id} from ${identities} where ${identities.workspaceId} = ${c.get("workspaceId")})`,
+    )).returning({ id: messages.id });
+    return removed ? c.body(null, 204) : c.json({ error: "Message not found" }, 404);
+  });
+  app.post("/internal/email", async (c, next) => {
+    const token = /^Bearer (\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
     if (!token || !timingSafeEqual(digest(token), ingestDigest))
       return c.json({ error: "Unauthorized" }, 401);
+    return next();
+  }, mailLimit, async (c) => {
     const data = await readJson(c.req.raw, delivery);
+    const html = safeMailHtml(data.html);
     // Hold both rows until commit so inbox deletion or domain revocation cannot race acceptance.
     const status = await db.transaction(async (tx) => {
       const [managed] = data.recipient.endsWith("@" + managedDomain) ? await tx
@@ -449,7 +470,7 @@ export function createApp({
         kek,
         identity.workspaceId,
         id,
-        data.text,
+        html ? JSON.stringify({ text: data.text, html }) : data.text,
         "message",
       );
       const [row] = await tx
@@ -461,6 +482,9 @@ export function createApp({
           identityId: identity.id,
           deliveryId: data.deliveryId,
           sender: data.sender,
+          fromAddress: data.fromAddress,
+          senderName: data.fromAddress ? data.senderName : null,
+          rich: Boolean(html),
           subject: data.subject,
           receivedAt: new Date(data.receivedAt),
         })
