@@ -8,7 +8,7 @@ export const Route = createFileRoute("/blog")({
     meta: [{ name: "theme-color", content: "#070809" }],
   }),
   component: () => (
-    <div className="journal">
+    <div className="public-site journal">
       <SiteHeader current="Blog" />
       <main className="site-width">
         <Outlet />

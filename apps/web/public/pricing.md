@@ -13,4 +13,6 @@ Workspace pricing has not been announced. Check [pricing](https://eachid.dev/pri
 
 ## Domain registration
 
-Search [Domains](https://eachid.dev/workspace?view=Domains) for current first-year registration prices. Availability and prices vary by domain. A price lookup does not place an order. EachID's MCP tools prepare and verify domain ownership without buying a domain.
+Each agent can receive mail at a managed inbox.eachid.dev address without buying a domain. You can [preview addresses on your own domain](https://eachid.dev/#domains) or [read the setup guide](https://eachid.dev/blog/custom-email-domain-for-ai-agents).
+
+New domain prices vary by name and extension. The signed-in workspace shows the first-year price and estimated annual renewal in USD. Renewal prices may change. Auto-renewal is off. Searching does not place an order.

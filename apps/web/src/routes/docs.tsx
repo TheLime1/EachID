@@ -8,12 +8,15 @@ const Reference = lazy(() =>
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AgentSetup } from "../components/agent-setup";
-import { SiteHeader } from "../components/site-chrome";
+import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { publicHead } from "../seo";
 
 export const Route = createFileRoute("/docs")({
-  head: () => publicHead("/docs", "Agent Email API and MCP Developer Guide · EachID",
-    "Connect an AI agent to EachID with MCP and Clerk, create inboxes, verify custom domains and search incoming mail with the REST API.", "/developer.md"),
+  head: () => {
+    const head = publicHead("/docs", "Agent Email API and MCP Developer Guide · EachID",
+    "Connect an AI agent to EachID with MCP and Clerk, create inboxes, verify custom domains and search incoming mail with the REST API.", "/developer.md");
+    return { ...head, meta: [...head.meta, { name: "theme-color", content: "#070809" }] };
+  },
   component: Docs,
 });
 const guides = [
@@ -92,7 +95,7 @@ const toc = guides.map(([title]) => ({
 function Docs() {
   const [reference, setReference] = useState(false);
   return (
-    <>
+    <div className="public-site docs-page">
       <SiteHeader current="Developers" />
       <main className="guide">
         <div className="eyebrow">DEVELOPER GUIDE</div>
@@ -121,11 +124,11 @@ function Docs() {
             <h2 id={guideAnchor(title)}>
               {title}
             </h2>
-            <p>{body}</p>
+            <p>{body}{title === "Workspace authentication" && <>{" "}<a href="/workspace">Sign in to EachID</a></>}</p>
             <pre tabIndex={0} role="group" aria-label={title + " example"}>{code}</pre>
           </section>
         ))}
-        <button type="button" className="primary" onClick={() => setReference(!reference)}>
+        <button id="api-reference" type="button" className="primary" onClick={() => setReference(!reference)}>
           {reference ? "Close API reference" : "Explore API reference"}
         </button>{" "}
         <a className="secondary" href="/openapi.json">
@@ -143,6 +146,7 @@ function Docs() {
           </Suspense>
         )}
       </main>
-    </>
+      <SiteFooter />
+    </div>
   );
 }

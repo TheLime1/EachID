@@ -24,4 +24,4 @@ Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL
 - [OpenAPI specification](https://eachid.dev/openapi.json)
 - [Search public documentation](https://eachid.dev/.well-known/search?q=agent+inboxes)
 - [EachID MCP server](https://api.eachid.dev/mcp)
-- [Workspace](https://eachid.dev/workspace)
+- [Preview agent email addresses](https://eachid.dev/#domains)

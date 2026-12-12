@@ -8,18 +8,15 @@ import {
   Globe2,
   Inbox,
   KeyRound,
-  LayoutDashboard,
+  ArrowDown,
   LockKeyhole,
   Mail,
-  Menu,
   BookOpen,
-  X,
 } from "lucide-react";
-import { useRef, useState } from "react";
-import { Brand } from "../components/brand";
+import { DomainPreview } from "../components/domain-preview";
 import { AgentSetup } from "../components/agent-setup";
 import { HeroRays } from "../components/hero-rays";
-import { SiteFooter } from "../components/site-chrome";
+import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { publicHead, publisher, structuredData } from "../seo";
 import landingCss from "../landing.css?url";
 
@@ -49,10 +46,9 @@ export const Route = createFileRoute("/")({
 const features = [
   {
     Icon: Inbox,
-    label: "Inboxes",
     title: "Persistent inboxes",
     text: "Give each agent a dedicated address and read incoming mail in your workspace.",
-    view: "Agents",
+    href: "/docs#receive-mail",
     preview: (
       <>
         <Mail />
@@ -65,10 +61,9 @@ const features = [
   },
   {
     Icon: Globe2,
-    label: "Domains",
     title: "Owned domains",
     text: "Connect a domain you own or find a new one for your agents’ addresses.",
-    view: "Domains",
+    href: "#domains",
     preview: (
       <>
         <Globe2 />
@@ -81,10 +76,9 @@ const features = [
   },
   {
     Icon: KeyRound,
-    label: "Vault",
     title: "Encrypted vault",
     text: "Store credentials under a label and reveal a secret when you need it.",
-    view: "Vault",
+    href: "/docs#vault",
     preview: (
       <>
         <LockKeyhole />
@@ -104,60 +98,10 @@ const integrations = [
   { Icon: CodeXml, name: "SDKs", href: "/docs#typescript" },
 ];
 
-function LandingHeader() {
-  const [open, setOpen] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
-  return (
-    <header
-      className="landing-header"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-      onKeyDown={(event) => {
-        if (open && event.key === "Escape") {
-          setOpen(false);
-          toggle.current?.focus();
-        }
-      }}
-    >
-      <Brand />
-      <nav aria-label="Main navigation">
-        <button
-          ref={toggle}
-          type="button"
-          aria-label={open ? "Close menu" : "Open menu"}
-          aria-controls="landing-links"
-          aria-expanded={open}
-          onClick={(event) => {
-            event.currentTarget.focus();
-            setOpen(!open);
-          }}
-        >
-          {open ? <X /> : <Menu />}
-        </button>
-        <div id="landing-links" data-open={open} onClick={() => setOpen(false)}>
-          <a href="#platform">Platform</a>
-          {features.map(({ label, view }) => (
-            <a key={view} href={"/workspace?view=" + view}>
-              {label}
-            </a>
-          ))}
-          <a href="/docs">Developers</a>
-          <a href="/blog">Blog</a>
-        </div>
-        <a href="/pricing">Pricing</a>
-      </nav>
-      <a className="landing-button" href="/workspace?view=Messages">
-        Open workspace <ArrowUpRight size={16} />
-      </a>
-    </header>
-  );
-}
-
 function Home() {
   return (
-    <div className="landing">
-      <LandingHeader />
+    <div className="public-site landing">
+      <SiteHeader />
       <main>
         <section className="home-hero">
           <div className="hero-copy">
@@ -172,13 +116,10 @@ function Home() {
             </p>
           </div>
           <div className="hero-actions">
-            <a className="landing-button" href="/workspace?view=Overview">
-              <LayoutDashboard size={16} /> Explore workspace
+            <AgentSetup className="landing-button" />
+            <a className="hero-docs" href="#platform">
+              Explore platform <ArrowDown size={14} />
             </a>
-            <a className="hero-docs" href="/docs">
-              Read docs <ArrowUpRight size={14} />
-            </a>
-            <AgentSetup className="hero-mcp" />
           </div>
         </section>
 
@@ -188,8 +129,8 @@ function Home() {
             <a href="/blog/agent-email-alternatives">Compare email services</a>
           </p>
           <div className="feature-list">
-            {features.map(({ Icon, title, text, view, preview }) => (
-              <a key={view} href={"/workspace?view=" + view}>
+            {features.map(({ Icon, title, text, href, preview }) => (
+              <a key={href} href={href}>
                 <div className="feature-art" aria-hidden="true">
                   <div>{preview}</div>
                 </div>
@@ -213,6 +154,7 @@ function Home() {
             ))}
           </nav>
         </section>
+        <DomainPreview />
       </main>
       <SiteFooter />
     </div>

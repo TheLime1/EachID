@@ -17,19 +17,7 @@
 .journal :focus-visible {
   outline-color: var(--lime);
 }
-.journal .primary {
-  background: var(--lime);
-  color: var(--bg);
-  border: 0;
-}
-.journal a:hover,
-.journal .site-header a[aria-current] {
-  color: var(--lime);
-}
-.journal .primary:hover {
-  color: var(--bg);
-  background: #d6ff72;
-}
+.journal main a:hover { color: var(--lime); }
 .journal main {
   padding: clamp(45px, 6vw, 86px) 0 96px;
 }
@@ -314,13 +302,6 @@
   .journal-title a {
     font-size: 13px;
     gap: 6px;
-  }
-  .journal .header-inner {
-    gap: 4px;
-  }
-  .journal .header-workspace {
-    padding-inline: 10px;
-    font-size: 13px;
   }
   .article-layout {
     margin-top: 32px;
