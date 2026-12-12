@@ -355,9 +355,10 @@
 }
 .platform-section > p a {
   color: var(--lime);
+  text-decoration: underline;
   text-underline-offset: 4px;
 }
-.platform-section > p a:hover { text-decoration: underline; }
+.platform-section > p a:hover { color: white; }
 .integration-strip {
   display: flex;
   flex-wrap: wrap;
