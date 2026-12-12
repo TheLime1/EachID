@@ -50,6 +50,13 @@
       "when": 1797102785871,
       "tag": "0006_mailbox_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797111740788,
+      "tag": "0007_retire_domain_orders",
+      "breakpoints": true
     }
   ]
 }
