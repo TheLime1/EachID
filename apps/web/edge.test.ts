@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import worker from "./edge";
+import config from "./cloudflare.config";
 import { botDirectory } from "./bot-directory";
 
 const assets = {
@@ -14,6 +15,10 @@ const assets = {
     },
   },
 };
+test("nested documentation reaches the Worker before static HTML redirects", () => {
+  expect(config.worker.assets.runWorkerFirst).toContain("/docs/*");
+});
+
 test("Markdown is negotiated only on public documentation pages", async () => {
   const get = (path: string, accept: string) =>
     worker.fetch(
