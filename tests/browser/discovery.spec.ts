@@ -33,6 +33,8 @@ test("one copy action connects agents to the same server advertised by the skill
     await request.get("/.well-known/mcp/server-card.json")
   ).json();
   expect(skill).toContain(card.transport.endpoint);
+  expect(skill).toContain("--oauth-client-id https://chatgpt.com/oauth/codex/client.json");
+  expect(skill).toContain("--oauth-resource " + card.transport.endpoint);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(page.locator('meta[name="agent:mcp"]')).toHaveAttribute(

@@ -9,7 +9,7 @@ description: Connect an agent to EachID, manage agent inboxes and domain verific
 
 When the user asks to connect EachID, use the hosted Streamable HTTP MCP endpoint `https://api.eachid.dev/mcp`. Reuse an existing connection to this URL. There is no local server or EachID package to install.
 
-1. Check the client's configured MCP servers. If the endpoint is missing, add it as `eachid` using the client's MCP settings. In Codex, run `codex mcp add eachid --url https://api.eachid.dev/mcp --oauth-resource https://api.eachid.dev/mcp` when available. Preserve unrelated connections. If a different URL already uses this name, resolve the conflict with the user.
+1. Check the client's configured MCP servers. If the endpoint is missing, add it as `eachid` using the client's MCP settings. In Codex, run `codex mcp add eachid --url https://api.eachid.dev/mcp --oauth-client-id https://chatgpt.com/oauth/codex/client.json --oauth-resource https://api.eachid.dev/mcp` when available. This uses Codex's published client identity. Other clients should use their own published identity. Preserve unrelated connections. If a different URL already uses this name, resolve the conflict with the user.
 2. Discover tools and call `get_documentation` with `{"topic":"overview"}` to test public access. If the host needs a restart, tell the user how to reload it. Report separately whether the server is registered and whether private access works.
 3. For workspace setup, call `list_identities` and let the user sign in and approve access through Clerk. For clients requiring explicit sign-in, use their OAuth login action. In Codex, use `codex mcp login eachid --scopes inboxes:read`. Report the inbox count. Do not create an agent, read messages or change DNS merely to test setup.
 

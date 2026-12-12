@@ -57,7 +57,7 @@ Agents can register a standalone profile without browser sign-in. The [authentic
 
 Click **Copy agent setup** on [EachID](https://eachid.dev/) and paste the prompt into an MCP client. The [skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) points to a single hosted Streamable HTTP server at `https://api.eachid.dev/mcp`. Read public guides with `get_documentation`. Users approve private workspace access through Clerk OAuth. The [server card](https://api.eachid.dev/.well-known/mcp/server-card.json) publishes the tool schemas.
 
-For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and public client registration. Create and allow the four custom OAuth scopes for dynamic clients. They require explicit consent.
+For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and Client ID Metadata Documents (CIMD). Allow compatible CIMD clients. The skill uses the [Codex client identity](https://chatgpt.com/oauth/codex/client.json) so dynamic client registration can stay disabled. Create and allow the four custom OAuth scopes for dynamic clients. They require explicit consent.
 
 | Scope | Tools |
 | --- | --- |
