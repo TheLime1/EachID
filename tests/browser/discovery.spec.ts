@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { internalDetails } from "../public-docs";
+import { codexConfig, codexLogin, containsInternalDetails } from "../public-docs";
 
 interface SearchTool {
   name: string;
@@ -33,11 +33,13 @@ test("public guides and discovery downloads contain only customer material", asy
     "/llms.txt", "/llms-full.txt", "/openapi.json", "/.well-known/ard.json",
     "/.well-known/ai-catalog.json", "/.well-known/agent-card.json",
     "/.well-known/agent-skills/index.json", "/.well-known/agent-skills/eachid/SKILL.md",
-    "/.well-known/mcp/server-card.json",
+    "/.well-known/mcp/server-card.json", "/blog/connect-codex-to-eachid",
   ]) {
     const response = await request.get(path);
     expect(response.ok(), path).toBe(true);
-    expect(await response.text(), path).not.toMatch(internalDetails);
+    const content = await response.text();
+    expect(containsInternalDetails(content), path).toBe(false);
+    expect(content, path).not.toMatch(/codex mcp add|--oauth-resource|oauth_resource\s*=/i);
   }
 });
 
@@ -87,10 +89,8 @@ test("one copy action connects agents to the same server advertised by the skill
     await request.get("/.well-known/mcp/server-card.json")
   ).json();
   expect(skill).toContain(card.transport.endpoint);
-  expect(skill).toContain(
-    "--oauth-client-id https://chatgpt.com/oauth/codex/client.json",
-  );
-  expect(skill).toContain("--oauth-resource " + card.transport.endpoint);
+  expect(skill.replaceAll("\r\n", "\n")).toContain(codexConfig);
+  expect(skill.match(/^codex mcp .*$/gm)).toEqual([codexLogin]);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await expect(page.locator('meta[name="agent:mcp"]')).toHaveAttribute(
@@ -104,6 +104,8 @@ test("one copy action connects agents to the same server advertised by the skill
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toContain(card.transport.endpoint);
   expect(prompt).toContain(skillPath);
+  expect(prompt).toContain(codexLogin);
+  expect(prompt.indexOf(codexLogin)).toBeLessThan(prompt.indexOf("list_identities"));
   await page.goto("/docs");
   await page.getByRole("button", { name: "Copy skill" }).click();
   await expect(page.getByText("Skill copied")).toBeVisible();

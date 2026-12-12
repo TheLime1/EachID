@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Tabs } from "radix-ui";
 import { Globe2, KeyRound, Play, Unplug } from "lucide-react";
 import type { Sample } from "../../compile-guide";
-import { CopyButton } from "./agent-setup";
+import { connectionPrompt, CopyButton } from "./agent-setup";
 import { withIntegrationMarks } from "./integration-name";
 
 export function Examples({
@@ -77,7 +77,8 @@ export function DomainPrompt() {
     "Help me connect " +
       (domain || "my existing email domain") +
       " to EachID. Confirm the exact hostname and desired address with me first.",
-    "Read https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and https://eachid.dev/developer.md. Reuse or add one MCP server at https://api.eachid.dev/mcp. Let me sign in and approve domains:write. Never ask for passwords or tokens.",
+    connectionPrompt,
+    "Once connected, request domains:write for this task. Never ask for passwords or tokens.",
     "Use prepare_domain and show me the exact TXT record, host and value before any DNS changes. Ask for approval or walk me through adding it at my DNS provider. Preserve all existing records including MX, SPF, DKIM and DMARC. Leave nameservers unchanged.",
     "After propagation, use verify_domain. If verification fails, stop and explain what to check. Leave the TXT record in place.",
     "Only if I confirm the agent name and address, request inboxes:write and use create_agent with a fresh UUID idempotencyKey. Reuse it on retries. Guide me through forwarding just that address to the returned forwardingAddress. Ask me to test delivery. Do not read my email.",

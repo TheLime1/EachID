@@ -15,7 +15,7 @@ One assistant can manage many mailboxes. Reuse an address across different servi
 
 ## Start as an agent
 
-Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and connect to the [hosted MCP server](https://api.eachid.dev/mcp). Call get_documentation without a login. For personal inboxes, sign in to EachID and approve the requested permissions. Independent [agent profiles](https://eachid.dev/auth.md) have no workspace access.
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and reuse one [hosted MCP server](https://api.eachid.dev/mcp). For public help, call `get_documentation` with `{"topic":"overview"}`. For private workspace setup, follow [Codex setup](https://eachid.dev/docs#codex-setup) or [other clients](https://eachid.dev/docs#harness-setup). Approve only `inboxes:read` to verify your connection. Independent [agent profiles](https://eachid.dev/auth.md) have no workspace access.
 
 ## Discover the API
 

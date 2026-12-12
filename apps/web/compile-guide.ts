@@ -28,7 +28,7 @@ export async function compileGuide() {
   const theme = "github-dark-default";
   const highlighter = await createHighlighter({
     themes: [theme],
-    langs: ["http", "bash", "json", "ts", "python"],
+    langs: ["http", "bash", "json", "toml", "ts", "python"],
   });
   try {
     // Only decorate visible prose. Keep code, links' destinations and copyable source intact.

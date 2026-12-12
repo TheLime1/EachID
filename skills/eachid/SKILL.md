@@ -1,19 +1,44 @@
 ---
 name: eachid
-description: Connect to EachID, choose or create mailboxes, save approved account logins, manage domains, find signup codes or verification links, search messages, or read the API reference.
+description: Use when connecting EachID to an MCP client, troubleshooting sign-in, managing agent mailboxes and domains, saving approved logins, verifying signups, reading incoming mail or finding EachID API documentation.
 ---
 
 # EachID
 
 ## Connect once
 
-When the user asks to connect EachID, use the hosted Streamable HTTP MCP endpoint `https://api.eachid.dev/mcp`. Reuse an existing connection to this URL.
+Use one Streamable HTTP MCP server at `https://api.eachid.dev/mcp`. Reuse a working connection. Preserve other servers and settings. If `eachid` points elsewhere, resolve the conflict with the user before editing. For public help, call `get_documentation` with `{"topic":"overview"}` without signing in. A public response does not prove workspace access.
 
-1. Check the client's configured MCP servers. If the endpoint is missing, add it as `eachid` using [Harness setup](https://eachid.dev/developer.md#harness-setup) for the current client. In Codex, run `codex mcp add eachid --url https://api.eachid.dev/mcp --oauth-client-id https://chatgpt.com/oauth/codex/client.json --oauth-resource https://api.eachid.dev/mcp` when available. Other clients should use their own client identity or dynamic registration through the MCP authorization server. Preserve unrelated connections. If a different URL already uses this name, resolve the conflict with the user.
-2. Discover tools and call `get_documentation` with `{"topic":"overview"}` to test public access. If the host needs a restart, tell the user how to reload it. Report separately whether the server is registered and whether workspace access works.
-3. For workspace setup, call `list_identities` and let the user sign in to EachID and approve access. For clients requiring explicit sign-in, use their OAuth login action. In Codex, use `codex mcp login eachid --scopes inboxes:read`. Report the inbox count. Do not create an agent, read messages or change DNS merely to test setup.
+### Codex
 
-If a client needs a sign-in challenge at startup, set `EachID-Require-Auth: true` in its HTTP headers and reconnect. Use S256 PKCE and the exact MCP URL as the OAuth resource. For a local stdio-only host, offer the bridge in the guide and explain that it handles tokens locally before installation. If the client cannot configure itself, provide the endpoint and the remaining client-specific step. Never ask the user to paste credentials or session tokens. A standalone agent profile cannot authorize workspace tools.
+For a new workspace connection or a failed sign-in, follow these steps in order. Skip login if the connection already has the required access.
+
+1. Merge these tables into the active [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference), usually `~/.codex/config.toml`. Update existing tables in place. Remove a stale `oauth_resource` override from the EachID entry so Codex discovers the resource. Avoid the server-add command because it can trigger an automatic login.
+
+```toml
+[mcp_servers.eachid]
+url = "https://api.eachid.dev/mcp"
+
+[mcp_servers.eachid.oauth]
+client_id = "https://chatgpt.com/oauth/codex/client.json"
+callback_url = "http://127.0.0.1/callback"
+```
+
+2. Use this as the **first sign-in** before calling a private tool. Let the user approve only `inboxes:read`.
+
+```bash
+codex mcp login eachid --scopes inboxes:read
+```
+
+3. If the prompt requests broader access, cancel it. For `invalid_target`, check the effective EachID settings for a duplicate resource override, then retry the scoped login. Do not paste or log authorization URLs, codes or tokens.
+
+### Other clients
+
+Use the [harness setup guide](https://eachid.dev/docs#harness-setup). Prefer the client's own published identity or dynamic registration with S256 PKCE. Use the discovered MCP URL as the sole OAuth resource. If the client needs a challenge at startup, set `EachID-Require-Auth: true` and reconnect. For stdio-only hosts, explain that the optional bridge handles tokens locally before installation. If the host cannot configure itself, provide the remaining client-specific step.
+
+### Verify the connection
+
+Reload the client if needed. For workspace setup, call `list_identities` and report only the count. Zero is a successful result. Do not read email or change workspace data to test a connection. A standalone agent profile cannot authorize workspace tools. Never request credentials in chat.
 
 ## Use the workspace
 

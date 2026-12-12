@@ -5,10 +5,10 @@ import type { ReadResourceResult } from "@modelcontextprotocol/sdk/types.js";
 import { createApp } from "./app";
 import type { Database } from "./types";
 import staticCard from "../../web/public/.well-known/mcp/server-card.json";
-import { mcpTools, mcpUrl, scopes } from "@eachid/contracts/mcp";
+import { mcpTools, mcpUrl } from "@eachid/contracts/mcp";
 import { clerkMcpAuth } from "./mcp-auth";
 import { callWorkspaceTool, type Dispatch } from "./mcp-tools";
-import { internalDetails } from "../../../tests/public-docs";
+import { codexConfig, codexLogin, containsInternalDetails } from "../../../tests/public-docs";
 import type { ClerkClient } from "@clerk/backend";
 
 const origin = "https://eachid.dev";
@@ -75,6 +75,10 @@ test("a remote MCP client discovers and reads every published document without a
     );
     const { tools } = await client.listTools();
     expect<unknown>(tools).toEqual(staticCard.tools);
+    expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort()).toEqual([
+      "create_agent", "prepare_domain", "save_account", "update_agent", "verify_domain",
+    ]);
+    expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
       "check_account_mailboxes", "create_agent", "get_documentation", "get_otp", "get_verification_link",
       "list_identities", "list_messages", "prepare_domain", "read_message",
@@ -95,7 +99,12 @@ test("a remote MCP client discovers and reads every published document without a
         expect(text).toContain("sign out everywhere");
       }
       expect(text.length).toBeGreaterThan(80);
-      expect(text).not.toMatch(internalDetails);
+      expect(containsInternalDetails(text)).toBe(false);
+      if (topic === "skill") {
+        expect(text.replaceAll("\r\n", "\n")).toContain(codexConfig);
+        expect(text.match(/^codex mcp .*$/gm)).toEqual([codexLogin]);
+        expect(text).not.toMatch(/--oauth-resource|oauth_resource\s*=/);
+      }
       if (topic === "openapi")
         expect(JSON.parse(text).info.title).toBe("EachID workspace API");
       const response = await client.callTool({
@@ -187,13 +196,21 @@ test("MCP enforces its HTTP methods, origin allowlist and protocol headers", asy
   expect(tooLarge.status).toBe(413);
 });
 
+test("public docs only allow the exact Codex callback on loopback", () => {
+  expect(containsInternalDetails(codexConfig)).toBe(false);
+  expect(containsInternalDetails('"http://127.0.0.1:3000/callback"')).toBe(true);
+  expect(containsInternalDetails('"http://127.0.0.1/callback/extra"')).toBe(true);
+});
+
 test("MCP advertises Clerk, challenges every private tool and ignores ambient sessions", async () => {
   const metadata = await (
     await fetch(new URL("/.well-known/oauth-protected-resource/mcp", endpoint))
   ).json();
   expect(metadata.resource).toBe(mcpUrl);
   expect(metadata.authorization_servers).toEqual(["https://clerk.eachid.dev"]);
-  expect(metadata.scopes_supported).toEqual(scopes);
+  expect(metadata.scopes_supported).toEqual(["inboxes:read"]);
+  const root = await fetch(new URL("/.well-known/oauth-protected-resource", endpoint));
+  expect(await root.json()).toEqual(metadata);
   for (const [name, tool] of Object.entries(mcpTools)) {
     if (!tool.scope) continue;
     const response = await fetch(endpoint, {

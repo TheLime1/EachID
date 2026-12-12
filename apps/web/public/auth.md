@@ -15,7 +15,9 @@ Choose the connection that matches the task. For inboxes and mail, connect to th
 
 The optional `vault:save` scope lets an assistant check mailbox IDs linked to a service and save a new login. It cannot retrieve, overwrite or remove passwords. Inbox and mail permissions alone grant no Vault access.
 
-Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in to EachID and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Reuse one Streamable HTTP connection to https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). The initial scope is `inboxes:read`. See [agent permissions](https://eachid.dev/docs#agent-permissions) for additional scopes. Keep tokens out of prompts.
+
+**Codex users** should first merge the [Codex settings](https://eachid.dev/docs#codex-setup) without a resource override. For a new connection, run `codex mcp login eachid --scopes inboxes:read` before calling `list_identities`. An empty list confirms a working connection.
 
 Follow the [harness setup guide](https://eachid.dev/docs#harness-setup) for client settings. Use the authorization server from the MCP resource metadata, authorization code flow with S256 PKCE and the exact resource `https://api.eachid.dev/mcp`. Use the client's own Client ID Metadata Document (CIMD) when available or discover dynamic client registration (DCR). Both require user consent for workspace access. Never borrow another client's identity. Only approve a connection you initiated and recognize.
 

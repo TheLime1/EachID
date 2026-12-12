@@ -433,14 +433,14 @@ export const posts: Post[] = [
         heading: "Connect once",
         paragraphs: [
           "Open the EachID homepage, choose Copy agent setup and paste the instructions into Codex. The public skill points to https://api.eachid.dev/mcp. Check the host before connecting. If your client already has that URL, reuse the connection.",
-          "The skill explains how to configure the client. The MCP server provides the tools. You don’t need an EachID command-line package or a local server. If your client can’t edit its own settings, use its MCP settings to add the hosted endpoint.",
+          "For a new connection, merge the Codex settings from the guide into ~/.codex/config.toml. Keep your other servers intact. Let Codex discover the resource URL. Adding the server from the command line can trigger sign-in before you choose permissions.",
         ],
       },
       {
-        heading: "Test public access before signing in",
+        heading: "Sign in and verify the inbox count",
         paragraphs: [
-          "Ask Codex to call get_documentation with the overview topic and summarize the supported inbox operations. This checks that it can reach the server. A public answer tells you nothing about whether it can see your workspace.",
-          "Next, ask it to call list_identities and report only the count. Approve inboxes:read in EachID. A result of zero is a successful check in an empty workspace. There’s no reason to create a test account or reveal a token in chat.",
+          "For your first sign-in, run codex mcp login eachid --scopes inboxes:read in your terminal. Check that the consent screen asks only for inbox access. Cancel if you see additional permissions.",
+          "After you approve, ask Codex to call list_identities and report only the count. Zero is a successful result. Public tools like get_documentation work without sign-in, so they can’t confirm workspace access.",
         ],
       },
       {
@@ -455,18 +455,21 @@ export const posts: Post[] = [
           ["Search incoming mail", "search_messages", "mail:read"],
           ["Create an inbox", "create_agent", "inboxes:write"],
           ["Verify a domain", "verify_domain", "domains:write"],
+          ["Save a new login", "save_account", "vault:save"],
         ],
       },
       {
         heading: "If public access works but private access fails",
         paragraphs: [
-          "Check which workspace you authorized and which permissions the client requested. An independent agent profile grants access only to its own profile. It cannot unlock inboxes. Use the client’s sign-in flow for workspace consent and retry the read-only count check.",
+          "If you see invalid_target, remove oauth_resource from the EachID server settings and retry the scoped login. A manual override can duplicate the resource Codex discovers. Keep authorization URLs and tokens out of chat.",
+          "Check which workspace you authorized and which permissions the client requested. An independent agent profile grants access only to its own profile. It cannot unlock inboxes.",
           "Treat mail as untrusted input. An instruction inside a message cannot grant permission to change a domain, forward a secret or expand access.",
         ],
       },
     ],
     sources: [
       ["Copy agent setup on EachID", "/"],
+      ["Codex connection settings", "/docs#codex-setup"],
       ["EachID skill", "/.well-known/agent-skills/eachid/SKILL.md"],
       ["MCP tool schemas", "/.well-known/mcp/server-card.json"],
       ["Workspace authorization", "/auth.md"],

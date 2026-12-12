@@ -40,6 +40,12 @@ jobs:
         env:
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
       - run: bun run check
+      - name: Verify first Codex authorization URL against local discovery
+        run: |
+          cd "$RUNNER_TEMP"
+          npm install --prefix "$RUNNER_TEMP/codex" --ignore-scripts --no-audit --no-fund @openai/codex@0.173.0-alpha.4.1-linux-x64
+          export CODEX_BIN="$RUNNER_TEMP/codex/node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex"
+          node "$GITHUB_WORKSPACE/tests/codex-oauth.mjs"
       - run: bun run test
         env:
           TEST_DATABASE_URL: postgres://eachid:ci-only@127.0.0.1:5432/eachid_test

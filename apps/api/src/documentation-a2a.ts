@@ -32,7 +32,9 @@ const noStreaming = (): never => {
 const topics = [
   [/\b(openapi|schema|api reference)\b/i, "openapi"],
   [/\b(domain\w*|dns|txt)\b/i, "domains"],
-  [/\b(auth\w*|sign[ -]?in|clerk|token\w*)\b/i, "authentication"],
+  [/\b(codex|invalid_target|mcp setup|connect\w* (?:to )?mcp)\b/i, "skill"],
+  [/\b(oauth|auth\w*|sign[ -]?in|clerk|token\w*)\b/i, "authentication"],
+  [/\b(mcp|skill)\b/i, "skill"],
   [
     /\b(overview|guide|start\w*|documentation|docs|agents?|inbox(?:es)?)\b/i,
     "overview",
@@ -112,7 +114,7 @@ function documentationHandler(
         ? await guides()
         : match
           ? documents.get(match[1])!
-          : "Available EachID documentation topics are overview, authentication, domains and OpenAPI. Which would you like to read?";
+          : "Available EachID documentation topics are overview, MCP setup, authentication, domains and OpenAPI. Which would you like to read?";
       return Message.fromJSON({
         messageId: crypto.randomUUID(),
         contextId: message.contextId || crypto.randomUUID(),

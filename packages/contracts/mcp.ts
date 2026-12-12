@@ -139,7 +139,7 @@ export const serverCard = {
   serverInfo: {
     name: "dev.eachid/workspace",
     title: "EachID",
-    version: "2.2.0",
+    version: "2.2.1",
   },
   description:
     "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and saving account logins.",
@@ -156,7 +156,8 @@ export const serverCard = {
       target: "draft-7",
       io: "input",
     });
-    const readOnly = !tool.scope?.endsWith(":write");
+    // The vault:save scope covers both a mailbox lookup and a write.
+    const readOnly = tool.scope === null || tool.scope.endsWith(":read") || name === "check_account_mailboxes";
     return {
       name,
       description: tool.description,
@@ -164,7 +165,7 @@ export const serverCard = {
       annotations: {
         readOnlyHint: readOnly,
         destructiveHint: name === "verify_domain" || name === "update_agent",
-        idempotentHint: true,
+        idempotentHint: name !== "verify_domain",
         openWorldHint: tool.scope === "domains:write",
       },
       ...(tool.scope ? { _meta: { "eachid.dev/scope": tool.scope } } : {}),

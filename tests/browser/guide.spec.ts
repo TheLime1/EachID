@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { codexConfig, codexLogin } from "../public-docs";
 
 test("harness examples copy one endpoint in the selected client format", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -7,6 +8,7 @@ test("harness examples copy one endpoint in the selected client format", async (
   const picker = page.getByRole("tablist", { name: "Harness setup" });
   const marks = picker.locator("[data-integration]");
   await expect(marks).toHaveCount(10);
+  await expect(page.getByRole("tab", { name: "Codex", exact: true }).locator("[data-integration]")).toHaveCount(1);
   const urls = await marks.evaluateAll((items) =>
     items.map((item) => getComputedStyle(item, "::before").maskImage),
   );
@@ -52,9 +54,10 @@ test("guide navigation, Markdown and setup prompts stay in sync", async ({
       .replaceAll("\r\n", "\n")
       .trim(),
   );
-  await page.getByRole("tab", { name: "Codex" }).click();
   await page.getByRole("button", { name: "Copy Codex example" }).click();
-  expect(await clipboard()).toContain("codex mcp add eachid");
+  expect((await clipboard()).replaceAll("\r\n", "\n")).toBe(codexConfig);
+  await page.getByRole("button", { name: "Copy Codex login example" }).click();
+  expect(await clipboard()).toBe(codexLogin);
   await page.keyboard.press("Control+k");
   await page.getByLabel("Search the guide").fill("verify a domain");
   await page.keyboard.press("Enter");
@@ -70,6 +73,7 @@ test("guide navigation, Markdown and setup prompts stay in sync", async ({
   await expect(copy).toBeDisabled();
   await input.fill("Mail.Example.com");
   await copy.click();
+  expect(await clipboard()).toContain(codexLogin);
   expect(await clipboard()).toMatch(
     /mail.example.com[\s\S]*prepare_domain[\s\S]*MX[\s\S]*verify_domain/,
   );

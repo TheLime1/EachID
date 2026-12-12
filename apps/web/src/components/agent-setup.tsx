@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
 import skill from "../../../../skills/eachid/SKILL.md?raw";
 
+export const connectionPrompt =
+  "Follow https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and the client instructions at https://eachid.dev/developer.md. Reuse one MCP connection to https://api.eachid.dev/mcp. For a new Codex connection, merge the settings without a resource override and use codex mcp login eachid --scopes inboxes:read as the first sign-in. Let me approve only inboxes:read for setup. Verify by calling list_identities and report only the count.";
+
 const prompt =
-  "Connect my personal EachID workspace. Read https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and use the setup for this client in https://eachid.dev/developer.md. Add or reuse just one MCP server at https://api.eachid.dev/mcp. Let me sign in and approve inboxes:read, then verify the connection by counting my inboxes. Do not read email or change workspace data during setup.";
+  "Connect my personal EachID workspace. " + connectionPrompt +
+  " Do not read email or change workspace data during setup.";
 
 export function AgentSetup({
   className = "secondary",

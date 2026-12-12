@@ -11,29 +11,42 @@ Connect your AI agent to EachID, create a receive-only inbox on your domain and 
 
 ## Connect via MCP
 
-Use one hosted [MCP server](https://api.eachid.dev/.well-known/mcp/server-card.json) for public docs and workspace tools. Copy the setup prompt into your assistant or use the server URL below.
-
-Add the URL as a [Claude custom connector](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp) or a [ChatGPT custom app](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) where your plan and workspace allow it. For terminal setup, select the Codex tab.
+Use one hosted [MCP server](https://api.eachid.dev/.well-known/mcp/server-card.json) for public docs and personal workspace tools. Reuse an existing connection to this URL. Public documentation requires no sign-in.
 
 ```text Streamable HTTP
 https://api.eachid.dev/mcp
 ```
-```bash Codex
-codex mcp add eachid --url https://api.eachid.dev/mcp \
-  --oauth-client-id https://chatgpt.com/oauth/codex/client.json \
-  --oauth-resource https://api.eachid.dev/mcp
+
+Choose [Codex setup](#codex-setup) or [another harness](#harness-setup). You can also use a [Claude custom connector](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp) or a [ChatGPT custom app](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) if your workspace allows it.
+
+### Codex setup
+
+**1. Merge the connection settings.** Open your active [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference), usually `~/.codex/config.toml`. Update existing EachID tables in place or add them once. Remove any `oauth_resource` override from the EachID entry. Preserve unrelated settings. If the connection already works, skip to the inbox count.
+
+```toml Codex
+[mcp_servers.eachid]
+url = "https://api.eachid.dev/mcp"
+
+[mcp_servers.eachid.oauth]
+client_id = "https://chatgpt.com/oauth/codex/client.json"
+callback_url = "http://127.0.0.1/callback"
+```
+
+**2. Sign in with inbox access only.** Run this command in your terminal as the first sign-in step. The server-add command can start login automatically before you choose a scope. Let Codex discover the resource from [EachID’s OAuth metadata](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp).
+
+```bash Codex login
 codex mcp login eachid --scopes inboxes:read
 ```
 
-1. **Connect once.** Reuse an existing EachID connection. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) gives your assistant setup instructions.
-2. **Approve access.** Ask your assistant to count your inboxes. Sign in when prompted and approve `inboxes:read`.
-3. **Check the result.** A successful `list_identities` call returns a list. An empty list means you’re connected and have no inboxes yet.
+**3. Check the inbox count.** Approve only `inboxes:read`. Reload the client if needed, then ask Codex to call `list_identities` and report only the count. Zero is a successful result. There’s no need to open mail or create an inbox.
 
-See the [Codex setup guide](https://eachid.dev/blog/connect-codex-to-eachid) for a walkthrough.
+**If you see `invalid_target`**, remove `oauth_resource` from `[mcp_servers.eachid]` in the active configuration and repeat step 2. The authorization request should include the MCP URL exactly once as `resource`. If the prompt asks for mail, Vault or write access during setup, cancel it and check your settings. Keep authorization URLs and tokens out of chat.
+
+See the [Codex walkthrough](https://eachid.dev/blog/connect-codex-to-eachid) for task-specific permissions.
 
 ### Harness setup
 
-Choose your client. Run a command in your terminal or merge the JSON into your existing settings. Keep other servers intact. If EachID is already configured, use its sign-in action.
+For Codex, follow [Codex setup](#codex-setup) above. For other clients, run the command in your terminal or merge the JSON into your existing settings. Keep other servers intact. After signing in, call `list_identities` to verify the connection without reading mail.
 
 ```json Cursor | Merge into ~/.cursor/mcp.json for personal use.
 {
@@ -123,7 +136,7 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 
 ### Agent permissions
 
-Approve only the scopes needed for the task. If a tool needs more access, reconnect with the additional scope. [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp) lists the available permissions.
+[OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp) advertises `inboxes:read` for initial setup. Request additional permissions only when a task needs them. When reconnecting, include any previously approved permissions you still need.
 
 | Permission | Tools |
 | --- | --- |

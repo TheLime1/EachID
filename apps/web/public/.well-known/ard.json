@@ -14,6 +14,7 @@
       "description": "Connect to one EachID MCP server, find the API reference, manage agent inboxes and search received email with your consent.",
       "representativeQueries": [
         "How can my agent register a profile?",
+        "How do I connect Codex via MCP?",
         "How do I create an agent with its own inbox?",
         "Where can I open an inbox for an identity in my account?"
       ]
@@ -25,7 +26,7 @@
       "url": "https://eachid.dev/openapi.json",
       "description": "Read the endpoints, request and response formats, and authentication requirements for the EachID API.",
       "representativeQueries": [
-        "What fields are required to register a domain in EachID?",
+        "How do I connect a domain I control to EachID?",
         "What are the response schemas for workspace inboxes?"
       ]
     }
