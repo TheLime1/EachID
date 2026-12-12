@@ -1,3 +1,5 @@
+@import "./signup-demo.css";
+
 .integration-strip a:hover {
   color: white;
 }
@@ -195,14 +197,15 @@
 .platform-section {
   width: var(--width);
   margin: auto;
-  scroll-margin-top: 130px;
+  /* Leave the playback controls clear of the fixed site header. */
+  scroll-margin-top: clamp(108px, 50svh - 270px, 160px);
   text-align: center;
 }
-.platform-section h2,
+.platform-section > h2,
 .feature-list h3 {
   font-family: var(--display);
 }
-.platform-section h2 {
+.platform-section > h2 {
   font-size: 30px;
   font-weight: 580;
   letter-spacing: -0.045em;
