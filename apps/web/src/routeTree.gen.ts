@@ -16,6 +16,7 @@ import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
+import { Route as DocsApiRouteImport } from './routes/docs_.api'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,11 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => BlogRoute,
 } as any)
+const DocsApiRoute = DocsApiRouteImport.update({
+  id: '/docs_/api',
+  path: '/docs/api',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/workspace': typeof WorkspaceRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/docs/api': typeof DocsApiRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRoutesByTo {
@@ -68,6 +75,7 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/workspace': typeof WorkspaceRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/docs/api': typeof DocsApiRoute
   '/blog': typeof BlogIndexRoute
 }
 export interface FileRoutesById {
@@ -78,6 +86,7 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/workspace': typeof WorkspaceRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/docs_/api': typeof DocsApiRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRouteTypes {
@@ -89,9 +98,17 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/workspace'
     | '/blog/$slug'
+    | '/docs/api'
     | '/blog/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/docs' | '/pricing' | '/workspace' | '/blog/$slug' | '/blog'
+  to:
+    | '/'
+    | '/docs'
+    | '/pricing'
+    | '/workspace'
+    | '/blog/$slug'
+    | '/docs/api'
+    | '/blog'
   id:
     | '__root__'
     | '/'
@@ -100,6 +117,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/workspace'
     | '/blog/$slug'
+    | '/docs_/api'
     | '/blog/'
   fileRoutesById: FileRoutesById
 }
@@ -109,6 +127,7 @@ export interface RootRouteChildren {
   DocsRoute: typeof DocsRoute
   PricingRoute: typeof PricingRoute
   WorkspaceRoute: typeof WorkspaceRoute
+  DocsApiRoute: typeof DocsApiRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -162,6 +181,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof BlogRoute
     }
+    '/docs_/api': {
+      id: '/docs_/api'
+      path: '/docs/api'
+      fullPath: '/docs/api'
+      preLoaderRoute: typeof DocsApiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -183,6 +209,7 @@ const rootRouteChildren: RootRouteChildren = {
   DocsRoute: DocsRoute,
   PricingRoute: PricingRoute,
   WorkspaceRoute: WorkspaceRoute,
+  DocsApiRoute: DocsApiRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

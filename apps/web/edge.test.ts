@@ -74,6 +74,7 @@ test("public Markdown advertises discovery, preference, direct URL and estimated
   for (const [slug, file] of [
     ["/", "/index.md"],
     ["/docs", "/developer.md"],
+    ["/docs/api", "/api.md"],
     ["/pricing/", "/pricing.md"],
     ["/blog", "/blog.md"],
     ["/blog/eachid-vs-agentmail", "/blog/eachid-vs-agentmail.md"],

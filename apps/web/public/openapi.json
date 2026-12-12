@@ -226,7 +226,17 @@
           "agent",
           "domain",
           "forwardingAddress"
-        ]
+        ],
+        "example": {
+          "name": "Research",
+          "email": "research@mail.example.com",
+          "color": "teal",
+          "id": "58a33c5c-133e-4f10-8f8c-96092c598c74",
+          "agent": "Research",
+          "domain": "mail.example.com",
+          "forwardingAddress": "inbound-73@example.net",
+          "routingStatus": "customer_managed"
+        }
       },
       "Domain": {
         "type": "object",
@@ -279,7 +289,18 @@
           "verifiedAt",
           "verification",
           "createdAt"
-        ]
+        ],
+        "example": {
+          "id": "a2473507-92cc-4a95-bff9-5b5e18634136",
+          "name": "mail.example.com",
+          "verifiedAt": null,
+          "verification": {
+            "type": "TXT",
+            "name": "_eachid.mail.example.com",
+            "value": "eachid-verification=example-only"
+          },
+          "createdAt": "2026-04-02T11:05:00Z"
+        }
       },
       "Message": {
         "type": "object",
@@ -310,7 +331,14 @@
           "sender",
           "subject",
           "receivedAt"
-        ]
+        ],
+        "example": {
+          "id": "7c0759b6-17f0-4de1-9680-ed0f9980e2ed",
+          "recipient": "research@mail.example.com",
+          "sender": "reports@example.org",
+          "subject": "Your report is ready",
+          "receivedAt": "2026-04-02T11:30:00Z"
+        }
       },
       "MessageDetail": {
         "allOf": [
@@ -404,7 +432,13 @@
           "email",
           "agent"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "example": {
+          "name": "Research",
+          "email": "research@mail.example.com",
+          "color": "teal",
+          "agent": "Research"
+        }
       },
       "IdentityUpdate": {
         "type": "object",
@@ -440,7 +474,10 @@
         "required": [
           "name"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "example": {
+          "name": "mail.example.com"
+        }
       },
       "NewSecret": {
         "type": "object",
@@ -590,6 +627,18 @@
                     "checkoutAvailable",
                     "results"
                   ]
+                },
+                "example": {
+                  "currency": "USD",
+                  "termYears": 1,
+                  "checkoutAvailable": false,
+                  "results": [
+                    {
+                      "domain": "orbitcrew.xyz",
+                      "retailCents": 423,
+                      "renewalCents": 784
+                    }
+                  ]
                 }
               }
             }
@@ -612,7 +661,8 @@
             "schema": {
               "type": "string"
             },
-            "description": "An ASCII label or an exact supported domain."
+            "description": "An ASCII label or an exact supported domain.",
+            "example": "orbitcrew"
           }
         ]
       }
@@ -1987,7 +2037,8 @@
               },
               "example": {
                 "name": "Research",
-                "email": "research@example.com"
+                "email": "research@mail.example.com",
+                "color": "teal"
               }
             }
           }
@@ -2034,5 +2085,35 @@
         }
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Domains",
+      "description": "Connect a hostname you control. Publish the returned TXT record and verify ownership before creating an inbox."
+    },
+    {
+      "name": "Agents",
+      "description": "Create an agent and its receive-only inbox together. Use the same idempotency key when retrying a request."
+    },
+    {
+      "name": "Identities",
+      "description": "List and manage inboxes. Each address must use a domain verified in your workspace."
+    },
+    {
+      "name": "Messages",
+      "description": "Find incoming mail by sender, subject or inbox. Retrieve the body only for the selected message."
+    },
+    {
+      "name": "Domain shop",
+      "description": "Search prices without signing in. Check checkoutAvailable before starting an order."
+    },
+    {
+      "name": "Vault",
+      "description": "Store a secret and list its label. Keep returned values out of prompts and logs."
+    },
+    {
+      "name": "Agent accounts",
+      "description": "Register an independent profile. Its token cannot access workspace data."
+    }
+  ]
 }

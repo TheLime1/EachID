@@ -1,0 +1,109 @@
+.api-page {
+  --scalar-custom-header-height: 64px;
+}
+.api-header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 24px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--bg);
+  height: 64px;
+  border-bottom: 1px solid var(--line);
+}
+.api-header a:not(.brand, .landing-button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c5c6c3;
+  font-size: 14px;
+}
+.api-header a:not(.brand, .landing-button):hover,
+.api-intro a {
+  color: var(--lime);
+}
+.api-header .dashboard-link {
+  margin-left: auto;
+}
+.api-page .scalar-app .section-header-label {
+  font-family: var(--display);
+  letter-spacing: -0.035em;
+}
+.api-page .scalar-app h1.section-header-label {
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.1;
+  margin: 10px 0 6px;
+}
+.api-page .scalar-app h2.section-header-label {
+  font-size: clamp(24px, 2.3vw, 32px);
+  line-height: 1.18;
+}
+.api-page .scalar-app .section-header-label + a,
+.api-page .scalar-app a[download] {
+  color: var(--lime);
+}
+.api-intro {
+  max-width: 900px;
+  margin: 60px auto;
+  padding: 20px;
+}
+.api-intro h1 {
+  font: 650 36px var(--display);
+}
+.api-page .dark-mode,
+.api-page .scalar-app,
+body.dark-mode,
+html.dark-mode {
+  --scalar-background-1: #090a0b;
+  --scalar-background-2: #101214;
+  --scalar-background-3: #191b1e;
+  --scalar-color-1: #f8f9f7;
+  --scalar-color-2: #b6babd;
+  --scalar-color-3: #9a9da0;
+  --scalar-color-accent: #c0ff18;
+  --scalar-color-green: #c0ff18;
+  --scalar-color-blue: #6fcfff;
+  --scalar-color-orange: #ffb47e;
+  --scalar-color-red: #ff8787;
+  --scalar-background-accent: #c0ff1812;
+  --scalar-border-color: #282b2c;
+  --scalar-button-1: #c0ff18;
+  --scalar-button-1-color: #070809;
+  --scalar-button-1-hover: #d1ff5b;
+  --scalar-font: "Geist Variable", sans-serif;
+  --scalar-font-code: "JetBrains Mono Variable", monospace;
+  --scalar-sidebar-background-1: #090a0b;
+  --scalar-sidebar-item-active-color: #c0ff18;
+  --scalar-sidebar-item-active-background: #c0ff1812;
+}
+@media (max-width: 650px) {
+  .api-header {
+    gap: 12px;
+    padding: 0 12px;
+  }
+  .api-header .brand {
+    font-size: 22px;
+  }
+  .api-header .brand:before {
+    width: 23px;
+    height: 23px;
+    margin-right: 5px;
+  }
+  .api-header a:not(.brand) svg {
+    display: none;
+  }
+  .api-header .dashboard-link {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .api-header .brand:before {
+    display: none;
+  }
+  .api-header {
+    gap: 9px;
+  }
+}

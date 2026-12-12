@@ -2,6 +2,17 @@ import { ArrowUpRight, Menu, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Brand } from "./brand";
 
+export function DashboardLink() {
+  return (
+    <a
+      className="landing-button dashboard-link"
+      href="/workspace?view=Overview"
+    >
+      Dashboard <ArrowUpRight size={16} aria-hidden="true" />
+    </a>
+  );
+}
+
 export function SiteHeader({
   current,
 }: {
@@ -42,36 +53,23 @@ export function SiteHeader({
           <a href="/#platform">Platform</a>
           <a href="/#domains">Domains</a>
           <a
-            className="mobile-resource"
-            href="/docs"
-            aria-current={docs ? "page" : undefined}
+            href="/pricing"
+            aria-current={current === "Pricing" ? "page" : undefined}
           >
-            Developers
+            Pricing
           </a>
           <a
-            className="mobile-resource"
             href="/blog"
             aria-current={current === "Blog" ? "page" : undefined}
           >
             Blog
           </a>
+          <a href="/docs" aria-current={docs ? "page" : undefined}>
+            Docs
+          </a>
         </div>
-        <a
-          href="/pricing"
-          onClick={() => setOpen(false)}
-          aria-current={current === "Pricing" ? "page" : undefined}
-        >
-          Pricing
-        </a>
       </nav>
-      <div className="site-resources">
-        <a href="/blog" aria-current={current === "Blog" ? "page" : undefined}>
-          Blog
-        </a>
-        <a className="landing-button" href={docs ? "#api-reference" : "/docs"}>
-          {docs ? "API reference" : "Read docs"} <ArrowUpRight size={16} />
-        </a>
-      </div>
+      <DashboardLink />
     </header>
   );
 }
@@ -86,6 +84,7 @@ export function SiteFooter() {
         <a href="/blog">Blog</a>
         <a href="/pricing">Pricing</a>
       </nav>
+      <DashboardLink />
     </footer>
   );
 }

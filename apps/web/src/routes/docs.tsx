@@ -1,150 +1,166 @@
-import { lazy, Suspense, useState } from "react";
-import { AnchorProvider, TOCItem } from "fumadocs-core/toc";
-const Reference = lazy(() =>
-  import("@scalar/api-reference-react").then((m) => ({
-    default: m.ApiReferenceReact,
-  })),
-);
 import { createFileRoute } from "@tanstack/react-router";
-
-import { AgentSetup } from "../components/agent-setup";
+import { ArrowUpRight, BookOpen, Globe2, Link2, Play } from "lucide-react";
+import sections from "virtual:eachid-guide";
+import { AgentSetup, CopyButton } from "../components/agent-setup";
+import {
+  DomainPrompt,
+  Examples,
+  Playground,
+} from "../components/guide-examples";
+import { GuideOutline } from "../components/guide-outline";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { publicHead } from "../seo";
+import docsCss from "../docs.css?url";
 
 export const Route = createFileRoute("/docs")({
   head: () => {
-    const head = publicHead("/docs", "Agent Email API and MCP Developer Guide · EachID",
-    "Connect an AI agent to EachID with MCP, create inboxes, verify custom domains and search incoming mail with the REST API.", "/developer.md");
-    return { ...head, meta: [...head.meta, { name: "theme-color", content: "#070809" }] };
+    const head = publicHead(
+      "/docs",
+      "Agent Email API and MCP Developer Guide · EachID",
+      "Connect an AI agent to EachID with MCP, create inboxes, verify custom domains and search incoming mail with the REST API.",
+      "/developer.md",
+    );
+    return {
+      ...head,
+      links: [...head.links, { rel: "stylesheet", href: docsCss }],
+      meta: [...head.meta, { name: "theme-color", content: "#070809" }],
+    };
   },
   component: Docs,
 });
-const guides = [
-  [
-    "Create an agent",
-    "Connect your domain or buy one through EachID first. Under Agents, enter an agent and mailbox name, choose a verified domain and tag color, then select Create agent. You can change the color later in the agent directory. When using the API, reuse a UUID Idempotency-Key to retry the same request.",
-    'POST /v1/agents HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <workspace session token>\nContent-Type: application/json\n\n{"name":"Research","email":"research@example.com","color":"teal"}',
-  ],
-  [
-    "Independent OAuth profiles",
-    "Register a client with a name and store the returned client ID and secret. Exchange those credentials for a ten-minute bearer token to read your agent's profile. The authentication guide covers the request formats, renewal and account closure.",
-    'POST /oauth/register HTTP/1.1\nHost: api.eachid.dev\nContent-Type: application/json\n\n{"client_name":"Documentation assistant"}',
-  ],
-  [
-    "Workspace authentication",
-    "MCP clients use OAuth. For direct REST requests, obtain a workspace session token from the signed-in application and send it as a bearer. Keep tokens out of prompts.",
-    "GET /v1/identities HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <workspace session token>",
-  ],
-  [
-    "Verify a domain",
-    "Open Domains, choose Connect your domain, and enter your domain. Open the detected DNS provider. Add the TXT host and value shown, use automatic TTL, then select Verify DNS. At Namecheap, add the record under Advanced DNS → Host Records. The dashboard can also copy the instructions for your agent. Keep the TXT record in place.",
-    'POST /v1/domains\n{"name":"mail.example.com"}\n\nPOST /v1/domains/{id}/verify\n\nPOST /v1/identities\n{"name":"Support","agent":"Support team","email":"support@mail.example.com"}',
-  ],
-  [
-    "Receive mail",
-    "Inbox shows incoming mail for every agent. Select an agent or search by name, address, sender or subject. For a domain you connected, forward the new address at your mail provider to the destination shown in Agents. EachID sets up forwarding automatically on domains purchased here. Send a test message and select Open inbox to confirm delivery.",
-    "GET /v1/messages\nGET /v1/messages?q=Research\nGET /v1/messages?inbox={identityId}\nGET /v1/messages/{id}",
-  ],
-  [
-    "Find a domain",
-    "Use the homepage to check availability, first-year prices and estimated renewals without signing in. To purchase, sign in and choose Domains → Buy a domain. When checkout is available, enter your registrant details, pay the displayed total, and follow your order in the workspace. Auto-renewal is off.",
-    "GET /v1/domain-shop/search?q=coolagent\nGET /v1/domain-shop/orders",
-  ],
-  [
-    "Vault",
-    "You can store a labeled secret and retrieve it by ID. The collection returns labels and timestamps. Reading a single entry returns its value.",
-    "POST /v1/vault\nGET /v1/vault\nGET /v1/vault/{id}\nDELETE /v1/vault/{id}",
-  ],
-  [
-    "Workspace MCP",
-    "Choose Copy agent setup and paste it into your agent. It can use the skill to connect to one Streamable HTTP server. If your client needs manual setup, add the URL below. Public documentation works immediately. EachID asks for consent when you use your personal workspace.",
-    "https://api.eachid.dev/mcp",
-  ],
-  [
-    "Agent permissions",
-    "Approve only what you need. If a tool requests an additional permission, reconnect with that scope included. Setup can be verified by listing inboxes without opening any mail.",
-    "inboxes:read   list_identities\nmail:read      list_messages, search_messages, read_message\n               get_otp, get_verification_link\ninboxes:write  create_agent, update_agent\ndomains:write  prepare_domain, verify_domain",
-  ],
-  [
-    "Verify an account signup",
-    "Find the expected signup email with search_messages. Pass its message ID to the tool you need. You get just the code or HTTPS link. EachID never opens the link. Check its destination against the service you signed up for. If there is no clear match, the result includes a null value and a reason.",
-    'get_otp({ "id": "<message UUID>" })\nget_verification_link({ "id": "<message UUID>" })',
-  ],
-  [
-    "Public agent tools",
-    "Call get_documentation on the same server for the skill, an overview, authentication, domains or OpenAPI. The documentation agent also supports A2A.",
-    "A2A     https://eachid.dev/.well-known/agent-card.json\nSearch  https://eachid.dev/.well-known/search?q=domains",
-  ],
-  [
-    "TypeScript",
-    "Pass a current workspace session token to list your inboxes. Keep the token out of source code and logs.",
-    "async function listInboxes(sessionToken: string) {\n  const response = await fetch(\"https://api.eachid.dev/v1/identities\", {\n    headers: { Authorization: \"Bearer \" + sessionToken },\n    redirect: \"error\",\n    cache: \"no-store\",\n  });\n  if (!response.ok) throw new Error(\"Request failed: \" + response.status);\n  return response.json();\n}",
-  ],
-  [
-    "Python",
-    "Use the Python standard library to list inboxes with a current workspace session token.",
-    "from http.client import HTTPSConnection\nimport json\n\ndef list_inboxes(session_token):\n    connection = HTTPSConnection(\"api.eachid.dev\", timeout=15)\n    try:\n        connection.request(\"GET\", \"/v1/identities\", headers={\n            \"Authorization\": \"Bearer \" + session_token\n        })\n        response = connection.getresponse()\n        if response.status != 200:\n            raise RuntimeError(f\"Request failed: {response.status}\")\n        return json.load(response)\n    finally:\n        connection.close()",
-  ],
-];
-const guideAnchor = (title: string) => title.toLowerCase().replaceAll(" ", "-");
-const toc = guides.map(([title]) => ({
-  title,
-  url: "#" + guideAnchor(title),
-  depth: 2,
-}));
+
+const markdown = sections.map((section) => section.markdown).join("");
+
+function MailStack() {
+  return (
+    <svg
+      className="mail-stack"
+      viewBox="0 0 260 205"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r=".8" fill="#ffffff42" />
+        </pattern>
+        <linearGradient id="plate" x2="1" y2="1">
+          <stop stopColor="#455e10" />
+          <stop offset=".7" stopColor="#101807" />
+          <stop offset="1" stopColor="#799b22" />
+        </linearGradient>
+        <path
+          id="tray"
+          d="M-78 -32 Q-78 -46 -64 -46 H64 Q78 -46 78 -32 V32 Q78 46 64 46 H-64 Q-78 46 -78 32Z"
+        />
+      </defs>
+      <rect width="260" height="205" fill="url(#dots)" />
+      <path
+        d="M24 54h10m-5-5v10m199 81h10m-5-5v10M178 13h8m-4-4v8M79 182h8m-4-4v8"
+        stroke="#bbff3488"
+      />
+      {[140, 115, 90, 65].map((y, i) => (
+        <g
+          key={y}
+          transform={"matrix(.84 .44 -.84 .44 130 " + y + ")"}
+          stroke="currentColor"
+          opacity={0.22 + 0.26 * i}
+        >
+          <use href="#tray" transform="translate(4 4)" fill="#1a200e" />
+          <use
+            href="#tray"
+            fill={i === 3 ? "url(#plate)" : "#0c0f09"}
+            strokeWidth="1.6"
+          />
+          {i === 3 && (
+            <path
+              d="M-74 -41 L-9 9 Q0 16 9 9 L74 -41 M-74 42 L-21 0 M74 42 L21 0"
+              strokeWidth="2.3"
+            />
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function Docs() {
-  const [reference, setReference] = useState(false);
   return (
     <div className="public-site docs-page">
       <SiteHeader current="Developers" />
-      <main className="guide">
-        <div className="eyebrow">DEVELOPER GUIDE</div>
-        <h1>Connect to EachID.</h1>
-        <p>
-          Copy the setup prompt and paste it into your agent. Sign in to EachID and approve only the permissions you need.
-        </p>
-        <div className="agent-setup-actions">
-          <AgentSetup className="primary" />
-          <AgentSetup full />
-          <a href="/.well-known/agent-skills/eachid/SKILL.md">Read the skill</a>
-          <a href="/blog/connect-codex-to-eachid">Codex setup guide</a>
-          <a href="/auth.md">Authentication guide</a>
-        </div>
-        <AnchorProvider toc={toc}>
-          <nav className="doc-toc" aria-label="On this page">
-            {toc.map((item) => (
-              <TOCItem key={item.url} href={item.url}>
-                {item.title}
-              </TOCItem>
-            ))}
-          </nav>
-        </AnchorProvider>
-        {guides.map(([title, body, code]) => (
-          <section key={title}>
-            <h2 id={guideAnchor(title)}>
-              {title}
-            </h2>
-            <p>{body}{title === "Workspace authentication" && <>{" "}<a href="/workspace">Sign in to EachID</a></>}</p>
-            <pre tabIndex={0} role="group" aria-label={title + " example"}>{code}</pre>
-          </section>
-        ))}
-        <button id="api-reference" type="button" className="primary" onClick={() => setReference(!reference)}>
-          {reference ? "Close API reference" : "Explore API reference"}
-        </button>{" "}
-        <a className="secondary" href="/openapi.json">
-          OpenAPI specification ↗
-        </a>
-        {reference && (
-          <Suspense fallback={<p>Loading reference…</p>}>
-            <Reference
-              configuration={{
-                url: "/openapi.json",
-                withDefaultFonts: false,
-                hideTestRequestButton: true,
-              }}
-            />
-          </Suspense>
-        )}
+      <main className="guide-shell">
+        <GuideOutline />
+        <article className="guide">
+          {sections.map(({ id, depth, title, blocks }) => {
+            const Heading = depth === 1 ? "h1" : depth === 2 ? "h2" : "h3";
+            return (
+              <section key={id} className={"guide-level-" + depth}>
+                {depth === 1 && (
+                  <>
+                    <MailStack />
+                    <div className="guide-kicker">
+                      <BookOpen size={16} />
+                      Documentation
+                    </div>
+                  </>
+                )}
+                <Heading id={id}>
+                  {title}
+                  {depth !== 1 && (
+                    <a href={"#" + id} aria-label={"Link to " + title}>
+                      <Link2 size={18} />
+                    </a>
+                  )}
+                </Heading>
+                {blocks.map((block, i) =>
+                  "html" in block ? (
+                    <div key={i}>
+                      <div
+                        className="guide-text"
+                        dangerouslySetInnerHTML={{ __html: block.html }}
+                      />
+                      {id === "workspace-mcp" && !i && (
+                        <div className="guide-actions">
+                          <AgentSetup className="primary" />
+                          <AgentSetup full />
+                        </div>
+                      )}
+                      {id === "verify-a-domain" && !i && <DomainPrompt />}
+                    </div>
+                  ) : id === "playground" ? (
+                    <Playground key={i} />
+                  ) : (
+                    <Examples key={i} samples={block.samples} title={title} />
+                  ),
+                )}
+                {depth === 1 && (
+                  <div className="guide-actions">
+                    <CopyButton
+                      label="Copy for AI"
+                      title="Copy the full guide as Markdown"
+                      value={markdown}
+                    />
+                    <a href="/docs/api" className="secondary">
+                      API reference <ArrowUpRight size={16} />
+                    </a>
+                    <a href="#playground">
+                      <Play size={14} />
+                      Playground
+                    </a>
+                    <a href="#verify-a-domain">
+                      <Globe2 size={15} />
+                      Domain setup
+                    </a>
+                  </div>
+                )}
+                {id === "api-reference" && (
+                  <a className="primary" href="/docs/api">
+                    Explore API reference <ArrowUpRight size={16} />
+                  </a>
+                )}
+              </section>
+            );
+          })}
+        </article>
       </main>
       <SiteFooter />
     </div>

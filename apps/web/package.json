@@ -47,6 +47,8 @@
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "latest",
+    "marked": "17.0.6",
+    "shiki": "4.6.0",
     "typescript": "latest",
     "vite": "latest"
   },

@@ -61,6 +61,31 @@ export function generateDiscoveryAssets() {
   const wellKnown = fileURLToPath(
     new URL("./public/.well-known/", import.meta.url),
   );
+  const spec = JSON.parse(
+    readFileSync(join(wellKnown, "../openapi.json"), "utf8"),
+  );
+  const reference = [
+    "# " + spec.info.title,
+    spec.info.description,
+    "Base URL " + spec.servers[0].url,
+    "[OpenAPI specification](https://eachid.dev/openapi.json) · [Developer guide](https://eachid.dev/developer.md)",
+  ];
+  for (const tag of spec.tags) {
+    reference.push("## " + tag.name, tag.description);
+    const operations = [];
+    for (const path of Object.keys(spec.paths)) {
+      for (const method of Object.keys(spec.paths[path])) {
+        const op = spec.paths[path][method];
+        if (op.tags?.includes(tag.name)) {
+          operations.push(
+            "- `" + method.toUpperCase() + " " + path + "` — " + op.summary,
+          );
+        }
+      }
+    }
+    reference.push(operations.join("\n"));
+  }
+  writeFileSync(join(wellKnown, "../api.md"), reference.join("\n\n") + "\n");
   writeFileSync(
     join(wellKnown, "mcp/server-card.json"),
     JSON.stringify(serverCard, null, 2) + "\n",

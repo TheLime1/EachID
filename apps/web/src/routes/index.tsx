@@ -92,7 +92,7 @@ const features = [
 ];
 
 const integrations = [
-  { Icon: Braces, name: "REST API", href: "/openapi.json" },
+  { Icon: Braces, name: "REST API", href: "/docs/api" },
   { Icon: Cable, name: "MCP", href: "/docs#workspace-mcp" },
   { Icon: BookOpen, name: "Agent skill", href: "/.well-known/agent-skills/eachid/SKILL.md" },
   { Icon: CodeXml, name: "Code examples", href: "/docs#typescript" },

@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -105,11 +105,12 @@ const collectionTitles = {
 };
 function Workspace() {
   const hydrated = useHydrated();
+  const dashboard = Route.useSearch().view === "Overview";
   const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
   const [open, setOpen] = useState(false);
   if (
     !hydrated ||
-    (!open && !sessionStorage.getItem("eachid.workspace.open"))
+    (!dashboard && !open && !sessionStorage.getItem("eachid.workspace.open"))
   ) {
     return (
       <Gate>
@@ -149,6 +150,9 @@ function Session() {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const search = Route.useSearch();
   const returnTo = "/workspace?" + new URLSearchParams(search).toString();
+  useEffect(() => {
+    if (isSignedIn) sessionStorage.setItem("eachid.workspace.open", "1");
+  }, [isSignedIn]);
   if (!isLoaded) {
     return (
       <Gate>

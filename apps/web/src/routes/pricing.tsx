@@ -68,7 +68,7 @@ const questions = [
   ],
   [
     "What can I try without signing in?",
-    "Preview custom addresses, read the developer guide or use the public MCP documentation tool. Creating inboxes and reading private mail require workspace access.",
+    "Check domain prices, read the developer guide or try the public API playground. Creating inboxes and reading private mail require workspace access.",
   ],
 ];
 

@@ -188,7 +188,6 @@ code {
   gap: clamp(18px, 2.4vw, 34px);
 }
 .site-header nav a,
-.site-resources > a:first-child,
 .site-header button {
   color: var(--muted);
   display: flex;
@@ -197,12 +196,10 @@ code {
   transition: color 200ms ease-in-out;
 }
 .site-header nav a:hover,
-.site-header button:hover,
-.site-resources > a:first-child:hover {
+.site-header button:hover {
   color: white;
 }
-.site-header button,
-.site-header nav .mobile-resource {
+.site-header button {
   display: none;
 }
 .landing-button {
@@ -227,11 +224,9 @@ code {
     box-shadow 200ms,
     transform 100ms;
 }
-.site-resources {
-  display: flex;
-  align-items: center;
+.dashboard-link {
   justify-self: end;
-  gap: 26px;
+  white-space: nowrap;
 }
 .site-header a[aria-current] {
   color: var(--lime);
@@ -277,12 +272,20 @@ code {
     justify-content: center;
     width: 42px;
   }
-  .site-resources,
   #site-links {
     display: none;
   }
-  .site-header nav .mobile-resource {
-    display: flex;
+  .site-header {
+    column-gap: 6px;
+  }
+  .site-header nav {
+    order: 2;
+  }
+  .site-header .dashboard-link {
+    margin-left: auto;
+    padding-inline: 10px;
+    font-size: 13px;
+    min-height: 40px;
   }
   #site-links[data-open="true"] {
     position: absolute;
@@ -385,67 +388,22 @@ code {
 .docs-page .secondary:hover {
   background: #ffffff10;
 }
-.guide {
-  width: min(920px, 90%);
-  margin-inline: auto;
-  padding-block: 84px;
-}
-.guide .eyebrow {
-  font: 550 12px var(--mono);
-  color: var(--green);
-}
-.guide h1 {
-  font: 580 clamp(42px, 6vw, 70px)/1.07 var(--display);
-  letter-spacing: -0.05em;
-  margin-block: 12px 18px;
-}
-.guide > p,
-.guide > section > p {
-  color: var(--muted);
-  line-height: 1.65;
-}
-.guide > p a,
-.doc-toc a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  color: var(--green);
-}
-.doc-toc {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-  margin-block: 24px;
-  font-size: 14px;
-}
-.guide > section {
-  border-top: 1px solid var(--line);
-  padding-block: 24px;
-}
-.guide > section h2 {
-  font: 580 27px var(--display);
-  margin-bottom: 8px;
-}
-.guide > section pre {
-  margin-top: 16px;
-  overflow: auto;
-  background: #111215;
-  border: 1px solid var(--line);
-  color: #e6f3e3;
-  padding: 18px;
-  border-radius: 8px;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
 @media (max-width: 710px) {
   .site-footer {
     align-items: start;
     flex-wrap: wrap;
   }
   .site-footer nav {
+    width: 100%;
+    order: 2;
     flex-wrap: wrap;
     gap: 16px;
   }
+}
+@media (max-width: 380px) {
+  .site-header .brand { font-size: 24px; }
+  .site-header .dashboard-link svg { display: none; }
+  .site-header { padding-inline: 10px 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

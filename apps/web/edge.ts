@@ -223,6 +223,8 @@ export default {
     const page =
       path === "/"
         ? "/index.md"
+        : /^\/docs\/api\/?$/.test(path)
+          ? "/api.md"
         : /^\/docs\/?$/.test(path)
           ? "/developer.md"
           : /^\/pricing\/?$/.test(path)
@@ -292,6 +294,8 @@ export default {
       const canonical =
         file === "/index.md"
           ? "/"
+          : file === "/api.md"
+            ? "/docs/api"
           : file === "/developer.md"
             ? "/docs"
             : /^\/(?:pricing|blog(?:\/[a-z0-9-]+)?)\.md$/.test(file)

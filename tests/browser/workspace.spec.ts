@@ -21,21 +21,18 @@ test("public navigation avoids sign-in and the explicit sign-in link leads to Cl
   await expect(
     page.getByRole("banner").getByRole("link", { name: "EachID home" }),
   ).toHaveText("EachID");
-  await expect(page.locator('a[href^="/workspace"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
+  await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await nav.getByRole("link", { name: "Platform" }).click();
   await expect(page.locator("#platform")).toBeInViewport();
   await nav.getByRole("link", { name: "Domains" }).click();
   await expect(page.locator("#domains")).toBeInViewport();
-  await page.getByRole("link", { name: "Read docs" }).click();
-  await page.getByRole("link", { name: "Sign in to EachID" }).click();
-  await expect(page).toHaveURL(/\/workspace/);
-  await expect(
-    page.getByRole("heading", { name: "Workspace access" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Continue to workspace" }),
-  ).toBeVisible();
+  await nav.getByRole("link", { name: "Docs" }).click();
+  await expect(page.getByRole("link", {name: "Sign in to EachID"})).toHaveAttribute("href", "/workspace?view=Overview");
+  await page.getByRole("contentinfo").getByRole("link", {name: "Dashboard"}).click();
+  await expect(page).toHaveURL(/\/workspace\?view=Overview/);
+  await expect(page.getByRole("button", {name: "Continue to workspace"})).toBeHidden();
   await expect(page.getByText("Atlas Studio")).toHaveCount(0);
 });
 
@@ -68,7 +65,8 @@ test("public domain search and API reference work on mobile", async ({
   await expect(page.getByText("$4.23 first year")).toBeVisible();
   await expect(page.getByText("Est. renewal $7.84/yr")).toBeVisible();
   await expect(page.getByText(/Registration is currently closed/)).toBeVisible();
-  await expect(page.locator('a[href^="/workspace"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
+  await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   await domain.fill("unavailable");
   await domain.press("Enter");
   await expect(page.getByText(/No matching offers/)).toBeVisible();
@@ -80,9 +78,9 @@ test("public domain search and API reference work on mobile", async ({
   await expect(domain).toHaveAttribute("aria-invalid", "true");
   expect(searches).toBe(3);
   await page.getByRole("button", { name: "Open menu" }).click();
-  await page.getByRole("link", { name: "Developers", exact: true }).click();
+  await page.getByRole("link", { name: "Docs", exact: true }).click();
   await expect(page).toHaveURL(/\/docs$/);
-  await page.getByRole("button", { name: "Explore API reference" }).click();
+  await page.getByRole("link", { name: "Explore API reference" }).click();
   await expect(
     page.getByText("EachID workspace API", { exact: true }).first(),
   ).toBeVisible();
@@ -92,6 +90,7 @@ test("public domain search and API reference work on mobile", async ({
 test("mobile pricing and domain information are public", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/");
+  await page.getByRole("button", { name: "Open menu" }).click();
   await page
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Pricing" })
@@ -100,7 +99,8 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Pricing" }),
   ).toBeVisible();
-  await expect(page.locator('a[href^="/workspace"]')).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
+  await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   await expect(page.getByText("Varies by domain")).toBeVisible();
   await expect(page.getByText("To be announced")).toBeVisible();
   await page.getByText("Do I need to buy a domain?").click();
