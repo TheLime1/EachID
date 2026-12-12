@@ -353,6 +353,11 @@
   line-height: 1.55;
   color: var(--muted);
 }
+.platform-section > p a {
+  color: var(--lime);
+  text-underline-offset: 4px;
+}
+.platform-section > p a:hover { text-decoration: underline; }
 .integration-strip {
   display: flex;
   flex-wrap: wrap;
@@ -370,7 +375,7 @@
   min-height: 42px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1020px) {
   .landing-header {
     display: flex;
     justify-content: space-between;

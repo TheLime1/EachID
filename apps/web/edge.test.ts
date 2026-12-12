@@ -74,6 +74,8 @@ test("public Markdown advertises discovery, preference, direct URL and estimated
     ["/", "/index.md"],
     ["/docs", "/developer.md"],
     ["/pricing/", "/pricing.md"],
+    ["/blog", "/blog.md"],
+    ["/blog/eachid-vs-agentmail", "/blog/eachid-vs-agentmail.md"],
   ]) {
     const response = await worker.fetch(
       new Request("https://eachid.dev" + slug, {
@@ -141,4 +143,32 @@ test("search advertises QUERY formats and serves Markdown to agents", async () =
   );
   expect(response.status).toBe(200);
   expect(await response.text()).toBe("");
+});
+
+test("HTML canonicals resolve directly and preserve query strings when normalized", async () => {
+  const url = "https://eachid.dev/blog/eachid-vs-agentmail";
+  const direct = await worker.fetch(new Request(url), {
+    ASSETS: {
+      async fetch(request) {
+        expect(request.url).toBe(url + "/");
+        return new Response("ok");
+      },
+    },
+  });
+  expect(direct.status).toBe(200);
+  const duplicate = await worker.fetch(new Request(url + "/?ref=docs"), assets);
+  expect(duplicate.status).toBe(308);
+  expect(duplicate.headers.get("Location")).toBe(url + "?ref=docs");
+  const md = await worker.fetch(new Request(url + ".md"), assets);
+  expect(md.headers.get("Link")).toContain("<" + url + '>; rel="canonical"');
+});
+
+test("agent search finds comparisons in the public index", async () => {
+  const response = await worker.fetch(
+    new Request("https://eachid.dev/docs/search?q=MailSlurp", {
+      headers: { Accept: "application/json" },
+    }),
+    assets,
+  );
+  expect(await response.text()).toContain("/blog/eachid-vs-mailslurp");
 });

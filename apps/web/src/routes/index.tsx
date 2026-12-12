@@ -20,31 +20,29 @@ import { Brand } from "../components/brand";
 import { AgentSetup } from "../components/agent-setup";
 import { HeroRays } from "../components/hero-rays";
 import { SiteFooter } from "../components/site-chrome";
+import { publicHead, publisher, structuredData } from "../seo";
 import landingCss from "../landing.css?url";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    links: [
-      { rel: "stylesheet", href: landingCss },
-      { rel: "canonical", href: "https://eachid.dev/" },
-      { rel: "alternate", type: "text/markdown", href: "/index.md" },
-    ],
-    meta: [
-      { name: "theme-color", content: "#070809" },
-      { name: "description", content: "Give each AI agent a receive-only inbox. Manage incoming mail in one workspace and connect through EachID’s hosted MCP server." },
-    ],
-    scripts: [{ type: "application/ld+json", children: JSON.stringify({
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      name: "EachID",
-      url: "https://eachid.dev/",
-      potentialAction: {
-        "@type": "SearchAction",
-        target: "https://eachid.dev/.well-known/search?q={search_term_string}",
-        "query-input": "required name=search_term_string",
-      },
-    }) }],
-  }),
+  head: () => {
+    const head = publicHead("/", "EachID · AI Agent Inboxes, Custom Domains and MCP",
+      "Give AI agents persistent, receive-only email addresses. Manage inboxes, custom domains and credentials in one workspace and connect through a hosted MCP server.", "/index.md");
+    return {
+      links: [...head.links, { rel: "stylesheet", href: landingCss }],
+      meta: [...head.meta, { name: "theme-color", content: "#070809" }],
+      scripts: [structuredData(publisher), structuredData({
+        "@type": "WebSite",
+        name: "EachID",
+        url: "https://eachid.dev/",
+        publisher,
+        potentialAction: {
+          "@type": "SearchAction",
+          target: "https://eachid.dev/.well-known/search?q={search_term_string}",
+          "query-input": "required name=search_term_string",
+        },
+      })],
+    };
+  },
   component: Home,
 });
 
@@ -145,6 +143,7 @@ function LandingHeader() {
             </a>
           ))}
           <a href="/docs">Developers</a>
+          <a href="/blog">Blog</a>
         </div>
         <a href="/pricing">Pricing</a>
       </nav>
@@ -185,7 +184,9 @@ function Home() {
 
         <section className="platform-section" id="platform">
           <h2>Inside the workspace</h2>
-          <p>Manage your agents’ mail, domains, and secrets in one place.</p>
+          <p>Manage your agents’ mail, domains, and secrets in one place.{" "}
+            <a href="/blog/agent-email-alternatives">Compare email services</a>
+          </p>
           <div className="feature-list">
             {features.map(({ Icon, title, text, view, preview }) => (
               <a key={view} href={"/workspace?view=" + view}>

@@ -2,17 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, Globe2, Layers2 } from "lucide-react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 
+import { publicHead } from "../seo";
+
 export const Route = createFileRoute("/pricing")({
-  head: () => ({
-    meta: [
-      { title: "Pricing · EachID" },
-      { name: "description", content: "Check EachID workspace pricing status and find domain registration prices." },
-    ],
-    links: [
-      { rel: "canonical", href: "https://eachid.dev/pricing" },
-      { rel: "alternate", type: "text/markdown", href: "/pricing.md" },
-    ],
-  }),
+  head: () => publicHead("/pricing", "Pricing and Domain Registration · EachID",
+    "Check EachID workspace pricing status and compare first-year domain registration prices with estimated renewal costs for your AI agents.", "/pricing.md"),
   component: Pricing,
 });
 

@@ -9,7 +9,7 @@ test("an inbox link preserves the selected inbox at the sign-in gate", async ({ 
 
 test("workspace navigation leads to Clerk access", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("EachID · Agent identity infrastructure");
+  await expect(page).toHaveTitle("EachID · AI Agent Inboxes, Custom Domains and MCP");
   await expect(
     page.getByRole("banner").getByRole("link", { name: "EachID home" }),
   ).toHaveText("EachID");
@@ -48,7 +48,7 @@ test("pricing is reachable on mobile and preserves the domain workspace link", a
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Pricing" }).click();
-  await expect(page).toHaveTitle("Pricing · EachID");
+  await expect(page).toHaveTitle("Pricing and Domain Registration · EachID");
   await expect(page.getByRole("heading", { level: 1, name: "Pricing" })).toBeVisible();
   await expect(page.getByText("Pricing to be announced")).toBeVisible();
   await page.getByRole("link", { name: "Explore domains" }).click();

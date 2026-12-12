@@ -4,12 +4,75 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serverCard } from "@eachid/contracts/mcp";
 
+import { articlePath, blogDescription, posts, site } from "./blog-posts.ts";
+import { articleMarkdown, blogMarkdown } from "./blog-markdown.ts";
+
+function writeBlog(root: string) {
+  const xml = (s: string) =>
+    s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const declaration = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  const paths = ["/", "/pricing", "/docs", "/auth.md", "/blog"];
+  const urls = paths.map(
+    (path) => "  <url><loc>" + site + path + "</loc></url>",
+  );
+  const items = [];
+  mkdirSync(join(root, "blog"), { recursive: true });
+  writeFileSync(join(root, "blog.md"), blogMarkdown());
+  for (const post of posts) {
+    const url = site + articlePath(post);
+    writeFileSync(join(root, "blog", post.slug + ".md"), articleMarkdown(post));
+    urls.push(
+      "  <url><loc>" + url + "</loc><lastmod>" + post.date + "</lastmod></url>",
+    );
+    items.push(`    <item>
+      <title>${xml(post.title)}</title>
+      <link>${url}</link>
+      <guid>${url}</guid>
+      <description>${xml(post.summary)}</description>
+      <pubDate>${new Date(post.date).toUTCString()}</pubDate>
+    </item>`);
+  }
+  writeFileSync(
+    join(root, "sitemap.xml"),
+    declaration +
+      `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.join("\n")}
+</urlset>
+`,
+  );
+  writeFileSync(
+    join(root, "rss.xml"),
+    declaration +
+      `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>EachID Blog</title>
+    <link>${site}/blog</link>
+    <atom:link href="${site}/rss.xml" rel="self" type="application/rss+xml"/>
+    <description>${xml(blogDescription)}</description>
+    <language>en</language>
+${items.join("\n")}
+  </channel>
+</rss>
+`,
+  );
+}
+
 export function generateDiscoveryAssets() {
-  const wellKnown = fileURLToPath(new URL("./public/.well-known/", import.meta.url));
-  writeFileSync(join(wellKnown, "mcp/server-card.json"), JSON.stringify(serverCard, null, 2) + "\n");
-  const skill = readFileSync(new URL("../../skills/eachid/SKILL.md", import.meta.url));
-  const description = /^description: (.+)$/m.exec(skill.toString("utf8"))?.[1]?.trim();
-  if (!description) throw new Error("The EachID skill requires a frontmatter description");
+  const wellKnown = fileURLToPath(
+    new URL("./public/.well-known/", import.meta.url),
+  );
+  writeFileSync(
+    join(wellKnown, "mcp/server-card.json"),
+    JSON.stringify(serverCard, null, 2) + "\n",
+  );
+  const skill = readFileSync(
+    new URL("../../skills/eachid/SKILL.md", import.meta.url),
+  );
+  const description = /^description: (.+)$/m
+    .exec(skill.toString("utf8"))?.[1]
+    ?.trim();
+  if (!description)
+    throw new Error("The EachID skill requires a frontmatter description");
   const directory = join(wellKnown, "agent-skills");
   const entry = {
     name: "eachid",
@@ -24,11 +87,22 @@ export function generateDiscoveryAssets() {
   };
   mkdirSync(join(directory, entry.name), { recursive: true });
   writeFileSync(join(directory, entry.name, "SKILL.md"), skill);
-  writeFileSync(join(directory, "index.json"), JSON.stringify(index, null, 2) + "\n");
-  const guides = ["index.md", "developer.md", "auth.md", "pricing.md"]
-    .map(file => readFileSync(join(wellKnown, "..", file), "utf8"));
+  writeFileSync(
+    join(directory, "index.json"),
+    JSON.stringify(index, null, 2) + "\n",
+  );
+  writeBlog(join(wellKnown, ".."));
+  const guides = [
+    "index.md",
+    "developer.md",
+    "auth.md",
+    "pricing.md",
+    "blog.md",
+  ].map((file) => readFileSync(join(wellKnown, "..", file), "utf8"));
   const combined = [...guides, skill.toString("utf8")]
-    .map(content => content.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, "").trim())
+    .map((content) =>
+      content.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, "").trim(),
+    )
     .join("\n\n---\n\n");
   writeFileSync(join(wellKnown, "..", "llms-full.txt"), combined + "\n");
   copyFileSync(join(wellKnown, "ard.json"), join(wellKnown, "ai-catalog.json"));

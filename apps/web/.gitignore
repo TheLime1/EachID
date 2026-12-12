@@ -14,3 +14,6 @@ todos.json
 /public/.well-known/agent-skills/
 /public/.well-known/ai-catalog.json
 /public/llms-full.txt
+/public/blog.md
+/public/blog/
+/public/rss.xml

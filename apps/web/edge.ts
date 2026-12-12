@@ -225,15 +225,28 @@ export default {
           ? "/developer.md"
           : /^\/pricing\/?$/.test(path)
             ? "/pricing.md"
-            : undefined;
+            : /^\/blog(?:\/[a-z0-9-]+)?\/?$/.test(path)
+              ? path.replace(/\/$/, "") + ".md"
+              : undefined;
     const accept = request.headers.get("Accept") ?? "";
     const markdownQuality = quality(accept, "text/markdown");
     const markdown =
       page &&
       markdownQuality > 0 &&
       markdownQuality >= quality(accept, "text/html");
+    // Prerendered files live in folders. Serve their slashless canonical URLs directly.
+    if (page && !markdown && path !== "/" && path.endsWith("/")) {
+      url.pathname = path.slice(0, -1);
+      return new Response(null, {
+        status: 308,
+        headers: { Location: url.href, Vary: "Accept" },
+      });
+    }
+    const asset = markdown ? page : page && path !== "/" ? path + "/" : path;
     const origin = await env.ASSETS.fetch(
-      markdown ? new Request(new URL(page!, url), request) : request,
+      asset && asset !== path
+        ? new Request(new URL(asset, url), request)
+        : request,
     );
     const response = new Response(
       request.method === "HEAD" ? null : origin.body,
@@ -273,6 +286,17 @@ export default {
       if (isMarkdown)
         headers.set("Content-Type", "text/markdown; charset=utf-8");
       if (markdown) headers.set("Content-Location", page!);
+      const file = markdown ? page! : path;
+      const canonical =
+        file === "/index.md"
+          ? "/"
+          : file === "/developer.md"
+            ? "/docs"
+            : /^\/(?:pricing|blog(?:\/[a-z0-9-]+)?)\.md$/.test(file)
+              ? file.slice(0, -3)
+              : undefined;
+      if (canonical)
+        headers.append("Link", "<" + home + canonical + '>; rel="canonical"');
       const tokens =
         markdownTokens[markdown ? page! : path] ??
         Math.ceil(Number(headers.get("Content-Length")) / 4);

@@ -338,23 +338,28 @@ code {
     gap: 16px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 710px) {
   .header-inner {
     display: grid;
     grid-template-columns: 1fr auto;
-    row-gap: 2px;
+    gap: 2px 8px;
     padding-top: 12px;
   }
   .site-header nav {
     grid-row: 2;
     grid-column: 1 / -1;
-    gap: 26px;
+    gap: clamp(10px, 5vw, 26px);
   }
   .header-workspace {
     grid-row: 1;
     grid-column: 2;
     min-height: 39px;
+    padding-inline: 10px;
+    font-size: 13px;
+    white-space: nowrap;
   }
+  .header-inner .brand { font-size: clamp(23px, 7vw, 29px); }
+  .header-inner .brand::before { width: 1.1em; height: 1.1em; }
   .pricing-options {
     grid-template-columns: 1fr;
     margin-top: 30px;

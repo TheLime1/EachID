@@ -9,6 +9,11 @@
 - [Authentication](https://eachid.dev/auth.md): Clerk OAuth protects workspace tools. Independent client credentials grant profile access only.
 - [Pricing](https://eachid.dev/pricing.md): Workspace and domain pricing information.
 
+## Guides and comparisons
+
+- [EachID blog](https://eachid.dev/blog.md) covers agent swarms, domain setup, Codex and alternatives. Request any article with Accept: text/markdown.
+- [RSS feed](https://eachid.dev/rss.xml)
+
 ## Interfaces
 
 - [MCP server card](https://api.eachid.dev/.well-known/mcp/server-card.json): Tool names, input schemas, scopes and the Streamable HTTP endpoint at https://api.eachid.dev/mcp.

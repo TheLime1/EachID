@@ -4,13 +4,14 @@ import { Brand } from "./brand";
 const navigation = [
   { label: "Platform", href: "/#platform" },
   { label: "Developers", href: "/docs" },
+  { label: "Blog", href: "/blog" },
   { label: "Pricing", href: "/pricing" },
 ];
 
 export function SiteHeader({
   current,
 }: {
-  current?: "Developers" | "Pricing";
+  current?: "Developers" | "Blog" | "Pricing";
 }) {
   return (
     <header className="site-header">
@@ -41,6 +42,7 @@ export function SiteFooter() {
       <Brand />
       <nav aria-label="Footer navigation">
         <a href="/docs">Documentation</a>
+        <a href="/blog">Blog</a>
         <a href="/pricing">Pricing</a>
         <a href="/workspace?view=Overview">Workspace</a>
       </nav>

@@ -4,4 +4,13 @@
   <url><loc>https://eachid.dev/pricing</loc></url>
   <url><loc>https://eachid.dev/docs</loc></url>
   <url><loc>https://eachid.dev/auth.md</loc></url>
+  <url><loc>https://eachid.dev/blog</loc></url>
+  <url><loc>https://eachid.dev/blog/ai-agent-swarm-inboxes</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://eachid.dev/blog/eachid-vs-agentmail</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://eachid.dev/blog/eachid-vs-resend-inbound</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://eachid.dev/blog/eachid-vs-mailslurp</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://eachid.dev/blog/eachid-vs-cloudflare-email-routing</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://eachid.dev/blog/agent-email-alternatives</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://eachid.dev/blog/custom-email-domain-for-ai-agents</loc><lastmod>2026-12-12</lastmod></url>
+  <url><loc>https://eachid.dev/blog/connect-codex-to-eachid</loc><lastmod>2026-12-12</lastmod></url>
 </urlset>

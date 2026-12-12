@@ -1,3 +1,4 @@
+import { posts, articlePath } from "./blog-posts.ts";
 import tailwind from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
@@ -21,6 +22,8 @@ const config = defineConfig({
         { path: "/docs" },
         { path: "/pricing" },
         { path: "/workspace" },
+        { path: "/blog" },
+        ...posts.map(post => ({ path: articlePath(post) })),
       ],
       prerender: { enabled: true, crawlLinks: false },
     }),

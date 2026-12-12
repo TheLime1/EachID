@@ -9,17 +9,11 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { AgentSetup } from "../components/agent-setup";
 import { SiteHeader } from "../components/site-chrome";
+import { publicHead } from "../seo";
+
 export const Route = createFileRoute("/docs")({
-  head: () => ({
-    meta: [
-      { title: "Developer guide · EachID" },
-      { name: "description", content: "Connect an agent to EachID with MCP and Clerk, create inboxes, verify domains and search incoming mail." },
-    ],
-    links: [
-      { rel: "canonical", href: "https://eachid.dev/docs" },
-      { rel: "alternate", type: "text/markdown", href: "/developer.md" },
-    ],
-  }),
+  head: () => publicHead("/docs", "Agent Email API and MCP Developer Guide · EachID",
+    "Connect an AI agent to EachID with MCP and Clerk, create inboxes, verify custom domains and search incoming mail with the REST API.", "/developer.md"),
   component: Docs,
 });
 const guides = [
@@ -110,6 +104,7 @@ function Docs() {
           <AgentSetup className="primary" />
           <AgentSetup full />
           <a href="/.well-known/agent-skills/eachid/SKILL.md">Read the skill</a>
+          <a href="/blog/connect-codex-to-eachid">Codex setup guide</a>
           <a href="/auth.md">Authentication guide</a>
         </div>
         <AnchorProvider toc={toc}>

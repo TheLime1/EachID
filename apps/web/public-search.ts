@@ -1,3 +1,5 @@
+import { articlePath, posts } from "./blog-posts";
+import { articleMarkdown } from "./blog-markdown";
 import overview from "./public/index.md" with { type: "text" };
 import guide from "./public/developer.md" with { type: "text" };
 import auth from "./public/auth.md" with { type: "text" };
@@ -43,6 +45,11 @@ const documents = [
     "/.well-known/agent-skills/eachid/SKILL.md",
     skill,
   ),
+  ...posts.map((post) => ({
+    title: post.title,
+    url: site + articlePath(post),
+    text: articleMarkdown(post),
+  })),
   ...card.tools.map((tool) => ({
     title: tool.name,
     url: site + "/.well-known/mcp/server-card.json",
