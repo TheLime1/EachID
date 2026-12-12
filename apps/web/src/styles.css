@@ -117,6 +117,9 @@ code {
   letter-spacing: -0.07em;
   color: var(--ink);
 }
+.brand > span {
+  color: var(--lime);
+}
 .brand::before {
   content: "";
   flex-shrink: 0;
