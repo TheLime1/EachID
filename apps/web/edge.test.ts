@@ -43,6 +43,7 @@ test("public search returns relevant documentation", async () => {
   const data = (await res.json()) as { results: { text: string }[] };
   expect(data.results.length).toBeGreaterThan(0);
   expect(data.results[0].text).toContain("/oauth/register");
+  expect(res.headers.get("Content-Signal")).toContain("ai-train=no");
 });
 
 test("the local index finds exact tools and REST operations without a network or workspace lookup", async () => {
@@ -71,6 +72,7 @@ test("the local index finds exact tools and REST operations without a network or
     const data = await response.json();
     expect(data.results[0].title).toBe(expected);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Content-Signal")).toContain("ai-train=no");
     expect(JSON.stringify(data)).not.toContain("Bearer ignored");
   }
 });
@@ -100,7 +102,7 @@ test("public Markdown advertises discovery, preference, direct URL and estimated
       },
     );
     expect(response.headers.get("Content-Location")).toBe(file);
-    expect(response.headers.get("Content-Signal")).toContain("ai-train=no");
+    expect(response.headers.get("Content-Signal")).toContain("ai-train=yes");
     expect(response.headers.get("X-Markdown-Tokens")).toBe("3");
     expect(response.headers.get("Vary")).toContain("Accept");
     expect(response.headers.get("Link")).toContain("/llms.txt");
@@ -111,7 +113,33 @@ test("public Markdown advertises discovery, preference, direct URL and estimated
   );
   expect(workspace.headers.get("X-Robots-Tag")).toContain("noindex");
   expect(workspace.headers.get("Cache-Control")).toContain("no-store");
+  expect(workspace.headers.get("Content-Signal")).toBe(
+    "search=no, ai-input=no, ai-train=no",
+  );
   expect(workspace.headers.get("Access-Control-Allow-Origin")).toBeNull();
+});
+
+test("public HTML and agent guides agree with the crawler preferences", async () => {
+  const robots = await Bun.file(
+    new URL("./public/robots.txt", import.meta.url),
+  ).text();
+  const policy = "search=yes, ai-input=yes, ai-train=yes";
+  const general = robots.split("User-agent: Cloudflare-Verifier")[0]!;
+  expect(general).toContain("Content-Signal: " + policy);
+  for (const path of ["/workspace", "/v1/", "/oauth/"])
+    expect(general).toContain("Disallow: " + path);
+  for (const path of [
+    "/",
+    "/docs/api",
+    "/.well-known/agent-skills/eachid/SKILL.md",
+    "/llms.txt",
+  ]) {
+    const response = await worker.fetch(
+      new Request("https://eachid.dev" + path),
+      assets,
+    );
+    expect(response.headers.get("Content-Signal")).toBe(policy);
+  }
 });
 
 test("agent auth discovery describes the independent profile flow only", async () => {

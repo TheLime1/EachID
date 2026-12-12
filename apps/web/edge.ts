@@ -11,7 +11,8 @@ interface Assets {
 }
 const home = "https://eachid.dev";
 const issuer = "https://api.eachid.dev";
-const contentPolicy = "search=yes, ai-input=yes, ai-train=no";
+const contentPolicy = "search=yes, ai-input=yes, ai-train=yes";
+const privatePolicy = "search=no, ai-input=no, ai-train=no";
 const discoveryLinks = [
   '</.well-known/agent-skills/index.json>; rel="agent-skills"; type="application/json"',
   '</.well-known/agent-skills/eachid/SKILL.md>; rel="service-doc"; type="text/markdown"',
@@ -35,6 +36,7 @@ const publicHeaders = {
 };
 const searchHeaders = {
   ...publicHeaders,
+  "Content-Signal": "search=yes, ai-input=yes, ai-train=no",
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex",
   Link: '</developer.md>; rel="service-doc"; type="text/markdown"',
@@ -191,6 +193,7 @@ export default {
       }
       const response = new Response(api.body, api);
       response.headers.set("Cache-Control", "no-store");
+      response.headers.set("Content-Signal", privatePolicy);
       if (response.status === 401)
         response.headers.set(
           "WWW-Authenticate",
@@ -260,7 +263,7 @@ export default {
     if (/^\/workspace(?:\/|$)/.test(path)) {
       headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
       headers.set("Cache-Control", "private, no-store");
-      headers.set("Content-Signal", "search=no, ai-input=no, ai-train=no");
+      headers.set("Content-Signal", privatePolicy);
       return response;
     }
     if (page) {

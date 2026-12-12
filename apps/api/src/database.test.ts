@@ -471,7 +471,10 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     await request("/v1/vault/"+(await reuseService.json()).id,"owner","DELETE");
     const second=await create("Another service");
     expect(second.status).toBe(201);
-    const listing=await (await request("/v1/vault","owner")).text();
+    const vaultResponse = await request("/v1/vault", "owner");
+    expect(vaultResponse.headers.get("Content-Signal")).toBe("search=no, ai-train=no");
+    expect(vaultResponse.headers.get("X-Robots-Tag")).toContain("noindex");
+    const listing = await vaultResponse.text();
     expect(listing).not.toContain(login.username);
     expect(listing).not.toContain(value);
     await request("/v1/vault/"+(await second.json()).id,"owner","DELETE");

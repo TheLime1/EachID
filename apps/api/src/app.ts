@@ -148,6 +148,10 @@ export function createApp({
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     await next();
+    if (/^\/(v1|oauth|mcp)(\/|$)/.test(c.req.path)) {
+      c.header("Content-Signal", "search=no, ai-train=no");
+      c.header("X-Robots-Tag", "noindex, noarchive");
+    }
   });
   app.get("/health", async (c) => {
     await db.execute(sql`select 1`);
