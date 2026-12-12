@@ -55,7 +55,7 @@ export async function callWorkspaceTool(
   // credentials, workspace IDs or arbitrary URLs.
   async function request<T = unknown>(
     path: string,
-    method = "GET",
+    method: "GET" | "POST" | "PATCH" = "GET",
     data?: unknown,
     key?: string,
   ): Promise<T> {

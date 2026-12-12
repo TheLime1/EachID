@@ -21,15 +21,16 @@ url = "${endpoint}"
 [mcp_servers.eachid.oauth]
 client_id = "${client}"
 callback_url = "http://127.0.0.1/callback"`);
-assert.equal(command, "codex mcp login eachid --scopes inboxes:read");
+const expectedScopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"];
+assert.equal(command, "codex mcp login eachid --scopes " + expectedScopes.join(","));
 assert.doesNotMatch(guide, /codex mcp add|--oauth-resource/);
 
 const live = process.argv.includes("--live-discovery");
 let target = endpoint;
 const fixture = createServer((req, res) => {
   const issuer = new URL(target).origin;
-  // The old setup advertised multiple scopes. The CLI must honor the explicit one.
-  const scopes_supported = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"];
+  // A future issuer capability must never silently expand the explicit workspace grant.
+  const scopes_supported = [...expectedScopes, "inboxes:delete"];
   res.setHeader("Content-Type", "application/json");
   if (req.url === "/.well-known/oauth-protected-resource/mcp") {
     res.end(JSON.stringify({ resource: target, authorization_servers: [issuer], scopes_supported }));
@@ -79,7 +80,9 @@ try {
   assert.ok(first, "Missing authorization URL. Check the Codex version and discovery metadata.");
   const params = new URL(first).searchParams;
   assert.deepEqual(params.getAll("resource"), [target]);
-  assert.deepEqual(params.getAll("scope"), ["inboxes:read"]);
+  const requested = params.getAll("scope");
+  assert.equal(requested.length, 1);
+  assert.deepEqual(requested[0].split(" ").sort(), [...expectedScopes].sort());
   assert.deepEqual(params.getAll("client_id"), [client]);
   assert.deepEqual(params.getAll("code_challenge_method"), ["S256"]);
   console.log(`Codex first authorization URL verified (${live ? "live" : "local"} discovery).`);

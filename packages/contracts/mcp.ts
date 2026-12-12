@@ -4,6 +4,7 @@ import { accountInput, inboxColors } from "./index.ts";
 export const mcpUrl = "https://api.eachid.dev/mcp";
 export const skillUrl =
   "https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md";
+// Explicit workspace consent bundle. Never derive it from issuer metadata or include deletion.
 export const scopes = [
   "inboxes:read",
   "mail:read",

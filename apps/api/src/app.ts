@@ -180,9 +180,14 @@ export function createApp({
   type WorkspaceEnv = AppEnv & { Bindings: { session: Session } };
   const workspaceApi = new Hono<WorkspaceEnv>();
   workspaceApi.onError(handleError);
-  app.route("/", mcpRoutes(origins, async (userId, request) => workspaceApi.fetch(request, {
-    session: { userId, orgId: null, orgRole: null },
-  }), mcpAuth));
+  app.route("/", mcpRoutes(origins, async (userId, request) => {
+    // Keep deletion exclusive to the session-authenticated API, even for a complete MCP grant.
+    if (!["GET", "POST", "PATCH"].includes(request.method))
+      return new Response(null, { status: 405 });
+    return workspaceApi.fetch(request, {
+      session: { userId, orgId: null, orgRole: null },
+    });
+  }, mcpAuth));
   const bot = siteBot(db, kek);
   // The public Worker serves this proof only at the canonical EachID origin.
   app.get("/web-bot-auth/directory", bot.directoryResponse);

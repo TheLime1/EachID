@@ -55,7 +55,7 @@ Agents can register a standalone profile without browser sign-in. The [authentic
 
 ## Connect an agent
 
-Follow the [Codex setup](https://eachid.dev/docs#codex-setup) to merge the client settings and let Codex discover the resource. For a new connection run `codex mcp login eachid --scopes inboxes:read` before calling private tools. Discovery advertises this baseline only. Tools challenge for additional permissions as needed.
+Follow the [Codex setup](https://eachid.dev/docs#codex-setup) to merge the client settings and let Codex discover the resource. For a new connection or to upgrade an older grant, run `codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save` before calling private tools. Discovery and OAuth challenges request all five non-delete scopes together. The server still checks each tool's scope and accepts narrower grants for authorized operations.
 
 To check the first authorization URL, set `CODEX_BIN` to the native Codex 0.173.0-alpha.4.1 executable and run `node tests/codex-oauth.mjs` with Node 24. CI uses local discovery. Add `--live-discovery` to check public metadata after deployment. Both modes use a temporary configuration and stop before consent.
 

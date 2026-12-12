@@ -21,7 +21,7 @@ test("the official A2A client discovers the card and receives a direct documenta
   for (const [question, answer] of [
     ["How do I verify a domain?", "# Verify a domain"],
     ["How do I authenticate?", "# REST authentication"],
-    ["How do I connect Codex via MCP?", "codex mcp login eachid --scopes inboxes:read"],
+    ["How do I connect Codex via MCP?", "codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save"],
     ["OAuth failed with invalid_target", "oauth_resource"],
     ["MCP OAuth scopes", "https://eachid.dev/docs#codex-setup"],
     ["Show me the OpenAPI specification.", '"openapi":"3.1.0"'],

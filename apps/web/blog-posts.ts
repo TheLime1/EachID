@@ -439,14 +439,14 @@ export const posts: Post[] = [
       {
         heading: "Sign in and verify the inbox count",
         paragraphs: [
-          "For your first sign-in, run codex mcp login eachid --scopes inboxes:read in your terminal. Check that the consent screen asks only for inbox access. Cancel if you see additional permissions.",
+          "For your first sign-in or to upgrade a read-only connection, run codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save in your terminal. Review all five permissions together. MCP cannot delete workspace data or retrieve saved passwords.",
           "After you approve, ask Codex to call list_identities and report only the count. Zero is a successful result. Public tools like get_documentation work without sign-in, so they can’t confirm workspace access.",
         ],
       },
       {
-        heading: "Choose the smallest useful grant",
+        heading: "What you approve at sign-in",
         paragraphs: [
-          "Decide what you want the agent to do before approving more access. To look up a message in a named inbox, the client may need to resolve the inbox ID first. The mail permission applies across the workspace even if your prompt names one agent.",
+          "The same grant lets Codex list inboxes, create a mailbox, verify its domain, read a signup message and save a login. Mail access covers the whole workspace even if your prompt names only one inbox. If you prefer a narrower grant, the tools outside it will still require consent.",
         ],
         table: [
           ["Task", "Tool example", "Permission"],

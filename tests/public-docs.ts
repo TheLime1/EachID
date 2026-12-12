@@ -7,7 +7,7 @@ url = "https://api.eachid.dev/mcp"
 [mcp_servers.eachid.oauth]
 client_id = "https://chatgpt.com/oauth/codex/client.json"
 callback_url = "http://127.0.0.1/callback"`;
-export const codexLogin = "codex mcp login eachid --scopes inboxes:read";
+export const codexLogin = "codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save";
 
 export function containsInternalDetails(text: string) {
   // Codex's published OAuth callback may appear in Markdown or highlighted HTML.

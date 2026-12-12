@@ -12,6 +12,10 @@ import { codexConfig, codexLogin, containsInternalDetails } from "../../../tests
 import type { ClerkClient } from "@clerk/backend";
 
 const origin = "https://eachid.dev";
+const expectedScopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"];
+const challengeHeader =
+  'Bearer resource_metadata="https://api.eachid.dev/.well-known/oauth-protected-resource/mcp", scope="' +
+  expectedScopes.join(" ") + '"';
 let listener: Bun.Server<undefined>;
 let endpoint: URL;
 
@@ -208,7 +212,8 @@ test("MCP advertises Clerk, challenges every private tool and ignores ambient se
   ).json();
   expect(metadata.resource).toBe(mcpUrl);
   expect(metadata.authorization_servers).toEqual(["https://clerk.eachid.dev"]);
-  expect(metadata.scopes_supported).toEqual(["inboxes:read"]);
+  expect(metadata.scopes_supported).toEqual(expectedScopes);
+  expect(codexLogin).toBe("codex mcp login eachid --scopes " + expectedScopes.join(","));
   const root = await fetch(new URL("/.well-known/oauth-protected-resource", endpoint));
   expect(await root.json()).toEqual(metadata);
   for (const [name, tool] of Object.entries(mcpTools)) {
@@ -224,12 +229,7 @@ test("MCP advertises Clerk, challenges every private tool and ignores ambient se
       }),
     });
     expect(response.status).toBe(401);
-    expect(response.headers.get("WWW-Authenticate")).toContain(
-      'scope="' + tool.scope + '"',
-    );
-    expect(response.headers.get("WWW-Authenticate")).toContain(
-      'resource_metadata="https://api.eachid.dev/.well-known/oauth-protected-resource/mcp"',
-    );
+    expect(response.headers.get("WWW-Authenticate")).toBe(challengeHeader);
   }
 });
 
@@ -252,9 +252,7 @@ test("clients can request OAuth on initialize without changing tool permissions"
   };
   const challenge = await post("initialize", init);
   expect(challenge.status).toBe(401);
-  expect(challenge.headers.get("WWW-Authenticate")).toBe(
-    'Bearer resource_metadata="https://api.eachid.dev/.well-known/oauth-protected-resource/mcp", scope="inboxes:read"',
-  );
+  expect(challenge.headers.get("WWW-Authenticate")).toBe(challengeHeader);
   expect((await post("initialize", init, "expired")).status).toBe(401);
   const connected = await post("initialize", init, "read-only");
   expect((await connected.json()).result.serverInfo).toEqual(staticCard.serverInfo);
@@ -262,7 +260,7 @@ test("clients can request OAuth on initialize without changing tool permissions"
   expect((await post("tools/call", mail)).status).toBe(401);
   const denied = await post("tools/call", mail, "read-only");
   expect(denied.status).toBe(403);
-  expect(denied.headers.get("WWW-Authenticate")).toContain("mail:read");
+  expect(denied.headers.get("WWW-Authenticate")).toBe(challengeHeader + ', error="insufficient_scope"');
   expect((await post("tools/list", {})).status).toBe(200);
 });
 

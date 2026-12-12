@@ -21,7 +21,7 @@ Choose [Codex setup](#codex-setup) or [another harness](#harness-setup). You can
 
 ### Codex setup
 
-**1. Merge the connection settings.** Open your active [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference), usually `~/.codex/config.toml`. Update existing EachID tables in place or add them once. Remove any `oauth_resource` override from the EachID entry. Preserve unrelated settings. If the connection already works, skip to the inbox count.
+**1. Merge the connection settings.** Open your active [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference), usually `~/.codex/config.toml`. Update existing EachID tables in place or add them once. Remove any `oauth_resource` override from the EachID entry. Preserve unrelated settings. If the connection already has the permissions you want, skip to the inbox count.
 
 ```toml Codex
 [mcp_servers.eachid]
@@ -32,15 +32,17 @@ client_id = "https://chatgpt.com/oauth/codex/client.json"
 callback_url = "http://127.0.0.1/callback"
 ```
 
-**2. Sign in with inbox access only.** Run this command in your terminal as the first sign-in step. The server-add command can start login automatically before you choose a scope. Let Codex discover the resource from [EachID’s OAuth metadata](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp).
+**2. Approve workspace access together.** Run this command for the first sign-in or to upgrade an earlier read-only connection. Let Codex discover the resource from [EachID’s OAuth metadata](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). The server-add command can start sign-in before you select permissions.
 
 ```bash Codex login
-codex mcp login eachid --scopes inboxes:read
+codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save
 ```
 
-**3. Check the inbox count.** Approve only `inboxes:read`. Reload the client if needed, then ask Codex to call `list_identities` and report only the count. Zero is a successful result. There’s no need to open mail or create an inbox.
+Review the [five permissions](#agent-permissions) before approving. They let Codex list, create and update inboxes, read mail across the workspace, connect and verify domains, and save new logins. MCP cannot delete workspace data or retrieve saved passwords.
 
-**If you see `invalid_target`**, remove `oauth_resource` from `[mcp_servers.eachid]` in the active configuration and repeat step 2. The authorization request should include the MCP URL exactly once as `resource`. If the prompt asks for mail, Vault or write access during setup, cancel it and check your settings. Keep authorization URLs and tokens out of chat.
+**3. Check the inbox count.** Reload the client if needed, then ask Codex to call `list_identities` and report only the count. Zero is a successful result. This tests inbox listing without opening mail or changing data.
+
+**If you see `invalid_target`**, remove `oauth_resource` from `[mcp_servers.eachid]` in the active configuration and repeat step 2. The authorization request should include the MCP URL exactly once as `resource`. Keep authorization URLs and tokens out of chat.
 
 See the [Codex walkthrough](https://eachid.dev/blog/connect-codex-to-eachid) for task-specific permissions.
 
@@ -130,13 +132,13 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 }
 ```
 
-**Connected but no sign-in prompt?** Public tools work before sign-in. If your client only starts OAuth during connection, select **Sign in on connect** and reconnect. The optional `EachID-Require-Auth: true` header requests `inboxes:read` at startup. Review the client name and permissions before approving. Registration alone gives no workspace access.
+**Connected but no sign-in prompt?** Public tools work before sign-in. If your client only starts OAuth during connection, select **Sign in on connect** and reconnect. The optional `EachID-Require-Auth: true` header requests the five workspace permissions together at startup. Review the client name and permissions before approving. Registration alone gives no workspace access.
 
 **Another harness?** Use the same URL with Streamable HTTP and OAuth with PKCE. For a client that only launches local processes, the **Local stdio bridge** example runs [mcp-remote](https://github.com/punkpeye/mcp-remote) on your computer. The bridge handles tokens locally. If a task board delegates work to a separate agent, configure the agent that runs the task.
 
 ### Agent permissions
 
-[OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp) advertises `inboxes:read` for initial setup. Request additional permissions only when a task needs them. When reconnecting, include any previously approved permissions you still need.
+[OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp) offers all five permissions in one sign-in. Once approved, the same connection can use all the tools below. Earlier grants keep their original permissions. If your agent can list inboxes but needs approval to create one, reconnect with all five selected. You can keep a narrower grant if you prefer.
 
 | Permission | Tools |
 | --- | --- |

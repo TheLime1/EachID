@@ -278,7 +278,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         Authorization:"Bearer "+token,"X-EachID-Workspace":"organization"},
       body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}}),
     });
-    const full="mcp-owner,inboxes:read,inboxes:write,mail:read,domains:write";
+    const noVault="mcp-owner,inboxes:read,inboxes:write,mail:read,domains:write";
+    const full=noVault+",vault:save";
     const run=async(name:string,args:object={},token=full)=>{
       const res=await tool(token,name,args);
       expect(res.status).toBe(200);
@@ -313,15 +314,23 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const consent = "mcp-owner,vault:save";
     const login = {service:"https://WWW.Example.com/signup?source=example",identityId:agent.id,password:"test-only password"};
     for(const method of ["check_account_mailboxes","save_account"]){
-      expect((await tool(full,method,login)).status).toBe(403);
+      expect((await tool(noVault,method,login)).status).toBe(403);
     }
-    const saved = await data("save_account",login,consent);
+    const saved = await data("save_account",login);
     expect(saved).toEqual({id:expect.any(String),identityId:agent.id,service:"example.com"});
     expect(await data("check_account_mailboxes",{service:"Example.com"},consent)).toEqual({linkedMailboxIds:[agent.id]});
     expect(await data("check_account_mailboxes",{service:"example.com"},"mcp-other,vault:save")).toEqual({linkedMailboxIds:[]});
     expect((await run("save_account",login,"mcp-other,vault:save")).isError).toBe(true);
     expect((await run("save_account",login,consent)).isError).toBe(true);
     const savedPath="/v1/vault/"+saved.id;
+    for (const [toolName, path, id] of [
+      ["delete_account", savedPath, saved.id],
+      ["delete_agent", "/v1/identities/"+agent.id, agent.id],
+      ["delete_domain", "/v1/domains/"+claim.id, claim.id],
+    ]) {
+      expect((await (await tool(full,toolName,{id})).json()).error.code).toBe(-32602);
+      expect((await request(path,full,"DELETE",undefined,{})).status).toBe(401);
+    }
     expect((await (await request(savedPath,"owner","GET",undefined,{})).json()).username).toBe(agent.email);
     expect((await request("/v1/identities/"+agent.id,"owner","DELETE",undefined,{})).status).toBe(409);
     expect((await request(savedPath,"owner","DELETE",undefined,{})).status).toBe(204);

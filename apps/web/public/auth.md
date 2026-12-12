@@ -13,15 +13,15 @@ Choose the connection that matches the task. For inboxes and mail, connect to th
 
 ## Connect your workspace
 
-The optional `vault:save` scope lets an assistant check mailbox IDs linked to a service and save a new login. It cannot retrieve, overwrite or remove passwords. Inbox and mail permissions alone grant no Vault access.
+The `vault:save` scope lets an assistant check mailbox IDs linked to a service and save a new login. It cannot retrieve, overwrite or remove passwords. Inbox and mail permissions alone grant no Vault access.
 
-Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Reuse one Streamable HTTP connection to https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). The initial scope is `inboxes:read`. See [agent permissions](https://eachid.dev/docs#agent-permissions) for additional scopes. Keep tokens out of prompts.
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Reuse one Streamable HTTP connection to https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Review all five [agent permissions](https://eachid.dev/docs#agent-permissions) together at sign-in. They include reading mail across the workspace, managing inboxes, preparing and verifying domains, and saving new logins. MCP has no deletion permission. Keep tokens out of prompts.
 
-**Codex users** should first merge the [Codex settings](https://eachid.dev/docs#codex-setup) without a resource override. For a new connection, run `codex mcp login eachid --scopes inboxes:read` before calling `list_identities`. An empty list confirms a working connection.
+**Codex users** should first merge the [Codex settings](https://eachid.dev/docs#codex-setup) without a resource override. For a new connection or to upgrade an older grant, run `codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save` before calling `list_identities`. An empty list confirms a working connection.
 
 Follow the [harness setup guide](https://eachid.dev/docs#harness-setup) for client settings. Use the authorization server from the MCP resource metadata, authorization code flow with S256 PKCE and the exact resource `https://api.eachid.dev/mcp`. Use the client's own Client ID Metadata Document (CIMD) when available or discover dynamic client registration (DCR). Both require user consent for workspace access. Never borrow another client's identity. Only approve a connection you initiated and recognize.
 
-For clients that wait for an authentication challenge on startup, set the HTTP header `EachID-Require-Auth: true`. This requests `inboxes:read` on initialization. Each workspace call still requires its own permission.
+For clients that wait for an authentication challenge on startup, set the HTTP header `EachID-Require-Auth: true`. This requests all five workspace permissions on initialization. Each workspace call still requires its own permission.
 
 ## Independent agent profile registration
 
