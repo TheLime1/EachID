@@ -5,9 +5,9 @@ test("an inbox link preserves the selected inbox at the sign-in gate", async ({
 }) => {
   const inbox = "d9ce8b44-40b5-4419-976a-3e176ee25c3f";
   await page.goto("/workspace?view=Messages&inbox=" + inbox);
-  await expect(
-    page.getByRole("button", { name: "Continue to workspace" }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "EachID home" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue to workspace" })).toHaveCount(0);
+  await expect(page.locator("html")).toHaveCSS("color-scheme", /dark/);
   await expect(page).toHaveURL(new RegExp("inbox=" + inbox));
 });
 

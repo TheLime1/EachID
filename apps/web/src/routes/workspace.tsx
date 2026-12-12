@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -57,7 +57,11 @@ function isSection(value: unknown): value is Section {
 const sectionNames = Object.keys(sections).filter(isSection);
 export const Route = createFileRoute("/workspace")({
   head: () => ({
-    meta: [{ name: "robots", content: "noindex, nofollow, noarchive" }],
+    meta: [
+      { title: "Workspace · EachID" },
+      { name: "robots", content: "noindex, nofollow, noarchive" },
+      { name: "theme-color", content: "#070809" },
+    ],
     links: [{ rel: "stylesheet", href: workspaceCss }],
   }),
   validateSearch: (s): WorkspaceSearch => {
@@ -105,32 +109,8 @@ const collectionTitles = {
 };
 function Workspace() {
   const hydrated = useHydrated();
-  const dashboard = Route.useSearch().view === "Overview";
   const key = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
-  const [open, setOpen] = useState(false);
-  if (
-    !hydrated ||
-    (!dashboard && !open && !sessionStorage.getItem("eachid.workspace.open"))
-  ) {
-    return (
-      <Gate>
-        <p>
-          Sign in to EachID to manage your agents, read their mail, and connect
-          your domains.
-        </p>
-        <button
-          type="button"
-          className="primary"
-          onClick={() => {
-            sessionStorage.setItem("eachid.workspace.open", "1");
-            setOpen(true);
-          }}
-        >
-          Continue to workspace <ArrowRight size={17} />
-        </button>
-      </Gate>
-    );
-  }
+  if (!hydrated) return <Gate />;
   if (!key) {
     return (
       <Gate>
@@ -141,7 +121,28 @@ function Workspace() {
     );
   }
   return (
-    <ClerkProvider publishableKey={key} afterSignOutUrl="/workspace">
+    <ClerkProvider
+      publishableKey={key}
+      afterSignOutUrl="/workspace"
+      appearance={{
+        variables: {
+          colorBackground: "#101113",
+          colorForeground: "#fafbf8",
+          colorNeutral: "#ffffff",
+          colorMuted: "#1a1c1e",
+          colorMutedForeground: "#a5a8ae",
+          colorInput: "#181a1d",
+          colorInputForeground: "#fafbf8",
+          colorBorder: "#313336",
+          colorPrimary: "#c0ff18",
+          colorPrimaryForeground: "#070809",
+          colorRing: "#c0ff18",
+          colorDanger: "#ff8989",
+          fontFamily: '"Geist Variable", sans-serif',
+          borderRadius: "0.65rem",
+        },
+      }}
+    >
       <Session />
     </ClerkProvider>
   );
@@ -150,21 +151,24 @@ function Session() {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const search = Route.useSearch();
   const returnTo = "/workspace?" + new URLSearchParams(search).toString();
-  useEffect(() => {
-    if (isSignedIn) sessionStorage.setItem("eachid.workspace.open", "1");
-  }, [isSignedIn]);
-  if (!isLoaded) {
-    return (
-      <Gate>
-        <p role="status">Connecting to EachID…</p>
-      </Gate>
-    );
-  }
+  if (!isLoaded) return <Gate />;
   if (!isSignedIn) {
     return (
       <Gate>
         <SignIn
           routing="hash"
+          withSignUp
+          appearance={{
+            elements: {
+              logoBox: { display: "none" },
+              cardBox: { boxShadow: "none", background: "transparent" },
+              card: { padding: "0 0 1.5rem", background: "transparent", boxShadow: "none" },
+              headerTitle: { fontFamily: "var(--display)", fontSize: "1.65rem", letterSpacing: "-0.045em" },
+              footer: { background: "transparent", padding: 0 },
+              socialButtonsBlockButton: { minHeight: "46px", backgroundColor: "#151619", border: "1px solid #303236" },
+              footerActionLink: { color: "#c0ff18" },
+            },
+          }}
           fallbackRedirectUrl={returnTo}
           signUpFallbackRedirectUrl={returnTo}
         />

@@ -4,14 +4,14 @@
 @import "@fontsource-variable/jetbrains-mono";
 
 :root {
-  color-scheme: light;
-  --bg: #f7f7f0;
-  --surface: #fffef8;
-  --ink: #172d24;
-  --green: #226445;
+  color-scheme: only dark;
+  --bg: #070809;
+  --surface: #131417;
+  --ink: #fafbf8;
+  --green: var(--lime);
   --lime: #c0ff18;
-  --line: #cdd4c9;
-  --muted: #53625a;
+  --line: #292b30;
+  --muted: #a0a3ad;
   --display: "Space Grotesk Variable", sans-serif;
   --mono: "JetBrains Mono Variable", monospace;
   font-family: "Geist Variable", sans-serif;

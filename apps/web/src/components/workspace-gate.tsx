@@ -1,28 +1,14 @@
-import { ArrowUpRight, LockKeyhole } from "lucide-react";
 import type { ReactNode } from "react";
-import { Brand } from "./brand";
 
-export function WorkspaceGate({ children }: { children: ReactNode }) {
+export function WorkspaceGate({ children }: { children?: ReactNode }) {
   return (
-    <div className="workspace-gate">
-      <header className="gate-top">
-        <Brand />
-        <a href="/docs">
-          Developer docs <ArrowUpRight size={15} />
+    <main className="workspace-gate">
+      <div className="gate-body">
+        <a className="gate-logo" href="/" aria-label="EachID home">
+          <img src="/images/eachid-logo.svg" width="52" height="52" alt="" />
         </a>
-      </header>
-      <main className="gate-main">
-        <div className="gate-card">
-          <div className="gate-body">
-            <div className="ws-kicker">
-              <LockKeyhole size={14} /> Personal workspace
-            </div>
-            <h1>Workspace access</h1>
-            {children}
-          </div>
-          <div className="gate-art" aria-hidden="true" />
-        </div>
-      </main>
-    </div>
+        {children ?? <p role="status">Connecting to EachID…</p>}
+      </div>
+    </main>
   );
 }

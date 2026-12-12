@@ -6,6 +6,7 @@ import { PublicSearchTool } from "../components/public-search-tool";
 export const Route = createRootRoute({
   head: () => ({
     meta: [
+      { name: "color-scheme", content: "only dark" },
       {
         charSet: "utf-8",
       },
