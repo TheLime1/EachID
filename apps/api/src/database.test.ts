@@ -4,6 +4,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { eq, inArray, or } from "drizzle-orm";
 import postgres from "postgres";
 import { fileURLToPath } from "node:url";
+import { loadBotKey, createBotIdentity } from "./web-bot-auth";
 import { createApp } from "./app";
 import { importVaultKey } from "./crypto";
 import * as schema from "./schema";
@@ -99,6 +100,27 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         .where(ownWorkspace);
     } finally {
       await sql.end();
+    }
+  });
+
+  test("concurrent API replicas recover one persistent encrypted site signing key", async () => {
+    const id = suffix + ".example.org";
+    const freshKek = () => importVaultKey(Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"));
+    const kek = await freshKek();
+    async function directory() {
+      const key = await loadBotKey(db, kek, id);
+      return createBotIdentity(key).directoryResponse().text();
+    }
+    try {
+      const [a, b] = await Promise.all([directory(), directory()]);
+      expect(a).toBe(b);
+      expect(await directory()).toBe(a);
+      const rows = await db.select().from(schema.botSigningKeys).where(eq(schema.botSigningKeys.id,id));
+      expect(rows).toHaveLength(1);
+      await expect(loadBotKey(db, await freshKek(), id)).rejects.toThrow();
+      expect(await directory()).toBe(a);
+    } finally {
+      await db.delete(schema.botSigningKeys).where(eq(schema.botSigningKeys.id,id));
     }
   });
 

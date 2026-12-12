@@ -1,3 +1,4 @@
+import { botDirectory, directoryPath } from "./bot-directory";
 import { profileAuthorization } from "@eachid/contracts/profile-auth";
 import { searchPublicDocs } from "./public-search";
 
@@ -204,6 +205,7 @@ export default {
         status: 405,
         headers: { Allow: "GET, HEAD" },
       });
+    if (url.pathname === directoryPath) return botDirectory(request);
     if (url.pathname === "/.well-known/oauth-authorization-server")
       return Response.json(profileAuthorization, { headers: publicHeaders });
     if (url.pathname === "/.well-known/oauth-protected-resource")

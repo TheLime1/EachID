@@ -51,6 +51,12 @@ Send `GET /.well-known/search?q=verify+domain` or use the HTTP `QUERY` method wi
 
 Request `Accept: text/markdown` on the homepage, `/docs`, or `/pricing`. Direct links are available for the [overview](https://eachid.dev/index.md), [guide](https://eachid.dev/developer.md), [authentication](https://eachid.dev/auth.md) and [pricing](https://eachid.dev/pricing.md). The `x-markdown-tokens` header estimates the response size in tokens.
 
+## Web Bot Auth
+
+EachID signs outbound agent requests with Ed25519. The [public JWKS](https://eachid.dev/.well-known/http-message-signatures-directory) includes the verification key. Match the signature’s key ID to the public key and verify the covered fields and expiration under [HTTP Message Signatures](https://www.rfc-editor.org/rfc/rfc9421.html).
+
+The documentation agent retrieves the blog index when asked for the latest posts. Domain verification uses signed DNS lookups. These signatures identify EachID. They grant no access to private inboxes.
+
 ## Billing
 
 Public documentation and agent profile registration are free. This release has no production checkout for machine payments.

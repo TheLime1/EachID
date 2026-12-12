@@ -1,6 +1,6 @@
 {
   "name": "EachID Documentation",
-  "description": "Ask for EachID's public developer guide, authentication instructions, domain verification steps or OpenAPI specification.",
+  "description": "Ask for EachID's public developer guide, authentication instructions, domain verification steps, OpenAPI specification or latest blog posts.",
   "supportedInterfaces": [
     { "url": "https://api.eachid.dev/a2a", "protocolBinding": "JSONRPC", "protocolVersion": "1.0" }
   ],
@@ -15,7 +15,7 @@
       "name": "Read EachID documentation",
       "description": "Request a public documentation topic and receive its text in a direct reply.",
       "tags": ["documentation", "EachID", "OpenAPI"],
-      "examples": ["How do I create an agent with an inbox?", "How do I verify a domain?", "How do I authenticate?", "Show me the OpenAPI specification."]
+      "examples": ["How do I create an agent with an inbox?", "How do I verify a domain?", "How do I authenticate?", "Show me the OpenAPI specification.", "List the latest blog posts."]
     }
   ]
 }

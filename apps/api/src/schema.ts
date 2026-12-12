@@ -22,6 +22,13 @@ const envelopeColumns = () => ({
   dataIv: text("data_iv").notNull(),
 });
 
+// Site identity is independent of workspace users and never exposed by the vault API.
+export const botSigningKeys = pgTable("bot_signing_keys", {
+  id: text().primaryKey(),
+  ...envelopeColumns(),
+  createdAt: createdAt(),
+});
+
 export const workspaces = pgTable("workspaces", {
   id: uuid().primaryKey().defaultRandom(),
   clerkOrganizationId: text("clerk_organization_id").unique(),

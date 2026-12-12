@@ -10,6 +10,7 @@ import { decryptValue, encryptValue } from "./crypto";
 import { domainRoutes, managedDomain } from "./domains";
 import { agentAccountRoutes } from "./agent-accounts";
 import { mcpRoutes, type McpAuth } from "./documentation-mcp";
+import { siteBot } from "./web-bot-auth";
 import { documentationAgentRoutes } from "./documentation-a2a";
 import { domainShop, type Shop } from "./domain-shop";
 import {
@@ -182,7 +183,10 @@ export function createApp({
   app.route("/", mcpRoutes(origins, async (userId, request) => workspaceApi.fetch(request, {
     session: { userId, orgId: null, orgRole: null },
   }), mcpAuth));
-  app.route("/", documentationAgentRoutes());
+  const bot = siteBot(db, kek);
+  // The public Worker serves this proof only at the canonical EachID origin.
+  app.get("/web-bot-auth/directory", bot.directoryResponse);
+  app.route("/", documentationAgentRoutes(bot.readBlog));
   app.route("/", agentAccountRoutes(db));
   const shopping = domainShop(db,kek,shop);
   app.route("/", shopping.webhook);
@@ -227,7 +231,7 @@ export function createApp({
     c.set("isPersonal", mode === "personal");
     await next();
   });
-  workspaceApi.route("/v1/domains", domainRoutes(db, fetch, entri));
+  workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri));
   workspaceApi.route("/v1/domain-shop", shopping.api);
 
   workspaceApi.post("/v1/agents", async (c) => {

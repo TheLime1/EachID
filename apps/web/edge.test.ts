@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import worker from "./edge";
+import { botDirectory } from "./bot-directory";
 
 const assets = {
   ASSETS: {
@@ -171,4 +172,62 @@ test("agent search finds comparisons in the public index", async () => {
     assets,
   );
   expect(await response.text()).toContain("/blog/eachid-vs-mailslurp");
+});
+
+test("the directory proxy preserves signed bytes and forwards no caller data", async () => {
+  const url =
+    "https://eachid.dev/.well-known/http-message-signatures-directory";
+  const headers = {
+    "Content-Type": "application/http-message-signatures-directory+json",
+    "Content-Digest": "sha-256=:dGVzdA==:",
+    "Signature-Input": 'sig1=("@authority";req "content-digest")',
+    Signature: "sig1=:dGVzdA==:",
+  };
+  const bytes = '{"keys":[ ]}\n';
+  for (const method of ["GET", "HEAD"]) {
+    const response = await botDirectory(
+      new Request(url + "?q=ignore", {
+        method,
+        headers: { Cookie: "private", Authorization: "private" },
+      }),
+      async (target, init) => {
+        expect(target).toBe("https://api.eachid.dev/web-bot-auth/directory");
+        expect(init.redirect).toBe("error");
+        expect(init.headers).toEqual({ Accept: headers["Content-Type"] });
+        return new Response(bytes, {
+          headers: { ...headers, "Set-Cookie": "private" },
+        });
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(method === "GET" ? bytes : "");
+    for (const [name, value] of Object.entries(headers))
+      expect(response.headers.get(name)).toBe(value);
+    expect(response.headers.get("set-cookie")).toBeNull();
+  }
+  expect(
+    (
+      await botDirectory(new Request(url), async () =>
+        Response.json({ keys: [] }),
+      )
+    ).status,
+  ).toBe(503);
+  expect(
+    (
+      await botDirectory(new Request(url), async () =>
+        Response.redirect("https://example.com"),
+      )
+    ).status,
+  ).toBe(503);
+  expect(
+    (
+      await worker.fetch(
+        new Request(url.replace("eachid.dev", "example.com")),
+        assets,
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (await worker.fetch(new Request(url, { method: "POST" }), assets)).status,
+  ).toBe(405);
 });

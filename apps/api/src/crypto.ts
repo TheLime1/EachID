@@ -14,7 +14,7 @@ export async function importVaultKey(base64: string) {
   ]);
 }
 
-type RecordKind = "vault" | "message" | "registrant";
+type RecordKind = "vault" | "message" | "registrant" | "web-bot-auth";
 function parameters(
   iv: Uint8Array<ArrayBuffer>,
   workspaceId: string,

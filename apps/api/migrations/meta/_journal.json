@@ -36,6 +36,13 @@
       "when": 1797079914950,
       "tag": "0004_inbox_colors",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797096255508,
+      "tag": "0005_web_bot_auth",
+      "breakpoints": true
     }
   ]
 }

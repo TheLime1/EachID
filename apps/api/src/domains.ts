@@ -232,7 +232,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     const { zone, record } = await domainSetup(row, true, resolve);
     if (!zone || !record.host) return c.json({ error: "DNS zone unknown. Use the manual TXT record." }, 409);
     try {
-      const url = await createConnectLink(entri, zone, { host: record.host, value: record.value }, resolve);
+      const url = await createConnectLink(entri, zone, { host: record.host, value: record.value });
       c.header("Cache-Control", "no-store");
       return c.json({ url });
     } catch {
