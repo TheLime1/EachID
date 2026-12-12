@@ -11,7 +11,8 @@ export async function botDirectory(
   // query parameters leave the Worker, even if the origin is unavailable.
   const upstream = await send("https://api.eachid.dev/web-bot-auth/directory", {
     method: "GET",
-    redirect: "error",
+    // This workerd version supports manual redirects. Reject every non-200 below.
+    redirect: "manual",
     signal: AbortSignal.timeout(5000),
     headers: { Accept: directoryType },
   }).catch(() => null);

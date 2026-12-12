@@ -192,7 +192,7 @@ test("the directory proxy preserves signed bytes and forwards no caller data", a
       }),
       async (target, init) => {
         expect(target).toBe("https://api.eachid.dev/web-bot-auth/directory");
-        expect(init.redirect).toBe("error");
+        expect(init.redirect).toBe("manual");
         expect(init.headers).toEqual({ Accept: headers["Content-Type"] });
         return new Response(bytes, {
           headers: { ...headers, "Set-Cookie": "private" },
