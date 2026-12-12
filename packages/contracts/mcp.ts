@@ -82,7 +82,7 @@ const tools = {
   },
   create_agent: {
     description:
-      "Create a mailbox on a verified domain. Consider an existing mailbox first. Use a new UUID per mailbox, reuse it on retries and forward the address to the returned forwardingAddress.",
+      "Create a mailbox on a domain with verified ownership and mail routing. Use up to 41 letters, digits, dots, underscores or hyphens before @. Reuse the UUID on retries. New addresses route automatically.",
     scope: "inboxes:write",
     schema: z.strictObject({
       name,
@@ -115,13 +115,13 @@ const tools = {
   },
   prepare_domain: {
     description:
-      "Create or retrieve a domain claim and its DNS setup instructions. Does not edit DNS.",
+      "Get ownership TXT, routing TXT, both MX records and the current mail servers. Replacing MX changes all mail on the hostname. Confirm with the owner first. Does not edit DNS.",
     scope: "domains:write",
     schema: z.strictObject({ name: z.string().trim().min(1).max(253) }),
   },
   verify_domain: {
     description:
-      "Check DNS ownership by domain ID and update verification status. Removing the TXT record can clear verification.",
+      "Check ownership and mail routing. Wait for both verifiedAt and routingVerifiedAt before creating inboxes. Missing records can clear verification.",
     scope: "domains:write",
     schema: z.strictObject({ id: z.uuid() }),
   },

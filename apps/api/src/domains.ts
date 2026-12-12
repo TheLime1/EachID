@@ -29,6 +29,7 @@ function domainView(row: typeof domains.$inferSelect) {
     name: row.name,
     createdAt: row.createdAt,
     verifiedAt: row.verifiedAt,
+    routingVerifiedAt: row.routingVerifiedAt,
     verification: {
       type: "TXT" as const,
       name: challengePrefix + row.name,
@@ -63,6 +64,13 @@ async function lookup(name: string, type: string, resolve: Resolver) {
   return data;
 }
 
+function txtValue(data: string) {
+  // DNS TXT values may span several character strings.
+  return /^(?:"[^"\\]*"\s*)+$/.test(data)
+    ? Array.from(data.matchAll(/"([^"]*)"/g), (part) => part[1]).join("")
+    : data;
+}
+
 export async function hasOwnershipProof(
   record: { name: string; value: string },
   resolve: Resolver = fetch,
@@ -71,12 +79,29 @@ export async function hasOwnershipProof(
   if (data.Status === 3) return false;
   return (data.Answer ?? []).some((answer) => {
     if (answer.type !== 16 || answer.name.toLowerCase().replace(/\.$/, "") !== record.name) return false;
-    // The resolver may return a TXT record as multiple quoted character strings.
-    const text = /^(?:"[^"\\]*"\s*)+$/.test(answer.data)
-      ? Array.from(answer.data.matchAll(/"([^"]*)"/g), (part) => part[1]).join("")
-      : answer.data;
-    return text === record.value;
+    return txtValue(answer.data) === record.value;
   });
+}
+
+const exchanges = ["mx1.forwardemail.net", "mx2.forwardemail.net"];
+type MailDomain = Pick<typeof domains.$inferSelect, "name" | "routeKey">;
+
+// This public routing key identifies the verified domain. Only the SMTP envelope
+// carries the mailbox name, so Bcc and multi-recipient deliveries remain distinct.
+export function routeValue(row: MailDomain) {
+  return `forward-email=/^([a-z0-9._-]+)$/:agent+${row.routeKey}-$1@${managedDomain}`;
+}
+
+export async function checkRouting(row: MailDomain, resolve: Resolver = fetch) {
+  const [mx, txt] = await Promise.all(["MX", "TXT"].map(type => lookup(row.name, type, resolve)));
+  const answers = (data: typeof mx, type: number) => (data.Status === 0 ? data.Answer ?? [] : [])
+    .filter(a => a.type === type && a.name.toLowerCase().replace(/\.$/, "") === row.name)
+    .map(a => a.data);
+  const currentMx = answers(mx, 15).map(v => v.toLowerCase().replace(/^\d+\s+/, "").replace(/\.$/, ""));
+  const rules = answers(txt, 16).map(txtValue).filter(v => /^forward-email(?:-site-verification)?=/i.test(v));
+  const conflict = currentMx.some(v => !exchanges.includes(v)) || rules.some(v => v !== routeValue(row));
+  const ready = !conflict && exchanges.every(v => currentMx.includes(v)) && rules.includes(routeValue(row));
+  return { currentMx, status: conflict ? "conflict" : ready ? "ready" : "pending" } as const;
 }
 
 function dnsProvider(zone: string | null, nameservers: string[]) {
@@ -115,13 +140,25 @@ export async function domainSetup(row: typeof domains.$inferSelect, configured =
     // The absolute TXT name still works when the public resolver is temporarily unavailable.
   }
   const host = zone ? proof.name.slice(0, -(zone.length + 1)) : null;
+  const mailHost = zone === row.name ? "@" : zone ? row.name.slice(0, -(zone.length + 1)) : row.name;
+  const routing = await checkRouting(row, resolve).catch(() => ({ status: "unavailable" as const, currentMx: [] }));
   return {
     zone, nameservers, provider: dnsProvider(zone, nameservers),
     record: { ...proof, host, ttl: "Automatic" as const },
     automatic: configured && Boolean(zone) && !row.verifiedAt,
-    routing: row.verifiedAt
-      ? { status: "forwarding_required" as const, message: "Create an inbox, then forward that address through your current mail provider to its EachID forwarding address." }
-      : { status: "unverified" as const, message: "Publish the TXT record and verify ownership before creating a custom inbox." },
+    routing: {
+      ...routing,
+      records: [
+        { type: "TXT", host: mailHost, name: row.name, value: routeValue(row) },
+        ...exchanges.map(value => ({ type: "MX", host: mailHost, name: row.name, value, priority: 0 })),
+      ],
+      message: {
+        ready: "Mail records match. Verify DNS to activate all inboxes.",
+        conflict: "Existing mail routing detected. Changing MX moves all mail on this hostname. Use a dedicated subdomain to keep other mail separate.",
+        pending: "Publish the routing TXT and both MX records for this hostname.",
+        unavailable: "DNS lookup failed. Retry before making changes.",
+      }[routing.status],
+    },
   };
 }
 
@@ -224,18 +261,20 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     if (!row) return c.json({ error: "Domain not found" }, 404);
     if (row.name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 422);
     let proven: boolean;
+    let mailReady = false;
     try {
       proven = await hasOwnershipProof(domainView(row).verification, resolve);
+      if (proven) mailReady = (await checkRouting(row, resolve)).status === "ready";
     } catch {
       return c.json({ error: "DNS resolver unavailable; retry verification" }, 503);
     }
     if (!proven) {
-      if (row.verifiedAt) await db.update(domains).set({ verifiedAt: null }).where(owned);
+      if (row.verifiedAt) await db.update(domains).set({ verifiedAt: null, routingVerifiedAt: null }).where(owned);
       return c.json({ error: "The expected TXT record was not found" }, 409);
     }
     try {
       const [verified] = await db.update(domains)
-        .set({ verifiedAt: new Date() }).where(owned).returning();
+        .set({ verifiedAt: new Date(), routingVerifiedAt: mailReady ? new Date() : null }).where(owned).returning();
       if (!verified) return c.json({ error: "Domain not found" }, 404);
       return c.json(domainView(verified));
     } catch (error) {

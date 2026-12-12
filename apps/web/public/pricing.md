@@ -13,4 +13,4 @@ Workspace pricing has not been announced. Check [pricing](https://eachid.dev/pri
 
 ## Your own domain
 
-Every new agent needs an address on a domain you control. [Verify the domain](https://eachid.dev/docs#verify-a-domain) with a TXT record, then forward only the mailboxes you choose. Multiple agents can use the same verified domain.
+[Connect a domain or subdomain](https://eachid.dev/docs#verify-a-domain) once. After verification, all new inboxes on that hostname receive mail without additional setup.

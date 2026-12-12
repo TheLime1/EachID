@@ -347,7 +347,7 @@ function Panel({
             api={api}
             getToken={getToken}
             domain={domain}
-            verifiedDomains={domains.data?.filter((d) => d.verifiedAt).map((d) => d.name)}
+            verifiedDomains={domains.data?.filter((d) => d.verifiedAt && d.routingVerifiedAt).map((d) => d.name)}
             onSaved={async () => {
               await queries[view].refetch();
               if (view === "Agents")
@@ -392,13 +392,6 @@ function Panel({
                     <DirectoryTag agent={i} />
                     <p className="ws-address">{i.email}</p>
                     {i.agent !== i.name && <p>Agent label · {i.agent}</p>}
-                    {i.forwardingAddress && (
-                      <p>
-                        Forwarding destination for <strong>{i.email}</strong>
-                        {" · "}
-                        <code>{i.forwardingAddress}</code>.
-                      </p>
-                    )}
                     <Link
                       className="ws-link"
                       to="/workspace"

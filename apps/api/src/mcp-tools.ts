@@ -34,6 +34,8 @@ const publicErrors = new Set([
   "Invalid service name or website",
   "Choose a verified domain in your workspace",
   "Verify this domain in your workspace first",
+  "Verify the domain mail records before creating an inbox",
+  "Use up to 41 letters, digits, dots, underscores or hyphens for the mailbox name",
   "Address already in use",
   "Message not found",
   "Idempotency-Key was used for a different agent request",

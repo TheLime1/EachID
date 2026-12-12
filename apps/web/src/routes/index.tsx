@@ -62,7 +62,7 @@ const features = [
   {
     Icon: Globe2,
     title: "Agent domains",
-    text: "Verify your domain with a TXT record and forward only the addresses your agents use.",
+    text: "Set up mail routing once for your domain. New inboxes work without another DNS change.",
     href: "#domains",
     preview: (
       <>

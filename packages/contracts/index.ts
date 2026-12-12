@@ -40,7 +40,6 @@ export const identitySchema = z.object({
   agent: z.string(),
   color: z.enum(inboxColors).optional(),
   domain: z.string(),
-  forwardingAddress: z.email().nullable().optional(),
 });
 export type Identity = z.infer<typeof identitySchema>;
 export const identities = identitySchema.array().parse([

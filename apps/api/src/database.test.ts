@@ -200,6 +200,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const claim = await (await personal("/v1/domains", "owner", "POST", {name: hostname})).json();
     expect((await create("owner", "Project")).status).toBe(422);
     await db.update(domains).set({verifiedAt: new Date()}).where(eq(domains.id, claim.id));
+    expect((await create("owner", "Project")).status).toBe(422);
+    await db.update(domains).set({routingVerifiedAt: new Date()}).where(eq(domains.id, claim.id));
     const responses = await Promise.all([create("owner", "Project"), create("no-org", "Project")]);
     expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
     const [agent, duplicate] = await Promise.all(responses.map((r) => r.json()));
@@ -209,7 +211,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(duplicate).toEqual(agent);
     const identity = agent;
     expect(identity).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime",
-      domain: hostname, email: "project@" + hostname, forwardingAddress: `agent+${agent.id}@inbox.eachid.dev` });
+      domain: hostname, email: "project@" + hostname });
     expect((await create("owner", "Different")).status).toBe(409);
     expect((await request("/v1/agents", "owner", "POST", {name: "Project", email: agent.email, color: "pink"}, { "Idempotency-Key": key })).status).toBe(409);
     expect(await (await personal("/v1/identities", "member")).json()).toEqual([]);
@@ -303,7 +305,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await (await tool(full, "create_agent", {name:"Studio",idempotencyKey:args.idempotencyKey})).json()).error.code).toBe(-32602);
     expect((await run("create_agent",args)).isError).toBe(true);
     const claim = await (await request("/v1/domains","owner","POST",{name},{})).json();
-    await db.update(domains).set({verifiedAt:new Date()}).where(eq(domains.id,claim.id));
+    await db.update(domains).set({verifiedAt:new Date(),routingVerifiedAt:new Date()}).where(eq(domains.id,claim.id));
     const agent=await data("create_agent",args);
     expect(await data("create_agent",args)).toEqual(agent);
     expect(agent.inboxUrl).toContain(agent.id);
@@ -382,10 +384,10 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(
       (await request("/v1/identities", "owner", "POST", newIdentity)).status,
     ).toBe(422);
-    await db
+    const [route] = await db
       .update(domains)
-      .set({ verifiedAt: new Date() })
-      .where(eq(domains.id, domainId));
+      .set({ verifiedAt: new Date(), routingVerifiedAt: new Date() })
+      .where(eq(domains.id, domainId)).returning();
     expect(
       (await request("/v1/identities", "other", "POST", newIdentity)).status,
     ).toBe(422);
@@ -403,7 +405,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(alternate.status).toBe(201);
     const secondMailbox = await alternate.json();
     expect(identity.color).toBe("orange");
-    expect(identity.forwardingAddress).toBe(`agent+${identity.id}@inbox.eachid.dev`);
+    expect(identity.forwardingAddress).toBeUndefined();
+    expect(route.routeKey).toMatch(/^[a-f0-9]{16}$/);
     expect(await (await request("/v1/identities", "other")).json()).toEqual([]);
     expect(
       (await request("/v1/identities/" + identity.id, "other", "DELETE"))
@@ -459,7 +462,15 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       .where(eq(messages.id, messageId));
     expect(JSON.stringify(stored)).not.toContain(mail.text);
     const forwarded = { ...mail, sender: "SRS0=abc=XY=example.test=sender@forwarder.test",
-      recipient: identity.forwardingAddress, deliveryId: "c".repeat(64) };
+      recipient: `agent+${route.routeKey}-inbox@inbox.eachid.dev`, deliveryId: "c".repeat(64) };
+    for (const recipient of [`agent+${route.routeKey}-typo@inbox.eachid.dev`, "agent+0000000000000000-inbox@inbox.eachid.dev", `agent+${identity.id}@inbox.eachid.dev`]) {
+      expect((await request("/internal/email", ingestSecret, "POST", { ...forwarded, recipient })).status).toBe(404);
+    }
+    expect((await request("/internal/email", ingestSecret, "POST", {
+      ...forwarded, recipient: `agent+${route.routeKey}-second@inbox.eachid.dev`,
+    })).status).toBe(201);
+    const secondMessages = await (await request("/v1/messages?inbox=" + secondMailbox.id, "owner")).json();
+    expect(secondMessages.map((m: {recipient:string}) => m.recipient)).toEqual([secondMailbox.email]);
     expect((await request("/internal/email", ingestSecret, "POST", { ...forwarded, sender: "sender\r\nBcc: other@example.test" })).status).toBe(400);
     expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(201);
     expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(200);

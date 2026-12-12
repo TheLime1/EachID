@@ -61,14 +61,6 @@
           "domain": {
             "type": "string"
           },
-          "forwardingAddress": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "email",
-            "description": "For a domain you connected, forward this inbox to the returned destination at your mail provider."
-          },
           "color": {
             "$ref": "#/components/schemas/InboxColor"
           }
@@ -78,8 +70,7 @@
           "name",
           "email",
           "agent",
-          "domain",
-          "forwardingAddress"
+          "domain"
         ],
         "example": {
           "name": "Research",
@@ -87,8 +78,7 @@
           "color": "teal",
           "id": "58a33c5c-133e-4f10-8f8c-96092c598c74",
           "agent": "Research",
-          "domain": "mail.example.com",
-          "forwardingAddress": "inbound-73@example.net"
+          "domain": "mail.example.com"
         }
       },
       "Domain": {
@@ -135,6 +125,14 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "routingVerifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Timestamp of successful routing verification. Both verification timestamps are required to create inboxes."
           }
         },
         "required": [
@@ -142,7 +140,8 @@
           "name",
           "verifiedAt",
           "verification",
-          "createdAt"
+          "createdAt",
+          "routingVerifiedAt"
         ],
         "example": {
           "id": "a2473507-92cc-4a95-bff9-5b5e18634136",
@@ -153,7 +152,8 @@
             "name": "_eachid.mail.example.com",
             "value": "eachid-verification=example-only"
           },
-          "createdAt": "2026-04-02T11:05:00Z"
+          "createdAt": "2026-04-02T11:05:00Z",
+          "routingVerifiedAt": null
         }
       },
       "Message": {
@@ -812,20 +812,42 @@
     },
     "/v1/domains/{id}": {
       "parameters": [
-        { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       ],
       "delete": {
         "operationId": "removeDomain",
-        "tags": ["Domains"],
+        "tags": [
+          "Domains"
+        ],
         "summary": "Remove a domain connection",
         "description": "Removes a pending or verified domain that you connected and that has no mailboxes. External DNS records stay unchanged. Reconnecting issues a new TXT challenge.",
         "responses": {
-          "204": { "description": "Connection removed" },
-          "400": { "$ref": "#/components/responses/InvalidInput" },
-          "401": { "$ref": "#/components/responses/InvalidSession" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "description": "No such domain in this workspace" },
-          "409": { "description": "The domain has mailboxes or is reserved." }
+          "204": {
+            "description": "Connection removed"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No such domain in this workspace"
+          },
+          "409": {
+            "description": "The domain has mailboxes or is reserved."
+          }
         }
       }
     },
@@ -842,8 +864,8 @@
         }
       ],
       "post": {
-        "summary": "Verify the TXT challenge",
-        "description": "Checks the TXT record for your domain. Missing proof clears verification. A DNS outage leaves the status unchanged.",
+        "summary": "Verify ownership and mail routing",
+        "description": "Checks the ownership TXT, routing TXT and both exclusive MX targets. Missing ownership clears both timestamps. Missing or conflicting routing clears routingVerifiedAt. Resolver outages leave the previous result unchanged.",
         "responses": {
           "200": {
             "description": "Success",
@@ -920,7 +942,7 @@
           "Domains"
         ],
         "summary": "Get DNS setup instructions",
-        "description": "Looks up the authoritative DNS zone and provider. The absolute TXT name is available when provider discovery fails. Custom inboxes receive through their per-address mail forward.",
+        "description": "Returns ownership and mail routing records for the whole hostname. Review current mail servers before replacing MX.",
         "responses": {
           "200": {
             "description": "Workspace domain setup",
@@ -1003,17 +1025,59 @@
                       "properties": {
                         "status": {
                           "enum": [
-                            "unverified",
-                            "forwarding_required"
+                            "ready",
+                            "pending",
+                            "conflict",
+                            "unavailable"
                           ]
                         },
                         "message": {
                           "type": "string"
+                        },
+                        "currentMx": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "records": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "type",
+                              "host",
+                              "value"
+                            ],
+                            "properties": {
+                              "type": {
+                                "enum": [
+                                  "TXT",
+                                  "MX"
+                                ]
+                              },
+                              "host": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              },
+                              "priority": {
+                                "type": "integer"
+                              }
+                            }
+                          }
                         }
                       },
                       "required": [
                         "status",
-                        "message"
+                        "message",
+                        "currentMx",
+                        "records"
                       ]
                     }
                   },
@@ -1657,7 +1721,7 @@
     "/v1/agents": {
       "post": {
         "summary": "Create a personal agent and its inbox",
-        "description": "Create an agent at an address on a domain verified in your workspace. Forward the address to the returned forwardingAddress. Reuse the same Idempotency-Key on retries.",
+        "description": "Create an agent on a domain with verified ownership and mail routing. Use up to 41 letters, digits, dots, underscores or hyphens before @. Reuse the same Idempotency-Key on retries.",
         "tags": [
           "Agents"
         ],
@@ -1753,7 +1817,7 @@
   "tags": [
     {
       "name": "Domains",
-      "description": "Connect a hostname you control. Publish the returned TXT record and verify ownership before creating an inbox."
+      "description": "Connect a hostname you control. Publish both TXT and both MX records, then verify DNS before creating an inbox."
     },
     {
       "name": "Agents",

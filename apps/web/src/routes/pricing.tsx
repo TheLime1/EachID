@@ -42,11 +42,11 @@ const offerings = [
     Icon: Globe2,
     status: "Your own domain",
     description:
-      "Keep your current mail provider. Connect a domain or subdomain you control and choose which addresses reach EachID.",
+      "Connect a domain or dedicated subdomain once. Every new mailbox shares the same mail records.",
     features: [
       "Custom email addresses for agents",
       "Ownership verification with a TXT record",
-      "Per-address email forwarding",
+      "Automatic routing for every inbox",
       "Multiple inboxes on the same domain",
     ],
     link: "/#domains",
@@ -61,7 +61,7 @@ const questions = [
   ],
   [
     "Can I keep my current mail provider?",
-    "Yes. Verify your domain using a DNS TXT record, then forward the specific addresses you want to use with EachID. Your other addresses can keep receiving mail as usual.",
+    "Use a dedicated subdomain like agents.example.com to keep your main domain’s mail provider. Changing MX records moves all incoming mail for the selected hostname.",
   ],
   [
     "Can I use a subdomain?",

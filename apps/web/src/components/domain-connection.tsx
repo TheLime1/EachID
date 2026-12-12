@@ -22,11 +22,18 @@ export type Domain = {
   id: string;
   name: string;
   verifiedAt: string | null;
+  routingVerifiedAt: string | null;
   mailboxCount?: number;
   verification: { name: string; value: string };
 };
 type Setup = {
   automatic: boolean;
+  routing: {
+    status: "ready" | "pending" | "conflict" | "unavailable";
+    currentMx: string[];
+    message: string;
+    records: { type: "TXT" | "MX"; name: string; host: string; value: string; priority?: number }[];
+  };
   cloudflare?: boolean;
   zone: string | null;
   provider: { name: string; settingsUrl: string | null };
@@ -81,7 +88,8 @@ export function DomainConnection({
   getToken: TokenProvider;
 }) {
   const verified = Boolean(domain.verifiedAt);
-  const [open, setOpen] = useState(!verified);
+  const active = verified && Boolean(domain.routingVerifiedAt);
+  const [open, setOpen] = useState(!active);
   const [busy, setBusy] = useState<Mode>();
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -99,6 +107,8 @@ export function DomainConnection({
     queryFn: () => workspaceRequest<Setup>(api, getToken, path + "/setup"),
   });
   const provider = setup.data?.provider;
+  const routing = setup.data?.routing;
+  const ready = active && (!routing || routing.status === "ready");
   const host = setup.data?.record.host;
   const cloudflare =
     setup.data?.cloudflare && location.origin === "https://eachid.dev";
@@ -112,7 +122,9 @@ export function DomainConnection({
     const task = {
       domain: domain.name,
       action:
-        "Add this TXT record at the authoritative DNS provider and preserve existing records.",
+        "Configure mail once for this exact hostname. Add both TXT records and both MX records. Get approval before replacing any current mail service. Preserve unrelated DNS. Verify ownership and routing before creating inboxes.",
+      mailRecords: routing?.records,
+      currentMx: routing?.currentMx,
       zone: setup.data?.zone ?? null,
       provider: provider ?? null,
       dnsRecord: {
@@ -200,9 +212,12 @@ export function DomainConnection({
             );
           else setNotice("TXT record added. Waiting for public DNS.");
         }
-        await request("/verify");
-        setNotice("");
-        setOpen(false);
+        const updated = await request<Domain>("/verify");
+        await client.invalidateQueries({ queryKey: ["domain-setup", domain.id] });
+        setNotice(updated.routingVerifiedAt
+          ? "Mail routing verified. All inboxes on this domain share this setup."
+          : "Ownership verified. Complete the mail records below, then check DNS again.");
+        setOpen(!updated.routingVerifiedAt);
       }
       await client.invalidateQueries({ queryKey: ["domains"] });
     } catch (e) {
@@ -215,7 +230,7 @@ export function DomainConnection({
       );
       if (mode === "finish" || mode === "cloudflare" || mode === "connect")
         setManual(true);
-      if (mode === "delete")
+      if (mode === "delete" || mode === "verify" || mode === "finish")
         await client.invalidateQueries({ queryKey: ["domains"] });
     } finally {
       setBusy(undefined);
@@ -240,7 +255,7 @@ export function DomainConnection({
   }, [domain.id, verified]);
 
   useEffect(() => {
-    if (!checkOnReturn || verified || busy) return;
+    if (!checkOnReturn || busy) return;
     const check = () => void action("verify");
     window.addEventListener("focus", check, { once: true });
     return () => window.removeEventListener("focus", check);
@@ -260,13 +275,13 @@ export function DomainConnection({
         <div className="domain-label">
           <h3>{domain.name}</h3>
           <div className="domain-status">
-            {verified ? (
+            {ready ? (
               <span className="dns-ok">
-                <CircleCheck size={13} /> Verified
+                <CircleCheck size={13} /> Mail configured
               </span>
             ) : (
               <span className="dns-pending">
-                <Clock3 size={13} /> Pending verification
+                <Clock3 size={13} /> {verified ? "Mail setup needed" : "Pending verification"}
               </span>
             )}
             {verified && (
@@ -278,7 +293,7 @@ export function DomainConnection({
           </div>
         </div>
         <div className="domain-controls">
-          {verified && (
+          {ready && (
             <Link
               className="secondary"
               to="/workspace"
@@ -293,7 +308,7 @@ export function DomainConnection({
             aria-controls={"dns-" + domain.id}
             onClick={() => setOpen(!open)}
           >
-            {verified ? "Forwarding" : "DNS setup"} <ChevronDown size={15} />
+            DNS setup <ChevronDown size={15} />
           </button>
           {canRemove && (
             <button
@@ -344,38 +359,9 @@ export function DomainConnection({
       ) : (
         open && (
           <div className="dns-setup" id={"dns-" + domain.id}>
-            {verified ? (
-              <>
-                <strong>Forward incoming mail</strong>
-                <p>
-                  At your mail provider, forward each mailbox to the destination
-                  shown under Agents.
-                </p>
-                {provider?.name === "Namecheap" &&
-                  setup.data?.zone === domain.name && (
-                    <a
-                      className="ws-link"
-                      target="_blank"
-                      rel="noreferrer"
-                      href={
-                        "https://ap.www.namecheap.com/domains/domaincontrolpanel/" +
-                        domain.name +
-                        "/domain"
-                      }
-                    >
-                      Open Namecheap Redirect Email <ArrowUpRight size={15} />
-                    </a>
-                  )}
-                {inUse && (
-                  <small>
-                    Remove all mailboxes before disconnecting this domain.
-                  </small>
-                )}
-              </>
-            ) : (
-              <>
+            <>
                 <div className="dns-top">
-                  <strong>Verify ownership</strong>
+                  <strong>1. Verify ownership {verified && "✓"}</strong>
                   <span>
                     {setup.isLoading
                       ? "Checking DNS…"
@@ -455,36 +441,49 @@ export function DomainConnection({
                         </dl>
                       </details>
                     )}
-                    <div className="dns-actions">
-                      {provider?.settingsUrl && (
-                        <a
-                          className="secondary"
-                          href={provider.settingsUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={() => setCheckOnReturn(true)}
-                        >
-                          Open{" "}
-                          {provider.name === "Namecheap"
-                            ? "Namecheap Advanced DNS"
-                            : provider.name + " DNS"}{" "}
-                          <ArrowUpRight size={14} />
-                        </a>
-                      )}
-                      <button className="ws-link" onClick={copyInstructions}>
-                        <Bot size={16} /> Copy for agent
-                      </button>
-                      <small role="status">{copied}</small>
-                    </div>
-                    {setup.error && (
-                      <small>
-                        Provider lookup failed. Use the full TXT name above.
-                      </small>
-                    )}
                   </>
                 )}
+                <div className="dns-top dns-routing-title">
+                  <strong>2. Route incoming mail</strong>
+                  <span>{routing?.status === "ready" ? "Records found" : "Once per domain"}</span>
+                </div>
+                <p>Forward Email receives all mail for <strong>{domain.name}</strong> and routes it to EachID. Only addresses you create receive messages. Use a dedicated subdomain to keep existing email separate.</p>
+                {routing ? (
+                  <>
+                    {routing.status !== "ready" && (
+                      <p className="dns-routing-info">
+                        {routing.message} {routing.currentMx.length > 0 && "Current MX: " + routing.currentMx.join(", ")}
+                      </p>
+                    )}
+                    <p>{provider?.name === "Namecheap"
+                      ? "Add the routing TXT under Advanced DNS → Host Records. For the root domain, choose Mail Settings → Custom MX and save both mail servers."
+                      : "Add the routing TXT, then replace the MX records on this hostname with both servers below. Keep all unrelated DNS records."}</p>
+                    {routing.records.map(record => (
+                      <dl key={record.value} className="dns-fields">
+                        <div><dt>Type</dt><dd>{record.type}</dd></div>
+                        <CopyRecord label="Host" value={record.host} />
+                        <CopyRecord label={record.type === "TXT" ? "Routing TXT" : "Mail server"} value={record.value} />
+                        <div><dt>{record.type === "TXT" ? "TTL" : "Priority"}</dt><dd>{record.priority ?? "Automatic"}</dd></div>
+                      </dl>
+                    ))}
+                  </>
+                ) : setup.isLoading ? <p>Checking mail records…</p> : (
+                  <button className="secondary" onClick={() => void setup.refetch()}>Retry DNS lookup</button>
+                )}
+                <div className="dns-actions">
+                  {provider?.settingsUrl && (
+                    <a className="secondary" href={provider.settingsUrl} target="_blank" rel="noreferrer"
+                      onClick={() => setCheckOnReturn(true)}>
+                      Open {provider.name === "Namecheap" ? "Namecheap Advanced DNS" : provider.name + " DNS"} <ArrowUpRight size={14} />
+                    </a>
+                  )}
+                  {routing && <button className="ws-link" onClick={copyInstructions}>
+                    <Bot size={16} /> Copy for agent
+                  </button>}
+                  <small role="status">{copied}</small>
+                </div>
                 <div className="dns-check">
-                  <span>Leave the TXT record in place after verification.</span>
+                  <span>Keep both TXT and both MX records in place.</span>
                   <button
                     className={automatic && !manual ? "secondary" : "primary"}
                     disabled={!!busy}
@@ -496,8 +495,7 @@ export function DomainConnection({
                       : "Verify DNS"}
                   </button>
                 </div>
-              </>
-            )}
+            </>
           </div>
         )
       )}

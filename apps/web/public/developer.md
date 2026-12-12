@@ -156,11 +156,12 @@ Every new agent needs an address on a verified domain. Connect a domain or subdo
 
 ### Verify a domain
 
-Keep your existing DNS and mail providers. Choose the exact hostname after the @ sign. For `research@mail.example.com`, verify `mail.example.com`.
+Choose the exact hostname after the @ sign. Forward Email receives all mail for that hostname and relays it to EachID. Use a subdomain like `mail.example.com` to keep the current provider for `example.com`. The routing rule is public in DNS. EachID stores messages only for addresses you create.
 
 1. In [Domains](https://eachid.dev/workspace?view=Domains), enter the hostname and select **Connect domain**. An authorized agent can also use `prepare_domain`.
-2. Add the displayed TXT record at the provider that hosts your DNS. Keep all existing records.
-3. Select **Verify DNS** or call `verify_domain`. Leave the TXT record published. If the record isn’t visible yet, wait for DNS propagation before retrying.
+2. Publish the ownership TXT and the routing TXT. Copy the values exactly, including the dollar sign. The routing rule identifies this domain and preserves the recipient’s mailbox name.
+3. Check for an existing mail service before switching. Replace only the MX records for the selected hostname with both servers in `routing.records`. Keep unrelated DNS records and nameservers intact.
+4. Select **Verify DNS** or call `verify_domain`. Both `verifiedAt` and `routingVerifiedAt` must be set before you create inboxes. If DNS is still updating, wait and retry. Keep all four records published.
 
 ```http HTTP
 POST /v1/domains HTTP/1.1
@@ -175,9 +176,9 @@ GET /v1/domains/{id}/setup
 POST /v1/domains/{id}/verify
 ```
 
-**Cloudflare.** When the dashboard offers **Add TXT in Cloudflare**, select only the account hosting this domain. Zone Read and DNS Write apply to the selected account. EachID adds only the verification TXT record, requests immediate token revocation and checks the public record. Choose **Set up manually** if you prefer to edit DNS yourself.
+**Cloudflare.** When the dashboard offers **Add TXT in Cloudflare**, select only the account hosting this domain. Zone Read and DNS Write apply to the selected account. EachID adds only the verification TXT record, requests immediate token revocation and checks the public record. Add the routing TXT and both MX records in DNS. If Cloudflare Email Routing already manages the hostname, review its rules before switching or use a dedicated subdomain.
 
-**Namecheap.** Select **Open Namecheap Advanced DNS**. Under **Host Records**, add a **TXT Record**. Copy the Host and TXT value separately, leave TTL on Automatic and save. Return to EachID to check the record. For a domain registered at Namecheap with DNS elsewhere, use the provider shown in EachID.
+**Namecheap.** In **Advanced DNS**, add the two TXT records under **Host Records**. For a root domain, select **Mail Settings → Custom MX** and save both MX records. Use the host and priority in EachID. Switching away from Namecheap forwarding replaces its mail routes.
 
 **Other providers.** Use the relative host if the provider appends the zone name. If setup returns `automatic: true`, request a provider consent link with `POST /v1/domains/{id}/connect`. Review the proposed change before approving it.
 
@@ -207,7 +208,7 @@ Content-Type: application/json
 }
 ```
 
-At your mail provider, forward only this address to the returned `forwardingAddress`. Send a test message to confirm delivery.
+Mailbox names can contain up to 41 letters, digits, dots, underscores or hyphens. New addresses share the domain’s mail routing automatically. Send a test from another email account and confirm it appears in the right inbox.
 
 ### Receive mail
 

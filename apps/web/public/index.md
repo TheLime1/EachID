@@ -9,7 +9,7 @@ agent:
 
 ## About EachID
 
-Connect a domain you control and verify ownership with a DNS TXT record. In **Agents**, choose a mailbox name and your verified domain. Forward that address through your existing mail provider.
+Set up a dedicated domain or subdomain in **Domains**. Verify both TXT records and both MX records once. Create addresses in **Agents** without adding forwarding rules.
 
 One assistant can manage many mailboxes. Reuse an address across different services or create a separate mailbox when needed. [Vault](https://eachid.dev/docs#vault) stores one login per service per mailbox.
 

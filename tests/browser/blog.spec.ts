@@ -60,9 +60,8 @@ test("mobile readers can filter and open comparisons", async ({ page }) => {
   await expect(page.locator("a.story")).toHaveCount(4);
   await page.getByRole("link", { name: /EachID vs AgentMail/ }).click();
   await expect(page.locator("h1")).toContainText("EachID vs AgentMail");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    360,
-  );
+  // The client-side navigation can render the heading before the article stylesheet loads.
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await expect(page.locator("table")).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Markdown", exact: true }),

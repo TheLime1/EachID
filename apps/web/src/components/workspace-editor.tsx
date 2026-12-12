@@ -84,7 +84,7 @@ export function WorkspaceEditor({
           createAttempt.current.key,
         );
         createAttempt.current = null;
-        setNotice(identity.email + " is in your workspace. At your mail provider, forward this address to the destination below.");
+        setNotice(identity.email + " is ready to receive mail. No additional DNS changes are needed.");
       } else {
         if (view === "Vault") {
           const service = accountService(String(values.service));
@@ -131,7 +131,7 @@ export function WorkspaceEditor({
       </div>
       {view === "Agents" && !canCreate && verifiedDomains && (
         <>
-          <p>Connect and verify a domain you control before creating an inbox.</p>
+          <p>Verify ownership and mail routing once in Domains before creating an inbox.</p>
           <Link className="primary" to="/workspace" search={{ view: "Domains" }}>
             Set up a domain
           </Link>
@@ -170,9 +170,9 @@ export function WorkspaceEditor({
               <ColorPicker />
               <label>
                 Mailbox name
-                <input name="localPart" required maxLength={64} placeholder="research"
+                <input name="localPart" required maxLength={41} placeholder="research"
                   autoCapitalize="none" autoComplete="off" spellCheck={false}
-                  pattern="[^@\s]+" title="Enter the part before the @ sign" />
+                  pattern="[a-zA-Z0-9._\-]+" title="Use letters, digits, dots, underscores or hyphens" />
               </label>
               <label>
                 Domain

@@ -77,6 +77,8 @@ export const domains = pgTable(
       .references(() => workspaces.id),
     name: text().notNull(),
     challenge: text().notNull(),
+    routeKey: text("route_key").notNull().unique().default(sql`left(md5(gen_random_uuid()::text), 16)`),
+    routingVerifiedAt: timestamp("routing_verified_at", { withTimezone: true }),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     createdAt: createdAt(),
   },

@@ -100,7 +100,6 @@ const identityView = {
   agent: identities.agent,
   color: identities.color,
   domain: sql<string>`split_part(${identities.email}, '@', 2)`,
-  forwardingAddress: sql<string | null>`case when ${identities.domainId} is not null then 'agent+' || ${identities.id}::text || ${"@" + managedDomain} end`,
 };
 const vaultMetadata = {
   id: vaultEntries.id,
@@ -266,16 +265,20 @@ export function createApp({
     requestKey?: string,
   ) {
     const workspaceId = c.get("workspaceId");
-    const host = data.email.split("@")[1];
+    const [local, host] = data.email.split("@");
     if (host === managedDomain)
       return c.json({ error: "Choose a verified domain in your workspace" }, 422);
+    // "agent+" + 16 hex characters + "-" leaves 41 octets in the SMTP local part.
+    if (!/^[a-z0-9._-]{1,41}$/.test(local))
+      return c.json({ error: "Use up to 41 letters, digits, dots, underscores or hyphens for the mailbox name" }, 422);
 
     const result = await db.transaction(async (tx) => {
       // Hold verification stable until the mailbox is committed.
-      const [domain] = await tx.select({ id: domains.id }).from(domains)
+      const [domain] = await tx.select({ id: domains.id, ready: domains.routingVerifiedAt }).from(domains)
         .where(and(eq(domains.workspaceId, workspaceId), eq(domains.name, host), isNotNull(domains.verifiedAt)))
         .for("update");
       if (!domain) throw new HTTPException(422, { message: "Verify this domain in your workspace first" });
+      if (!domain.ready) throw new HTTPException(422, { message: "Verify the domain mail records before creating an inbox" });
 
       let id: string | undefined;
       let created = true;
@@ -423,24 +426,20 @@ export function createApp({
         .where(and(eq(identities.email, data.recipient), isNull(identities.domainId)))
         .for("share") : [];
       const [local, host] = data.recipient.split("@");
-      const alias = host === managedDomain && local.startsWith("agent+")
-        ? z.uuid().safeParse(local.slice("agent+".length)) : null;
-      const aliasId = alias?.success ? alias.data : null;
-      // A historical custom identity could literally own an address in the now-reserved domain.
-      // When it collides with an independently assigned forwarding target, neither can receive it.
-      const directMatch = and(eq(identities.email, data.recipient), aliasId
-        ? sql`not exists (select 1 from identities as target where target.id = ${aliasId}::uuid and target.id <> ${identities.id})`
-        : undefined);
-      const forwardedMatch = aliasId ? and(eq(identities.id, aliasId),
-        sql`not exists (select 1 from identities as literal where literal.email = ${data.recipient} and literal.id <> ${identities.id})`) : undefined;
+      const route = host === managedDomain ? /^agent\+([a-f0-9]{16})-([a-z0-9._-]{1,41})$/.exec(local) : null;
+      if (host === managedDomain && !managed && !route) return 404;
+      const recipient = route
+        ? and(eq(domains.routeKey, route[1]), eq(identities.email, sql`${route[2]} || '@' || ${domains.name}`))
+        : and(eq(domains.name, host), eq(identities.email, data.recipient));
       const [identity] = managed ? [managed] : await tx
         .select({ id: identities.id, workspaceId: identities.workspaceId })
         .from(identities)
         .innerJoin(domains, and(eq(domains.id, identities.domainId), eq(domains.workspaceId, identities.workspaceId)))
         .where(
           and(
-            or(directMatch, forwardedMatch),
+            recipient,
             isNotNull(domains.verifiedAt),
+            isNotNull(domains.routingVerifiedAt),
           ),
         )
         .for("share");

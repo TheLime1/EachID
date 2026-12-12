@@ -10,7 +10,6 @@ export type Identity = {
   email: string;
   agent: string;
   color?: InboxColor;
-  forwardingAddress?: string | null;
 };
 
 export type Message = {

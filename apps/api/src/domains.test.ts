@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createConnectLink, domainSetup, hasOwnershipProof, normalizeDomain } from "./domains";
+import { checkRouting, createConnectLink, domainSetup, hasOwnershipProof, normalizeDomain, routeValue } from "./domains";
 
 const proof = { name: "_eachid.example.com", value: "eachid-verification=token" };
 const resolver = (body: unknown) => async () => Response.json(body);
@@ -32,10 +32,12 @@ test("NXDOMAIN means pending; resolver outages and truncated answers are retryab
 const domain = {
   id: crypto.randomUUID(), workspaceId: crypto.randomUUID(), name: "mail.example.com",
   challenge: "test-value", createdAt: new Date(), verifiedAt: null,
+  routeKey: "abcdef1234567890", routingVerifiedAt: null,
 };
 const zoneResolver = (zone: string, nameservers: string[]) => async (url: URL) => {
   expect(url.origin).toBe("https://cloudflare-dns.com");
   const type = url.searchParams.get("type");
+  if (type === "MX" || type === "TXT") return Response.json({ Status: 0 });
   if (type === "SOA") {
     expect(url.searchParams.get("name")).toBe("_eachid.mail.example.com");
     return Response.json({ Status: 3, Authority: [{ name: zone + ".", type: 6, data: "ns.example. hostmaster.example. 1 60 60 60 60" }] });
@@ -56,7 +58,21 @@ test("relative hosts follow authoritative zones even for delegated subdomains", 
   expect(delegated.provider.name).toBe("Cloudflare");
   expect(delegated.record.host).toBe("_eachid");
   expect(delegated.automatic).toBe(false);
-  expect(delegated.routing.status).toBe("forwarding_required");
+  expect(delegated.routing.status).toBe("pending");
+  expect(delegated.routing.records.every(r => r.host === "@")).toBe(true);
+  expect(setup.routing.records.every(r => r.host === "mail")).toBe(true);
+});
+
+test("one correct TXT and both exclusive MX targets activate a domain", async () => {
+  const txt = { name: domain.name, type: 16, data: '"' + routeValue(domain) + '"' };
+  const mx = [1, 2].map(n => ({ name: domain.name + ".", type: 15, data: "0 MX" + n + ".forwardemail.net." }));
+  const status = async (...Answer: (typeof txt)[]) => (await checkRouting(domain, resolver({Status: 0, Answer}))).status;
+  expect(await status(txt, ...mx, {...txt,data:"v=spf1 -all"})).toBe("ready");
+  expect(await status(txt, mx[0])).toBe("pending");
+  expect(await status(...mx, {...txt,name:"another.example.com"})).toBe("pending");
+  expect(await status(...mx, {...txt,data:"forward-email=elsewhere@example.com"})).toBe("conflict");
+  expect(await status(txt, ...mx, {...mx[0],data:"10 old.example.com."})).toBe("conflict");
+  expect(await status(txt, ...mx, {...txt,data:"forward-email=elsewhere@example.com"})).toBe("conflict");
 });
 
 test("missing, foreign, and untrusted DNS information produce a usable manual record", async () => {

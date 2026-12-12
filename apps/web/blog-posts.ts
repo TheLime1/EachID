@@ -95,7 +95,7 @@ export const posts: Post[] = [
           ],
           [
             "Custom domain",
-            "Verify ownership and forward each address",
+            "Verify ownership and configure incoming mail once",
             "Configure mail records with AgentMail",
           ],
         ],
@@ -110,7 +110,7 @@ export const posts: Post[] = [
       {
         heading: "Try a migration with one low-risk account",
         paragraphs: [
-          "List the addresses that receive automated notices and mark every one that has sent a reply in the past month. Keep any address with a reply requirement on a two-way service. For a receive-only candidate on a domain you own, test forwarding with a new alias first.",
+          "List the addresses that receive automated notices and mark every one that has sent a reply in the past month. Keep any address with a reply requirement on a two-way service. For a receive-only candidate on a domain you own, test delivery on a dedicated subdomain first.",
           "Send a synthetic invoice and check the recipient, attachment requirements and operator workflow. Confirm that the replacement can read the information it needs before redirecting real traffic. Plan separately for old messages and existing threads. Changing delivery only affects future mail.",
         ],
       },
@@ -245,7 +245,7 @@ export const posts: Post[] = [
     category: "Comparison",
     date: "2026-12-12",
     summary:
-      "Cloudflare can forward an alias to a verified destination. EachID gives the receiving agent a persistent inbox. For a domain you own, they can work together.",
+      "Cloudflare Email Routing forwards mail to a destination. EachID gives agents searchable inboxes on a dedicated domain or subdomain.",
     sections: [
       {
         heading: "Follow a single message",
@@ -269,17 +269,17 @@ export const posts: Post[] = [
         ],
       },
       {
-        heading: "Use a narrow forwarding rule",
+        heading: "Choose the hostname for agent mail",
         paragraphs: [
-          "If Cloudflare already routes your mail, verify domain ownership in EachID, create the custom inbox and copy its forwarding destination. Add that destination in Cloudflare and complete its verification. Route just the intended custom address. Leave unrelated aliases alone.",
-          "Avoid a catch-all for this trial. It could collect receipts, administrative notices and misspelled personal mail in the agent workspace. If another provider currently handles the domain, check its per-address forwarding features before considering an MX change.",
+          "If Cloudflare already routes mail on your main domain, leave that configuration in place. Connect a separate hostname such as agents.example.com in EachID.",
+          "Use the DNS provider’s record editor to publish the two TXT records and both MX records shown in Domains. Forward Email handles incoming mail for that hostname. Verify DNS once, then create addresses in EachID.",
         ],
       },
       {
         heading: "Check both ends before expanding",
         paragraphs: [
           "Send a unique test to the new alias from an external account you control. Check the routing result at the provider and the agent name in EachID. Then send a second message to an unrelated existing alias and confirm it still follows the original route.",
-          "If the first test fails, undo the single rule and check the destination verification and address spelling. If your only requirement is forwarding to an existing inbox, stop there. A second inbox service adds another place to manage access and retention.",
+          "If the first test fails, check that both MX servers and the routing TXT match the records in EachID. Confirm that you created the exact recipient before sending the message.",
         ],
       },
     ],
@@ -373,21 +373,21 @@ export const posts: Post[] = [
     category: "Guide",
     date: "2026-12-12",
     summary:
-      "Keep your existing mail provider, verify domain ownership and forward one address at a time. Test delivery before moving the rest of your agents.",
+      "Configure DNS once for a domain or subdomain, then create new inboxes without updating your mail provider for each address.",
     sections: [
       {
         heading: "Choose a name you can keep",
         paragraphs: [
           "A durable address like qa@example.com can survive a change in model, worker or mail provider. Decide who controls DNS and which addresses should be visible to agents.",
-          "A subdomain like mail.example.com can keep agent addresses separate from employee mail. You can also forward selected addresses on the main domain without changing where other mail goes.",
+          "A subdomain like mail.example.com separates agent addresses from employee mail. Switching MX on your main domain changes the destination for all of its incoming mail.",
         ],
       },
       {
         heading: "Verify ownership and delivery separately",
         paragraphs: [
           "Open Domains, enter a hostname you control and select Connect domain. Publish the exact TXT record shown in the setup screen. Check whether your DNS provider appends the zone name automatically. A record accidentally saved under example.com.example.com won’t verify.",
-          "Choose Verify DNS and keep the record published. An authorized MCP client can prepare and verify the record with prepare_domain and verify_domain. Neither step routes an incoming message.",
-          "In Agents, create the custom inbox and copy its forwarding destination. Set up forwarding for that exact address at your existing mail provider. Complete any destination verification it requires. Avoid replacing domain-wide mail records for an alias pilot.",
+          "Add the routing TXT and both MX records shown under mail routing. Publish only the two listed mail servers at this hostname. Forward Email uses the public routing rule to relay incoming mail to EachID.",
+          "Choose Verify DNS and keep all four records published. An authorized MCP client can use prepare_domain and verify_domain. Once both checks pass, create inboxes in Agents. Every new inbox uses this same setup.",
         ],
       },
       {
@@ -404,8 +404,8 @@ export const posts: Post[] = [
           ],
           [
             "Verified but empty",
-            "Provider forwarding rule",
-            "Confirm the exact destination",
+            "Routing TXT and MX records",
+            "Check the hostname and mailbox spelling",
           ],
           [
             "Duplicate messages",
