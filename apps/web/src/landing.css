@@ -5,6 +5,7 @@
 
 .home-hero {
   position: relative;
+  min-height: 100svh;
   isolation: isolate;
   overflow: clip;
   text-align: center;
@@ -20,51 +21,56 @@
   padding-block: 126px 28px;
   text-shadow: 0 2px 10px #0008;
 }
-.hero-rays {
+.hero-fingerprint {
   pointer-events: none;
   position: absolute;
   z-index: -1;
-  top: 58%;
+  top: 64%;
   left: 50%;
   translate: -50% -50%;
-  max-width: none;
-  width: min(1200px, 118svh, 128vw);
-  aspect-ratio: 5 / 4;
+  width: min(103svh, 88vw, 928px);
+  aspect-ratio: 1;
+  overflow: hidden;
 }
-.hero-rays canvas {
+.hero-fingerprint canvas {
   display: block;
-  width: min(100%, 100vw);
+  width: 100%;
   height: 100%;
-  margin-inline: auto;
-}
-.hero-rays.is-fallback {
-  background: url("/images/identity-rays.webp") center / cover;
-  mask-image: radial-gradient(ellipse closest-side, black 72%, transparent);
-}
-.hero-rays.is-fallback canvas {
   visibility: hidden;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .hero-rays.is-fallback::after {
-    content: "";
-    position: absolute;
-    inset: -50%;
-    background: radial-gradient(
-      ellipse closest-side,
-      transparent 8%,
-      var(--bg) 55%
+.hero-fingerprint.is-ready canvas {
+  visibility: visible;
+}
+/* The same fingerprint is visible before hydration and without WebGL. */
+.hero-fingerprint:not(.is-ready)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  mask: url("/images/eachid-logo.svg") center / contain no-repeat;
+  background:
+    radial-gradient(ellipse 40% 28% at 50% 46%, #070809ed, #070809a0 64%, transparent),
+    radial-gradient(circle closest-side, transparent 64%, #070809 100%),
+    linear-gradient(
+      var(--angle, 136deg),
+      #253009 calc(var(--sweep, 45%) - 38%),
+      #c0ff18 calc(var(--sweep, 45%) - 9%),
+      #c0ff18 calc(var(--sweep, 45%) + 9%),
+      #253009 calc(var(--sweep, 45%) + 38%)
     );
-    opacity: 0.4;
-    translate: var(--light, 0 0);
+}
+@media (max-width: 760px) {
+  .hero-fingerprint {
+    width: min(93svh, 126vw, 690px);
+    top: 61%;
   }
 }
-@media (scripting: none), (prefers-reduced-motion: reduce) {
-  .hero-rays {
-    background: url("/images/identity-rays.webp") center / cover;
-    mask-image: radial-gradient(ellipse closest-side, black 72%, transparent);
+@media (max-width: 480px) {
+  .hero-fingerprint {
+    width: min(84svh, 133vw);
   }
 }
 .hero-copy h1 {
+  text-shadow: 0 2px 10px #070809a6;
   font-family: var(--display);
   font-weight: 600;
   font-size: clamp(48px, 6vw, 70px);
@@ -80,7 +86,7 @@
   text-wrap: balance;
   text-shadow: 0 1px 6px #000;
 }
-/* Keep small type readable where it crosses the brightest rays. */
+/* Keep small type readable across the brightest ridges. */
 .hero-copy p::before {
   content: "";
   position: absolute;
@@ -306,9 +312,6 @@
     min-height: clamp(410px, 61svh, 540px);
     padding-block: 106px 20px;
     gap: 28px;
-  }
-  .hero-rays {
-    width: min(780px, 93svh, 200vw);
   }
   .hero-copy h1 {
     font-size: clamp(36px, 9.5vw, 48px);

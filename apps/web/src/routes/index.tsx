@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { DomainPreview } from "../components/domain-preview";
 import { AgentSetup } from "../components/agent-setup";
-import { HeroRays } from "../components/hero-rays";
+import { HeroFingerprint } from "../components/hero-fingerprint";
 import { withIntegrationMarks } from "../components/integration-name";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { publicHead, publisher, structuredData } from "../seo";
@@ -105,7 +105,7 @@ function Home() {
       <main>
         <section className="home-hero">
           <div className="hero-copy">
-            <HeroRays />
+            <HeroFingerprint />
             <h1>
               An identity for
               <br /> every agent.
