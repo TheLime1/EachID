@@ -56,6 +56,7 @@ function isSection(value: unknown): value is Section {
 const sectionNames = Object.keys(sections).filter(isSection);
 export const Route = createFileRoute("/workspace")({
   head: () => ({
+    meta: [{ name: "robots", content: "noindex, nofollow, noarchive" }],
     links: [{ rel: "stylesheet", href: workspaceCss }],
   }),
   validateSearch: (s): WorkspaceSearch => {

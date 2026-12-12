@@ -36,7 +36,86 @@ test("public search returns relevant documentation", async () => {
   );
   const data = (await res.json()) as { results: { text: string }[] };
   expect(data.results.length).toBeGreaterThan(0);
-  expect(data.results[0].text).toContain("Register your profile.");
+  expect(data.results[0].text).toContain("/oauth/register");
+});
+
+test("the local index finds exact tools and REST operations without a network or workspace lookup", async () => {
+  for (const [query, expected] of [
+    ["get_otp", "get_otp"],
+    ["GET /v1/messages", "GET /v1/messages"],
+  ]) {
+    const response = await worker.fetch(
+      new Request(
+        "https://eachid.dev/docs/search?q=" + encodeURIComponent(query),
+        {
+          headers: {
+            Accept: "application/json",
+            Authorization: "Bearer ignored",
+          },
+        },
+      ),
+      {
+        ASSETS: {
+          fetch: async () => {
+            throw new Error("Unexpected fetch");
+          },
+        },
+      },
+    );
+    const data = await response.json();
+    expect(data.results[0].title).toBe(expected);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(JSON.stringify(data)).not.toContain("Bearer ignored");
+  }
+});
+
+test("public Markdown advertises discovery, preference, direct URL and estimated tokens", async () => {
+  for (const [slug, file] of [
+    ["/", "/index.md"],
+    ["/docs", "/developer.md"],
+    ["/pricing/", "/pricing.md"],
+  ]) {
+    const response = await worker.fetch(
+      new Request("https://eachid.dev" + slug, {
+        headers: { Accept: "text/markdown" },
+      }),
+      {
+        ASSETS: {
+          async fetch(request) {
+            expect(new URL(request.url).pathname).toBe(file);
+            return new Response("012345678", {
+              headers: { "Content-Length": "9" },
+            });
+          },
+        },
+      },
+    );
+    expect(response.headers.get("Content-Location")).toBe(file);
+    expect(response.headers.get("Content-Signal")).toContain("ai-train=no");
+    expect(response.headers.get("X-Markdown-Tokens")).toBe("3");
+    expect(response.headers.get("Vary")).toContain("Accept");
+    expect(response.headers.get("Link")).toContain("/llms.txt");
+  }
+  const workspace = await worker.fetch(
+    new Request("https://eachid.dev/workspace?inbox=private"),
+    assets,
+  );
+  expect(workspace.headers.get("X-Robots-Tag")).toContain("noindex");
+  expect(workspace.headers.get("Cache-Control")).toContain("no-store");
+  expect(workspace.headers.get("Access-Control-Allow-Origin")).toBeNull();
+});
+
+test("agent auth discovery describes the independent profile flow only", async () => {
+  const res = await worker.fetch(
+    new Request("https://eachid.dev/.well-known/oauth-authorization-server"),
+    assets,
+  );
+  const data = await res.json();
+  expect(data.agent_auth.skill).toBe("https://eachid.dev/auth.md");
+  expect(data.agent_auth.registration_endpoint).toBe(
+    data.registration_endpoint,
+  );
+  expect(data.agent_auth.scopes_supported).toEqual(["agent:profile"]);
 });
 
 test("search advertises QUERY formats and serves Markdown to agents", async () => {

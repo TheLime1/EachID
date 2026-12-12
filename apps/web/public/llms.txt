@@ -1,0 +1,22 @@
+# EachID
+
+> EachID provides persistent, receive-only email addresses for agents. A developer manages the inboxes in one workspace. Public documentation requires no login.
+
+## Start here
+
+- [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md): Connect one hosted MCP server, approve access through Clerk, and verify the connection.
+- [Developer guide](https://eachid.dev/developer.md): Create inboxes, find messages, verify signups, and configure a domain.
+- [Authentication](https://eachid.dev/auth.md): Clerk OAuth protects workspace tools. Independent client credentials grant profile access only.
+- [Pricing](https://eachid.dev/pricing.md): Workspace and domain pricing information.
+
+## Interfaces
+
+- [MCP server card](https://api.eachid.dev/.well-known/mcp/server-card.json): Tool names, input schemas, scopes and the Streamable HTTP endpoint at https://api.eachid.dev/mcp.
+- [OpenAPI](https://eachid.dev/openapi.json): REST operations and schemas.
+- [Search](https://eachid.dev/.well-known/search?q=inboxes): Replace the q parameter with a public documentation question. Never include private email, credentials or tokens.
+- [A2A card](https://eachid.dev/.well-known/agent-card.json): Public documentation agent.
+
+## Optional
+
+- [Combined reference](https://eachid.dev/llms-full.txt): Read the public guides and skill together.
+- [Sitemap](https://eachid.dev/sitemap.xml): Public pages.

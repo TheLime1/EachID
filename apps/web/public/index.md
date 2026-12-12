@@ -18,8 +18,10 @@ Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL
 ## Discover the API
 
 - [Developer guide](https://eachid.dev/docs)
+- [Pricing](https://eachid.dev/pricing.md)
+- [Agent reference index](https://eachid.dev/llms.txt)
 - [OpenAPI specification](https://eachid.dev/openapi.json)
-- [Search public documentation](https://eachid.dev/.well-known/search)
+- [Search public documentation](https://eachid.dev/.well-known/search?q=agent+inboxes)
 - [EachID MCP server](https://api.eachid.dev/mcp)
 - [Workspace](https://eachid.dev/workspace)
 

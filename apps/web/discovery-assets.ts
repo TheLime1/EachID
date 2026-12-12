@@ -25,5 +25,11 @@ export function generateDiscoveryAssets() {
   mkdirSync(join(directory, entry.name), { recursive: true });
   writeFileSync(join(directory, entry.name, "SKILL.md"), skill);
   writeFileSync(join(directory, "index.json"), JSON.stringify(index, null, 2) + "\n");
+  const guides = ["index.md", "developer.md", "auth.md", "pricing.md"]
+    .map(file => readFileSync(join(wellKnown, "..", file), "utf8"));
+  const combined = [...guides, skill.toString("utf8")]
+    .map(content => content.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, "").trim())
+    .join("\n\n---\n\n");
+  writeFileSync(join(wellKnown, "..", "llms-full.txt"), combined + "\n");
   copyFileSync(join(wellKnown, "ard.json"), join(wellKnown, "ai-catalog.json"));
 }

@@ -1,8 +1,12 @@
+import { profileAuthorization } from "@eachid/contracts/profile-auth";
+import { searchPublicDocs } from "./public-search";
+
 interface Assets {
   fetch(request: Request): Promise<Response>;
 }
 const home = "https://eachid.dev";
 const issuer = "https://api.eachid.dev";
+const contentPolicy = "search=yes, ai-input=yes, ai-train=no";
 const discoveryLinks = [
   '</.well-known/agent-skills/index.json>; rel="agent-skills"; type="application/json"',
   '</.well-known/agent-skills/eachid/SKILL.md>; rel="service-doc"; type="text/markdown"',
@@ -10,13 +14,26 @@ const discoveryLinks = [
   '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',
   '</openapi.json>; rel="service-desc"; type="application/json"',
   '</docs>; rel="service-doc"',
+  '</auth.md>; rel="service-doc"; type="text/markdown"',
+  '</llms.txt>; rel="describedby"; type="text/plain"',
+  '</.well-known/agent-card.json>; rel="agent-card"; type="application/json"',
+  '<https://api.eachid.dev/.well-known/oauth-protected-resource/mcp>; rel="oauth-protected-resource"',
   '</.well-known/search>; rel="search"',
   '</.well-known/ai-catalog.json>; rel="ai-catalog"',
   '</.well-known/ard.json>; rel="ard"',
 ].join(", ");
-const searchHeaders = {
-  "Accept-Query": "text/plain, application/json",
+const publicHeaders = {
+  "Content-Signal": contentPolicy,
   "Access-Control-Allow-Origin": "*",
+  "Access-Control-Expose-Headers":
+    "Link, Content-Location, Content-Signal, X-Markdown-Tokens, Accept-Query",
+};
+const searchHeaders = {
+  ...publicHeaders,
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex",
+  Link: '</developer.md>; rel="service-doc"; type="text/markdown"',
+  "Accept-Query": "text/plain, application/json",
   Vary: "Accept",
 };
 
@@ -31,10 +48,11 @@ function quality(accept: string, type: string) {
     .slice(1)
     .map((x) => x.trim())
     .find((x) => x.startsWith("q="));
-  return q ? Number(q.slice(2)) : 1;
+  const weight = q ? Number(q.slice(2)) : 1;
+  return weight >= 0 && weight <= 1 ? weight : 0;
 }
 
-async function search(request: Request, assets: Assets) {
+async function search(request: Request) {
   const url = new URL(request.url);
   let query = url.searchParams.get("q") ?? url.searchParams.get("query") ?? "";
   if (request.method === "QUERY") {
@@ -88,51 +106,24 @@ async function search(request: Request, assets: Assets) {
       { error: "Query exceeds 256 characters" },
       { status: 400 },
     );
-  const pages = [
-    ["EachID", "/index.md", "/"],
-    ["Developer guide", "/developer.md", "/docs"],
-    ["Authentication", "/auth.md", "/auth.md"],
-  ];
-  const terms = [
-    ...new Set(
-      query
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter(Boolean),
-    ),
-  ].slice(0, 20);
-  const matches = await Promise.all(
-    pages.map(async ([title, path, link]) => {
-      const response = await assets.fetch(new Request(new URL(path, url)));
-      if (!response.ok) return [];
-      const body = (await response.text()).replace(/^---[\s\S]*?---\s*/, "");
-      return body
-        .split(/\n(?=##? )/)
-        .map((section) => {
-          const content = section.toLowerCase();
-          return {
-            title,
-            url: home + link,
-            text: section.trim().slice(0, 1500),
-            score: terms.reduce((n, t) => n + Number(content.includes(t)), 0),
-          };
-        })
-        .filter((x) => (query ? x.score > 0 : x.text.length > 0));
-    }),
-  );
-  const results = matches
-    .flat()
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 8)
-    .map(({ score, ...item }) => item);
+  const results = searchPublicDocs(query.trim());
   const accept = request.headers.get("Accept") ?? "";
   return quality(accept, "text/markdown") >= quality(accept, "application/json")
     ? new Response(
         "# Search results for: " +
           JSON.stringify(query.replace(/[\r\n]/g, " ")) +
           "\n\n" +
-          (results.map((r) => r.text + "\n\n" + r.url).join("\n\n") ||
-            "No matching public documentation."),
+          (results
+            .map(
+              (r) =>
+                "## " +
+                r.title +
+                "\n\n" +
+                r.text.replace(/^##? .+\n/, "") +
+                "\n\nSource: " +
+                r.url,
+            )
+            .join("\n\n") || "No matching public documentation."),
         {
           headers: {
             "Content-Type": "text/markdown; charset=utf-8",
@@ -145,7 +136,10 @@ async function search(request: Request, assets: Assets) {
 export default {
   async fetch(request: Request, env: { ASSETS: Assets }) {
     const url = new URL(request.url);
-    if (url.pathname === "/.well-known/search") {
+    if (
+      url.pathname === "/.well-known/search" ||
+      url.pathname === "/docs/search"
+    ) {
       if (request.method === "OPTIONS")
         return new Response(null, {
           status: 204,
@@ -157,11 +151,10 @@ export default {
           },
         });
       if (request.method === "HEAD") {
-        const result = await search(request, env.ASSETS);
+        const result = await search(request);
         return new Response(null, result);
       }
-      if (["GET", "QUERY"].includes(request.method))
-        return search(request, env.ASSETS);
+      if (["GET", "QUERY"].includes(request.method)) return search(request);
       return new Response(null, {
         status: 405,
         headers: { Allow: "GET, HEAD, QUERY, OPTIONS" },
@@ -208,7 +201,7 @@ export default {
         headers: { Allow: "GET, HEAD" },
       });
     if (url.pathname === "/.well-known/oauth-authorization-server")
-      return Response.redirect(issuer + url.pathname, 302);
+      return Response.json(profileAuthorization, { headers: publicHeaders });
     if (url.pathname === "/.well-known/oauth-protected-resource")
       return Response.json(
         {
@@ -218,14 +211,17 @@ export default {
           bearer_methods_supported: ["header"],
           resource_documentation: home + "/auth.md",
         },
-        { headers: { "Access-Control-Allow-Origin": "*" } },
+        { headers: publicHeaders },
       );
+    const path = url.pathname;
     const page =
-      url.pathname === "/"
+      path === "/"
         ? "/index.md"
-        : /^\/docs\/?$/.test(url.pathname)
+        : /^\/docs\/?$/.test(path)
           ? "/developer.md"
-          : undefined;
+          : /^\/pricing\/?$/.test(path)
+            ? "/pricing.md"
+            : undefined;
     const accept = request.headers.get("Accept") ?? "";
     const markdownQuality = quality(accept, "text/markdown");
     const markdown =
@@ -235,10 +231,20 @@ export default {
     const origin = await env.ASSETS.fetch(
       markdown ? new Request(new URL(page!, url), request) : request,
     );
-    const response = new Response(origin.body, origin);
+    const response = new Response(
+      request.method === "HEAD" ? null : origin.body,
+      origin,
+    );
+    const headers = response.headers;
+    if (/^\/workspace(?:\/|$)/.test(path)) {
+      headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      headers.set("Cache-Control", "private, no-store");
+      headers.set("Content-Signal", "search=no, ai-input=no, ai-train=no");
+      return response;
+    }
     if (page) {
-      response.headers.append("Vary", "Accept");
-      response.headers.set(
+      headers.append("Vary", "Accept");
+      headers.set(
         "Link",
         discoveryLinks +
           ", <" +
@@ -246,12 +252,29 @@ export default {
           '>; rel="alternate"; type="text/markdown"',
       );
     }
-    if (markdown || url.pathname.endsWith(".md"))
-      response.headers.set("Content-Type", "text/markdown; charset=utf-8");
-    if (url.pathname === "/.well-known/api-catalog")
-      response.headers.set("Content-Type", "application/linkset+json");
-    if (url.pathname.startsWith("/.well-known/"))
-      response.headers.set("Access-Control-Allow-Origin", "*");
+    if (!origin.ok) return response;
+    const isMarkdown = markdown || path.endsWith(".md");
+    if (
+      page ||
+      isMarkdown ||
+      path.startsWith("/.well-known/") ||
+      path === "/openapi.json" ||
+      path.startsWith("/llms")
+    ) {
+      for (const [name, value] of Object.entries(publicHeaders))
+        headers.set(name, value);
+      if (!page) headers.set("Link", discoveryLinks);
+    }
+    if (isMarkdown || path === "/llms-full.txt") {
+      if (isMarkdown)
+        headers.set("Content-Type", "text/markdown; charset=utf-8");
+      if (markdown) headers.set("Content-Location", page!);
+      const length = Number(headers.get("Content-Length"));
+      if (length > 0)
+        headers.set("X-Markdown-Tokens", String(Math.ceil(length / 4)));
+    }
+    if (path === "/.well-known/api-catalog")
+      headers.set("Content-Type", "application/linkset+json");
     return response;
   },
 };

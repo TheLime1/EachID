@@ -25,6 +25,11 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/images/eachid-logo.svg" },
+      { rel: "agent-skills", type: "application/json", href: "/.well-known/agent-skills/index.json" },
+      { rel: "service-desc", type: "application/json", href: "/openapi.json" },
+      { rel: "service-doc", type: "text/markdown", href: "/auth.md" },
+      { rel: "describedby", type: "text/plain", href: "/llms.txt" },
+      { rel: "api-catalog", type: "application/linkset+json", href: "/.well-known/api-catalog" },
       {
         rel: "stylesheet",
         href: appCss,

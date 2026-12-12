@@ -7,12 +7,8 @@
   },
   "servers": [
     {
-      "url": "https://web-production-54430a4d.up.railway.app",
-      "description": "Railway service URL"
-    },
-    {
       "url": "https://api.eachid.dev",
-      "description": "Hosted Railway API"
+      "description": "EachID production API"
     },
     {
       "url": "http://127.0.0.1:3100",

@@ -11,6 +11,7 @@
   "exports": {
     ".": "./index.ts",
     "./mcp": "./mcp.ts",
+    "./profile-auth": "./profile-auth.ts",
     "./verification": "./verification.ts"
   }
 }

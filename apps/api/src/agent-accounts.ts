@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, count, eq, gt, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { profileAuthorization } from "@eachid/contracts/profile-auth";
 import { z } from "zod";
 import { agentClients, agentTokens } from "./schema";
 import type { Database } from "./types";
@@ -29,18 +30,10 @@ const resourceMetadata = {
 
 export function agentAccountRoutes(db: Database) {
   const router = new Hono();
-  router.get("/.well-known/oauth-authorization-server", (c) =>
-    c.json({
-      issuer,
-      registration_endpoint: issuer + "/oauth/register",
-      token_endpoint: issuer + "/oauth/token",
-      grant_types_supported: ["client_credentials"],
-      response_types_supported: [],
-      token_endpoint_auth_methods_supported: ["client_secret_basic"],
-      scopes_supported: [scope],
-      service_documentation: "https://eachid.dev/auth.md",
-    }),
-  );
+  router.get("/.well-known/oauth-authorization-server", (c) => {
+    c.header("Access-Control-Allow-Origin", "*");
+    return c.json(profileAuthorization);
+  });
   router.get("/.well-known/oauth-protected-resource/v1/agent-profile", (c) =>
     c.json(resourceMetadata),
   );

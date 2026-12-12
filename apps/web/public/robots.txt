@@ -1,7 +1,15 @@
 User-agent: *
 Allow: /
 Disallow: /workspace
+Disallow: /v1/
+Disallow: /oauth/
 Content-Signal: search=yes, ai-input=yes, ai-train=no
+
+User-agent: Cloudflare-Verifier
+Allow: /
+Disallow: /workspace
+Disallow: /v1/
+Disallow: /oauth/
 
 Sitemap: https://eachid.dev/sitemap.xml
 Agentmap: https://eachid.dev/.well-known/ai-catalog.json

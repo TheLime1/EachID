@@ -1,4 +1,13 @@
-# auth.md
+---
+agent:
+  endpoint: "https://eachid.dev/.well-known/search?q={query}"
+  method: GET
+  documentation: https://eachid.dev/developer.md
+  instructions: Search only public documentation. Never include credentials.
+---
+# EachID authentication
+
+Choose the connection that matches the task. For inboxes and mail, use Clerk through the workspace MCP. For an independent profile, the [authorization server](https://api.eachid.dev/.well-known/oauth-authorization-server) publishes an `agent_auth` guide to the client credentials flow. It grants only `agent:profile`. EachID does not support identity assertions or account claims through this flow.
 
 ## Connect your workspace
 

@@ -41,7 +41,15 @@ Open **Domains → Buy a domain** or call `GET /v1/domain-shop/search?q=coolagen
 
 ## Public tools
 
-Use get_documentation on the same MCP connection or search https://eachid.dev/.well-known/search?q=domains.
+Call `get_documentation` on the same MCP connection or [search public documentation](https://eachid.dev/.well-known/search?q=domains). The [agent index](https://eachid.dev/llms.txt) links to the skill, tool schemas and REST API.
+
+## Search the public guides
+
+Send `GET /.well-known/search?q=verify+domain` or use the HTTP `QUERY` method with a plain text question or JSON body such as `{"q":"verify domain"}`. Results are Markdown excerpts with source references. For JSON or when the index is unavailable, request [local documentation search](https://eachid.dev/docs/search?q=verify+domain) with `Accept: application/json`. It includes exact MCP tool names and REST operations. Public search has no workspace access. Never include personal details, mailbox contents, keys or credentials in search queries.
+
+## Read a page as Markdown
+
+Request `Accept: text/markdown` on the homepage, `/docs`, or `/pricing`. Direct links are available for the [overview](https://eachid.dev/index.md), [guide](https://eachid.dev/developer.md), [authentication](https://eachid.dev/auth.md) and [pricing](https://eachid.dev/pricing.md). The `x-markdown-tokens` header estimates the response size in tokens.
 
 ## Billing
 

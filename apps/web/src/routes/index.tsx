@@ -24,8 +24,26 @@ import landingCss from "../landing.css?url";
 
 export const Route = createFileRoute("/")({
   head: () => ({
-    links: [{ rel: "stylesheet", href: landingCss }],
-    meta: [{ name: "theme-color", content: "#070809" }],
+    links: [
+      { rel: "stylesheet", href: landingCss },
+      { rel: "canonical", href: "https://eachid.dev/" },
+      { rel: "alternate", type: "text/markdown", href: "/index.md" },
+    ],
+    meta: [
+      { name: "theme-color", content: "#070809" },
+      { name: "description", content: "Give each AI agent a receive-only inbox. Manage incoming mail in one workspace and connect through EachID’s hosted MCP server." },
+    ],
+    scripts: [{ type: "application/ld+json", children: JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "EachID",
+      url: "https://eachid.dev/",
+      potentialAction: {
+        "@type": "SearchAction",
+        target: "https://eachid.dev/.well-known/search?q={search_term_string}",
+        "query-input": "required name=search_term_string",
+      },
+    }) }],
   }),
   component: Home,
 });

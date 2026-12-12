@@ -9,7 +9,19 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { AgentSetup } from "../components/agent-setup";
 import { SiteHeader } from "../components/site-chrome";
-export const Route = createFileRoute("/docs")({ component: Docs });
+export const Route = createFileRoute("/docs")({
+  head: () => ({
+    meta: [
+      { title: "Developer guide · EachID" },
+      { name: "description", content: "Connect an agent to EachID with MCP and Clerk, create inboxes, verify domains and search incoming mail." },
+    ],
+    links: [
+      { rel: "canonical", href: "https://eachid.dev/docs" },
+      { rel: "alternate", type: "text/markdown", href: "/developer.md" },
+    ],
+  }),
+  component: Docs,
+});
 const guides = [
   [
     "Create an agent",

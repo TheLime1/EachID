@@ -33,7 +33,9 @@ test("one copy action connects agents to the same server advertised by the skill
     await request.get("/.well-known/mcp/server-card.json")
   ).json();
   expect(skill).toContain(card.transport.endpoint);
-  expect(skill).toContain("--oauth-client-id https://chatgpt.com/oauth/codex/client.json");
+  expect(skill).toContain(
+    "--oauth-client-id https://chatgpt.com/oauth/codex/client.json",
+  );
   expect(skill).toContain("--oauth-resource " + card.transport.endpoint);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
@@ -83,7 +85,7 @@ test("WebMCP registers public documentation search on page load", async ({
     Object.defineProperty(document, "modelContext", {
       value: {
         registerTool(tool: SearchTool) {
-          Object.assign(window, { registeredSearch: tool });
+          Object.assign(window, { [tool.name]: tool });
           return Promise.resolve();
         },
       },
@@ -98,19 +100,69 @@ test("WebMCP registers public documentation search on page load", async ({
       },
     ],
   };
+  let available = true;
   await page.route("**/.well-known/search?*", async (route) => {
     expect(new URL(route.request().url()).searchParams.get("q")).toBe(
       "sign in",
     );
+    expect(route.request().headers().accept).toBe("text/markdown");
+    if (!available) return route.fulfill({ status: 503, body: "Indexing" });
+    await route.fulfill({
+      contentType: "text/markdown; charset=utf-8",
+      body: "# Sign in with Clerk",
+    });
+  });
+  await page.route("**/docs/search?*", async (route) => {
     expect(route.request().headers().accept).toBe("application/json");
     await route.fulfill({ json: response });
   });
   await page.goto("/");
-  await page.waitForFunction(() => "registeredSearch" in window);
-  const returned = await page.evaluate(() => {
-    const tool = (window as Window & { registeredSearch: SearchTool })
-      .registeredSearch;
-    return tool.execute({ query: " sign in " });
+  await page.waitForFunction(
+    () => "search_eachid_docs" in window && "get_eachid_setup" in window,
+  );
+  const setup = await page.evaluate(() =>
+    (
+      window as Window & { get_eachid_setup: SearchTool }
+    ).get_eachid_setup.execute({ query: "" }),
+  );
+  expect(JSON.stringify(setup)).toContain("https://api.eachid.dev/mcp");
+  const search = () =>
+    page.evaluate(() => {
+      const tool = (window as Window & { search_eachid_docs: SearchTool })
+        .search_eachid_docs;
+      return tool.execute({ query: " sign in " });
+    });
+  expect(await search()).toEqual({
+    content: [{ type: "text", text: "# Sign in with Clerk" }],
   });
-  expect(returned).toEqual(response);
+  available = false;
+  expect(await search()).toEqual(response);
+});
+
+test("public pages link to readable content and the workspace opts out of indexing", async ({
+  page,
+  request,
+}) => {
+  for (const [path, alternate] of [
+    ["/", "/index.md"],
+    ["/docs", "/developer.md"],
+    ["/pricing", "/pricing.md"],
+  ]) {
+    await page.goto(path);
+    await expect(
+      page.locator('link[rel="alternate"][type="text/markdown"]'),
+    ).toHaveAttribute("href", alternate);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      "https://eachid.dev" + path,
+    );
+  }
+  await page.goto("/workspace");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    /noindex/,
+  );
+  const full = await (await request.get("/llms-full.txt")).text();
+  expect(full).toContain("get_verification_link");
+  expect(full).toContain("EachID pricing");
 });
