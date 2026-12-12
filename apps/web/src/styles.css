@@ -69,6 +69,31 @@ pre,
 code {
   font-family: var(--mono);
 }
+.agent-copy {
+  width: min(92vw, 510px);
+  margin: auto;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.agent-copy::backdrop { background: #0009; }
+.agent-copy form, .agent-setup-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.agent-copy form { justify-content: space-between; }
+.agent-copy textarea {
+  width: 100%;
+  min-height: 12rem;
+  margin-top: 16px;
+  font: 13px/1.65 var(--mono);
+}
+.agent-setup-actions { margin-top: 20px; }
+.agent-setup-actions a { font-size: 14px; text-decoration: underline; }
 .site-width {
   width: min(100% - clamp(40px, 9vw, 156px), 1312px);
   margin-inline: auto;

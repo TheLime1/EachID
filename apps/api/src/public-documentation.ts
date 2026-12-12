@@ -1,4 +1,5 @@
-import card from "../../web/public/.well-known/mcp/server-card.json";
+import { serverCard as card } from "@eachid/contracts/mcp";
+import { readFileSync } from "node:fs";
 import openapi from "../../web/public/openapi.json";
 
 // Both JSON files are bundled public assets. Resource URIs are identifiers, never fetch targets.
@@ -7,14 +8,14 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
     "# EachID developer guide",
     "Each Clerk developer account has a personal workspace. Open Agents and create an agent with a name to generate its inbox. The API equivalent is POST /v1/agents with a name field and a Clerk session bearer.",
     "Read the developer guide at https://eachid.dev/docs. The machine-readable REST reference is at https://eachid.dev/openapi.json.",
-    "Use resources/list to discover documents, or call get_documentation with one of the published topics.",
+    "Connect once to https://api.eachid.dev/mcp. Call get_documentation with topic skill for setup. Approve workspace access through Clerk when prompted.",
   ].join("\n\n")],
   ["authentication", [
     "# REST authentication",
     "An independent agent can register at https://api.eachid.dev/oauth/register, use the client_credentials grant at /oauth/token, and read its own /v1/agent-profile. Follow https://eachid.dev/auth.md for the request formats.",
     "For your workspace, sign in at https://eachid.dev/workspace and send your short-lived Clerk session token as an Authorization bearer.",
     "The API uses the signed user ID to select the personal workspace. The account owner manages agents, inboxes, custom domains and vault entries.",
-    "The remote documentation MCP endpoint is public and accepts requests without authentication.",
+    "Public MCP documentation needs no sign-in. Private tools use Clerk OAuth at https://api.eachid.dev/mcp with your consent. Never paste a session token into a prompt.",
   ].join("\n\n")],
   ["domains", [
     "# Verify a domain",
@@ -24,5 +25,6 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
     "Search the NameSilo first-year offers with GET /v1/domain-shop/search?q=coolagent. A personal Clerk bearer is required. Search returns current availability, prices in USD cents, and whether checkout is available. Buying a domain requires a separate checkout.",
   ].join("\n\n")],
   ["openapi", JSON.stringify(openapi)],
+  ["skill", readFileSync(new URL("../../../skills/eachid/SKILL.md", import.meta.url), "utf8")],
   ["server-card", JSON.stringify(card)],
 ]);

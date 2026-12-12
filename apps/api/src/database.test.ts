@@ -56,6 +56,15 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         ),
       ),
       ingestSecret,
+      mcpAuth: {
+        resource:"https://api.eachid.dev/mcp",
+        issuer:"https://clerk.example.test",
+        verify: async token => {
+          if(!token.startsWith("mcp-"))return null;
+          const [actor,...scopes] = token.slice(4).split(",");
+          return {userId:actor+"-"+suffix,scopes};
+        },
+      },
       authenticate: async (r) => {
         const token = r.headers.get("Authorization")?.slice(7);
         if (token === "member") return { userId: "member-" + suffix, orgId: owner, orgRole: "org:member" };
@@ -204,6 +213,60 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await create("owner", "Project")).status).toBe(410);
     expect((await request("/internal/email", ingestSecret, "POST", mail)).status).toBe(404);
     expect((await (await personal("/v1/agents", "owner", "POST", { name: "Project" })).json()).email).not.toBe(agent.email);
+  });
+
+  test("the hosted MCP enforces per-tool consent, isolation, pagination and safe retries",async()=>{
+    const tool = async (token:string,name:string,args:object={})=>app.request("/mcp",{
+      method:"POST",
+      headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream",
+        Authorization:"Bearer "+token,"X-EachID-Workspace":"organization"},
+      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}}),
+    });
+    const full="mcp-owner,inboxes:read,inboxes:write,mail:read,domains:write";
+    const run=async(name:string,args:object={},token=full)=>{
+      const res=await tool(token,name,args);
+      expect(res.status).toBe(200);
+      return (await res.json()).result;
+    };
+    const data=async(name:string,args:object={},token=full)=>{
+      const result=await run(name,args,token);
+      expect(result.isError).not.toBe(true);
+      return JSON.parse(result.content[0].text);
+    };
+    expect((await tool("owner","list_identities")).status).toBe(401);
+    expect((await request("/v1/vault",full,"GET",undefined,{})).status).toBe(401);
+    const readOnly="mcp-owner,inboxes:read";
+    for(const name of ["create_agent","update_agent","list_messages","search_messages","read_message","prepare_domain","verify_domain"]){
+      const denied=await tool(readOnly,name);
+      expect(denied.status).toBe(403);
+      expect(denied.headers.get("WWW-Authenticate")).toContain("insufficient_scope");
+    }
+    const args={name:"Studio",color:"blue",idempotencyKey:crypto.randomUUID()};
+    const agent=await data("create_agent",args);
+    expect(await data("create_agent",args)).toEqual(agent);
+    expect(agent.inboxUrl).toContain(agent.id);
+    const changed=await data("update_agent",{id:agent.id,name:"Design",color:"pink"});
+    expect(changed.email).toBe(agent.email);
+    expect(changed.color).toBe("pink");
+    expect(await data("list_identities",{},readOnly)).toContainEqual(changed);
+    const message={recipient:agent.email,deliveryId:"b".repeat(64),sender:"notes@example.test",subject:"Latest notes",
+      receivedAt:new Date().toISOString(),text:"private message",truncated:false};
+    expect((await request("/internal/email",ingestSecret,"POST",message)).status).toBe(201);
+    const page=await data("list_messages",{inbox:agent.id});
+    expect(page.messages).toHaveLength(1);
+    const {id}=page.messages[0];
+    expect(page.messages[0].text).toBeUndefined();
+    expect(await data("search_messages",{query:"design",inbox:agent.id})).toEqual(page);
+    expect((await data("list_messages",{inbox:agent.id,before:id})).messages).toEqual([]);
+    expect((await data("read_message",{id})).text).toBe(message.text);
+    const other="mcp-other,mail:read,inboxes:write";
+    expect((await data("list_messages",{inbox:agent.id},other)).messages).toEqual([]);
+    expect((await run("read_message",{id},other)).isError).toBe(true);
+    expect((await run("update_agent",{id:agent.id,name:"Taken"},other)).isError).toBe(true);
+    for(const [name,args] of [["read_message",{id:"../vault"}],["update_agent",{id:agent.id}],["list_messages",{workspaceId:"other"}],["get_vault",{}]] as const){
+      expect((await (await tool(full,name,args)).json()).error.code).toBe(-32602);
+    }
+    expect((await request("/v1/identities/"+agent.id,"owner","DELETE",undefined,{})).status).toBe(204);
   });
 
   test("stores scoped ciphertext, accepts only verified mail, and deduplicates Worker retries", async () => {

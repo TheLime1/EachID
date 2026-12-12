@@ -21,9 +21,9 @@ import {
   LoaderCircle,
   Plus,
   Bot,
-  Terminal,
 } from "lucide-react";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
+import { AgentSetup } from "../components/agent-setup";
 import { Brand } from "../components/brand";
 
 import { DomainConnection } from "../components/domain-connection";
@@ -165,22 +165,6 @@ function Session() {
   return <DeveloperWorkspace key={userId} />;
 }
 function DeveloperWorkspace() {
-  const { getToken } = useAuth();
-  const [tokenNotice, setTokenNotice] = useState("");
-  async function copySession() {
-    try {
-      const token = await getToken({ skipCache: true });
-      if (!token) {
-        throw new Error();
-      }
-      await navigator.clipboard.writeText(token);
-      setTokenNotice("Short-lived session token copied for your CLI.");
-    } catch {
-      setTokenNotice(
-        "Could not copy the token. Check your session and clipboard permission.",
-      );
-    }
-  }
   const [client] = useState(
     () =>
       new QueryClient({
@@ -189,17 +173,11 @@ function DeveloperWorkspace() {
   );
   return (
     <QueryClientProvider client={client}>
-      <WorkspaceLayout tokenNotice={tokenNotice} copySession={copySession} />
+      <WorkspaceLayout />
     </QueryClientProvider>
   );
 }
-function WorkspaceLayout({
-  tokenNotice,
-  copySession,
-}: {
-  tokenNotice: string;
-  copySession: () => Promise<void>;
-}) {
+function WorkspaceLayout() {
   const { getToken } = useAuth();
   const { view, inbox, domain } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -248,24 +226,9 @@ function WorkspaceLayout({
             Workspace <ChevronRight size={13} />{" "}
             <b>{view === "Messages" ? "Inbox" : view}</b>
           </span>
-          <button
-            type="button"
-            className="secondary"
-            aria-label="Copy CLI session token"
-            title="Copy CLI session token"
-            onClick={() => {
-              void copySession();
-            }}
-          >
-            <Terminal size={15} /> <span>Copy CLI session token</span>
-          </button>
+          <AgentSetup />
           <UserButton />
         </header>
-        {tokenNotice && (
-          <p className="ws-token-notice" role="status">
-            {tokenNotice}
-          </p>
-        )}
         {view === "Messages" ? (
           <WorkspaceInbox
             api={api}

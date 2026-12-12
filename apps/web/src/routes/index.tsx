@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  ArrowRight,
   ArrowUpRight,
   Braces,
   Cable,
@@ -13,11 +12,12 @@ import {
   LockKeyhole,
   Mail,
   Menu,
-  Terminal,
+  BookOpen,
   X,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Brand } from "../components/brand";
+import { AgentSetup } from "../components/agent-setup";
 import { HeroRays } from "../components/hero-rays";
 import { SiteFooter } from "../components/site-chrome";
 import landingCss from "../landing.css?url";
@@ -84,7 +84,7 @@ const features = [
 const integrations = [
   { Icon: Braces, name: "REST API", href: "/openapi.json" },
   { Icon: Cable, name: "MCP", href: "/docs#workspace-mcp" },
-  { Icon: Terminal, name: "CLI", href: "/docs#cli" },
+  { Icon: BookOpen, name: "Agent skill", href: "/.well-known/agent-skills/eachid/SKILL.md" },
   { Icon: CodeXml, name: "SDKs", href: "/docs#typescript" },
 ];
 
@@ -161,9 +161,7 @@ function Home() {
             <a className="hero-docs" href="/docs">
               Read docs <ArrowUpRight size={14} />
             </a>
-            <a className="hero-mcp" href="/docs#workspace-mcp">
-              Connect with MCP <ArrowRight size={16} />
-            </a>
+            <AgentSetup className="hero-mcp" />
           </div>
         </section>
 

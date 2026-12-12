@@ -4,6 +4,9 @@ interface Assets {
 const home = "https://eachid.dev";
 const issuer = "https://api.eachid.dev";
 const discoveryLinks = [
+  '</.well-known/agent-skills/index.json>; rel="agent-skills"; type="application/json"',
+  '</.well-known/agent-skills/eachid/SKILL.md>; rel="service-doc"; type="text/markdown"',
+  '</.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"',
   '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',
   '</openapi.json>; rel="service-desc"; type="application/json"',
   '</docs>; rel="service-doc"',

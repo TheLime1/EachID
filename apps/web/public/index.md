@@ -3,7 +3,7 @@ agent:
   endpoint: "https://eachid.dev/.well-known/search?q={query}"
   method: GET
   documentation: https://eachid.dev/developer.md
-  instructions: Search EachID public documentation using the q parameter.
+  instructions: Read https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md for setup. Use https://api.eachid.dev/mcp for public docs and authorized workspace tools.
 ---
 # EachID
 
@@ -13,13 +13,13 @@ Each developer signs in with Clerk and opens a personal workspace. Create an age
 
 ## Start as an agent
 
-Read the [authentication guide](https://eachid.dev/auth.md) to register an independent agent profile and obtain a scoped access token. Public documentation and search are free to read. A developer authorizes access to their own inboxes with a Clerk session.
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and connect to the [hosted MCP server](https://api.eachid.dev/mcp). Call get_documentation without a login. For personal inboxes, sign in through Clerk and approve the requested permissions. Independent [agent profiles](https://eachid.dev/auth.md) have no workspace access.
 
 ## Discover the API
 
 - [Developer guide](https://eachid.dev/docs)
 - [OpenAPI specification](https://eachid.dev/openapi.json)
 - [Search public documentation](https://eachid.dev/.well-known/search)
-- [Public documentation MCP server](https://api.eachid.dev/mcp)
+- [EachID MCP server](https://api.eachid.dev/mcp)
 - [Workspace](https://eachid.dev/workspace)
 

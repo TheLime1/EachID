@@ -205,12 +205,6 @@
   padding: 8px 12px;
   font-size: 12px;
 }
-.ws-token-notice {
-  text-align: right;
-  padding: 8px 4vw;
-  font-size: 13px;
-  background: var(--highlight);
-}
 .ws-panel {
   max-width: 1420px;
   margin-inline: auto;

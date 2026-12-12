@@ -7,7 +7,11 @@ agent:
 ---
 # EachID developer guide
 
-## Machine signup
+## Connect your workspace
+
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [Clerk OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in through Clerk and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
+
+## Independent profile signup
 
 POST JSON containing a client_name to https://api.eachid.dev/oauth/register. The response contains a client_id and a one-time client_secret. Store them in a secret manager. Exchange them with HTTP Basic authentication at https://api.eachid.dev/oauth/token using a form with grant_type=client_credentials. A token lasts ten minutes. See [authentication](https://eachid.dev/auth.md).
 
@@ -33,7 +37,7 @@ Open **Domains → Buy a domain** or call `GET /v1/domain-shop/search?q=coolagen
 
 ## Public tools
 
-Search EachID public documentation at https://eachid.dev/.well-known/search?q=domains or connect an MCP client to https://api.eachid.dev/mcp for public documentation. The repository also contains a separate local MCP server, CLI and SDKs for listing your own inbox identities.
+Use get_documentation on the same MCP connection or search https://eachid.dev/.well-known/search?q=domains.
 
 ## Billing
 

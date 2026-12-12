@@ -53,16 +53,22 @@ Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body su
 
 Agents can register a standalone profile without browser sign-in. The [authentication guide](https://eachid.dev/auth.md) documents registration, the OAuth client credentials grant, profile access and account closure. Agent profiles are separate from developer-owned inboxes.
 
-The homepage and developer guide support `Accept: text/markdown`. Public resources include the [API catalog](https://eachid.dev/.well-known/api-catalog), [downloadable skills](https://eachid.dev/.well-known/agent-skills/index.json), [documentation search](https://eachid.dev/.well-known/search?q=authentication) and [remote documentation MCP endpoint](https://api.eachid.dev/mcp). The workspace CLI and local MCP server described below use a personal Clerk session.
+## Connect an agent
 
-The CLI, Python client and MCP server read `EACHID_TOKEN` from their process environment. Supply a short-lived Clerk **session token** for the signed-in developer. Use **Copy CLI session token** in the workspace to copy a fresh token. Refresh it after expiration. `EACHID_API_URL` overrides the Railway API origin for local development.
+Click **Copy agent setup** on [EachID](https://eachid.dev/) and paste the prompt into an MCP client. The [skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) points to a single hosted Streamable HTTP server at `https://api.eachid.dev/mcp`. Read public guides with `get_documentation`. Users approve private workspace access through Clerk OAuth. The [server card](https://api.eachid.dev/.well-known/mcp/server-card.json) publishes the tool schemas.
 
-```sh
-bun packages/cli/index.ts identities --json
-bun packages/mcp/index.ts
-```
+For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and public client registration. Create and allow the four custom OAuth scopes for dynamic clients. They require explicit consent.
 
-Configure an MCP client to launch the second command over stdio and inherit the two environment variables. Its read-only tool is `list_identities`. Each result includes an `inboxUrl` that opens incoming mail for that address in the signed-in workspace. The TypeScript client exports `listIdentities(baseUrl, token)` and `workspaceRequest`. The Python client exports `list_identities()`. The installable [agent guide](skills/eachid/SKILL.md) and [OpenAPI specification](apps/web/public/openapi.json) describe the same developer workspace API.
+| Scope | Tools |
+| --- | --- |
+| `inboxes:read` | list_identities |
+| `mail:read` | list_messages, search_messages, read_message |
+| `inboxes:write` | create_agent, update_agent |
+| `domains:write` | prepare_domain, verify_domain |
+
+The issuer comes from `CLERK_PUBLISHABLE_KEY`. For local development use a separate Clerk instance and set `MCP_RESOURCE_URL=http://127.0.0.1:3100/mcp` to match the registered resource. Discovery is at `/.well-known/oauth-protected-resource/mcp`. The independent profile grant and REST session tokens cannot authorize MCP tools. Direct REST and SDK clients still use Clerk sessions.
+
+The homepage and developer guide also support `Accept: text/markdown`. See the [skill index](https://eachid.dev/.well-known/agent-skills/index.json) and [OpenAPI specification](https://eachid.dev/openapi.json).
 
 ## Encryption and recovery
 

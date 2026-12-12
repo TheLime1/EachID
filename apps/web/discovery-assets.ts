@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { serverCard } from "@eachid/contracts/mcp";
 
 export function generateDiscoveryAssets() {
   const wellKnown = fileURLToPath(new URL("./public/.well-known/", import.meta.url));
+  writeFileSync(join(wellKnown, "mcp/server-card.json"), JSON.stringify(serverCard, null, 2) + "\n");
   const skill = readFileSync(new URL("../../skills/eachid/SKILL.md", import.meta.url));
   const description = /^description: (.+)$/m.exec(skill.toString("utf8"))?.[1]?.trim();
   if (!description) throw new Error("The EachID skill requires a frontmatter description");

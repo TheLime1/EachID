@@ -1,6 +1,10 @@
 # auth.md
 
-## EachID agent registration
+## Connect your workspace
+
+Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [Clerk OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in through Clerk and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
+
+## Independent agent profile registration
 
 An agent can register an OAuth client, obtain its own credentials and read its own profile without a human account or browser. The supported registration method is anonymous dynamic client registration. The issued credential is a client ID and client secret for the OAuth 2.0 client credentials grant. The only available scope is `agent:profile`.
 
@@ -58,6 +62,6 @@ The developer guide, OpenAPI specification, MCP documentation tools and A2A docu
 
 ## Create an inbox from your developer account
 
-Sign in with Clerk to open your personal workspace. Under **Agents**, enter a name and select **Create agent**. EachID assigns its inbox automatically. To authorize a CLI or SDK, choose **Copy CLI session token** and set `EACHID_TOKEN` in the local process environment. Supply this short-lived token in the `Authorization: Bearer` header on requests to `https://api.eachid.dev/v1/`. After expiration, obtain a fresh token in the workspace. Keep credentials in the secret store or process environment. [Open the workspace](https://eachid.dev/workspace).
+Sign in with Clerk to open your personal workspace. Under **Agents**, enter a name and select **Create agent**. EachID assigns its inbox automatically. Direct REST clients send the signed-in user’s short-lived Clerk session bearer to https://api.eachid.dev/v1/. [Open the workspace](https://eachid.dev/workspace).
 
 To perform the same operation through the API, send `POST /v1/agents` with a Clerk session bearer, `Content-Type: application/json`, and `{"name":"Research"}`. Use a UUID in `Idempotency-Key` for safe retries. Open the returned identity in your workspace or list identities with `GET /v1/identities`.

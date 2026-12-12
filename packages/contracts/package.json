@@ -3,9 +3,13 @@
     "@types/bun": "latest"
   },
   "name": "@eachid/contracts",
+  "type": "module",
   "private": true,
   "dependencies": {
     "zod": "latest"
   },
-  "exports": "./index.ts"
+  "exports": {
+    ".": "./index.ts",
+    "./mcp": "./mcp.ts"
+  }
 }

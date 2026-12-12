@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { Hono, type ErrorHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -9,7 +9,7 @@ import { inboxColors } from "@eachid/contracts";
 import { decryptValue, encryptValue } from "./crypto";
 import { domainRoutes, managedDomain } from "./domains";
 import { agentAccountRoutes } from "./agent-accounts";
-import { documentationRoutes } from "./documentation-mcp";
+import { mcpRoutes, type McpAuth } from "./documentation-mcp";
 import { documentationAgentRoutes } from "./documentation-a2a";
 import { domainShop, type Shop } from "./domain-shop";
 import {
@@ -30,6 +30,7 @@ export type Session = {
 type Dependencies = {
   db: Database;
   authenticate: (request: Request) => Promise<Session | null>;
+  mcpAuth?: McpAuth;
   origins: string[];
   frontendOrigin?: string;
   kek: CryptoKey;
@@ -121,6 +122,7 @@ const messageMetadata = {
 export function createApp({
   db,
   authenticate,
+  mcpAuth,
   origins,
   frontendOrigin,
   kek,
@@ -135,13 +137,14 @@ export function createApp({
   if (frontendOrigin && !origins.includes(frontendOrigin)) {
     throw new Error("FRONTEND_ORIGIN must be one of CLERK_AUTHORIZED_PARTIES");
   }
-  app.onError((error, c) => {
+  const handleError: ErrorHandler = (error, c) => {
     if (error instanceof HTTPException)
       return c.json({ error: error.message }, error.status);
     // Database and authentication errors can include SQL parameters. Never log their raw text.
     console.error("EachID API operation failed", c.req.method, c.req.routePath);
     return c.json({ error: "Internal server error" }, 500);
-  });
+  };
+  app.onError(handleError);
   app.notFound((c) => c.json({ error: "Not found" }, 404));
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
@@ -172,16 +175,26 @@ export function createApp({
       onError: (c) => c.json({ error: "Request too large" }, 413),
     }),
   );
-  app.route("/", documentationRoutes(origins));
+  // The internal workspace router accepts a verified session through Hono's
+  // in-process bindings. No request header can supply that binding.
+  const workspaceApi = new Hono<AppEnv & { Bindings: { session: Session } }>();
+  workspaceApi.onError(handleError);
+  app.route("/", mcpRoutes(origins, async (userId, request) => workspaceApi.fetch(request, {
+    session: { userId, orgId: null, orgRole: null },
+  }), mcpAuth));
   app.route("/", documentationAgentRoutes());
   app.route("/", agentAccountRoutes(db));
   const shopping = domainShop(db,kek,shop);
   app.route("/", shopping.webhook);
-  app.use("/v1/*", async (c, next) => {
+  app.all("/v1/*", async (c) => {
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);
     const session = await authenticate(c.req.raw);
     if (!session?.userId) return c.json({ error: "Invalid session" }, 401);
+    return workspaceApi.fetch(c.req.raw, { session });
+  });
+  workspaceApi.use("/v1/*", async (c, next) => {
+    const { session } = c.env;
     const mode = c.req.header("X-EachID-Workspace") ?? "personal";
     if (mode !== "organization" && mode !== "personal")
       return c.json({ error: "Unknown workspace selector" }, 400);
@@ -214,10 +227,10 @@ export function createApp({
     c.set("isPersonal", mode === "personal");
     await next();
   });
-  app.route("/v1/domains", domainRoutes(db, fetch, entri));
-  app.route("/v1/domain-shop", shopping.api);
+  workspaceApi.route("/v1/domains", domainRoutes(db, fetch, entri));
+  workspaceApi.route("/v1/domain-shop", shopping.api);
 
-  app.post("/v1/agents", async (c) => {
+  workspaceApi.post("/v1/agents", async (c) => {
     if (!c.get("isPersonal")) return c.json({ error: "Create managed agents in your personal workspace" }, 403);
     const { name, color = "lime" } = await readJson(c.req.raw, z.strictObject({ name: label, color: inboxColor.optional() }));
     const requestKey = c.req.header("Idempotency-Key");
@@ -253,7 +266,7 @@ export function createApp({
     return c.json(result.agent, result.created ? 201 : 200);
   });
 
-  app.get("/v1/identities", async (c) =>
+  workspaceApi.get("/v1/identities", async (c) =>
     c.json(
       await db
         .select(identityView)
@@ -262,7 +275,7 @@ export function createApp({
         .orderBy(identities.email),
     ),
   );
-  app.post("/v1/identities", async (c) => {
+  workspaceApi.post("/v1/identities", async (c) => {
     const data = await readJson(c.req.raw, createIdentity);
     const workspaceId = c.get("workspaceId");
     if (data.email.endsWith("@" + managedDomain))
@@ -299,7 +312,7 @@ export function createApp({
     if(!provisioned) return c.json({error:"Address already in use"},409);
     return c.json(provisioned, inserted ? 201 : 200);
   });
-  app.patch("/v1/identities/:id", async (c) => {
+  workspaceApi.patch("/v1/identities/:id", async (c) => {
     const id = idParam(c.req.param("id"));
     const data = await readJson(c.req.raw, editIdentity);
     const [row] = await db
@@ -316,7 +329,7 @@ export function createApp({
       ? c.json(row)
       : c.json({ error: "Identity not found" }, 404);
   });
-  app.delete("/v1/identities/:id", async (c) => {
+  workspaceApi.delete("/v1/identities/:id", async (c) => {
     const workspaceId=c.get("workspaceId");
     const owned=and(eq(identities.workspaceId,workspaceId),eq(identities.id,idParam(c.req.param("id"))));
     const deleted=await db.transaction(async tx=>{
@@ -334,7 +347,7 @@ export function createApp({
       : c.json({ error: "Identity not found" }, 404);
   });
 
-  app.get("/v1/messages", async (c) => {
+  workspaceApi.get("/v1/messages", async (c) => {
     const filters = z.object({
       inbox: z.uuid().optional(),
       q: z.string().trim().max(254).optional(),
@@ -365,7 +378,7 @@ export function createApp({
         .limit(200),
     );
   });
-  app.get("/v1/messages/:id", async (c) => {
+  workspaceApi.get("/v1/messages/:id", async (c) => {
     const workspaceId = c.get("workspaceId");
     const [row] = await db
       .select({
@@ -466,7 +479,7 @@ export function createApp({
       : c.json({ accepted: true }, status);
   });
 
-  app.get("/v1/vault", async (c) => {
+  workspaceApi.get("/v1/vault", async (c) => {
     if (!c.get("isAdmin"))
       return c.json({ error: "Organization administrator required" }, 403);
     return c.json(
@@ -477,7 +490,7 @@ export function createApp({
         .orderBy(vaultEntries.createdAt),
     );
   });
-  app.post("/v1/vault", async (c) => {
+  workspaceApi.post("/v1/vault", async (c) => {
     const { label, value } = await readJson(c.req.raw, createVaultEntry);
     const id = crypto.randomUUID();
     const workspaceId = c.get("workspaceId");
@@ -488,7 +501,7 @@ export function createApp({
       .returning(vaultMetadata);
     return c.json(record, 201);
   });
-  app.get("/v1/vault/:id", async (c) => {
+  workspaceApi.get("/v1/vault/:id", async (c) => {
     if (!c.get("isAdmin"))
       return c.json({ error: "Organization administrator required" }, 403);
     const [row] = await db
@@ -507,7 +520,7 @@ export function createApp({
       value: await decryptValue(kek, row, "vault"),
     });
   });
-  app.delete("/v1/vault/:id", async (c) => {
+  workspaceApi.delete("/v1/vault/:id", async (c) => {
     const [row] = await db
       .delete(vaultEntries)
       .where(

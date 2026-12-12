@@ -2,6 +2,7 @@ import { createClerkClient } from "@clerk/backend";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { createApp } from "./app";
+import { clerkMcpAuth } from "./mcp-auth";
 import { importVaultKey } from "./crypto";
 import { namesilo, whop } from "./domain-providers";
 import * as schema from "./schema";
@@ -35,6 +36,7 @@ const clerk = createClerkClient({
 const db = drizzle(postgres(required("DATABASE_URL"), { max: 8 }), { schema });
 const app = createApp({
   db,
+  mcpAuth: clerkMcpAuth(clerk.idPOAuthAccessToken, required("CLERK_PUBLISHABLE_KEY"), process.env.MCP_RESOURCE_URL),
   origins,
   frontendOrigin: process.env.FRONTEND_ORIGIN?.replace(/\/$/, ""),
   kek: await importVaultKey(required("VAULT_KEK_BASE64")),

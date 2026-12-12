@@ -7,6 +7,7 @@ const Reference = lazy(() =>
 );
 import { createFileRoute } from "@tanstack/react-router";
 
+import { AgentSetup } from "../components/agent-setup";
 import { SiteHeader } from "../components/site-chrome";
 export const Route = createFileRoute("/docs")({ component: Docs });
 const guides = [
@@ -22,7 +23,7 @@ const guides = [
   ],
   [
     "Workspace authentication",
-    "Sign in with Clerk. Select Copy CLI session token in your workspace to copy a short-lived personal session token. Pass it to the API as a bearer token. Supply EACHID_TOKEN through the process environment when using the CLI, MCP server or Python client.",
+    "MCP clients use Clerk OAuth. For direct REST requests, obtain a Clerk session token from the signed-in application and send it as a bearer. Keep tokens out of prompts.",
     "GET /v1/identities HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>",
   ],
   [
@@ -46,19 +47,19 @@ const guides = [
     "POST /v1/vault\nGET /v1/vault\nGET /v1/vault/{id}\nDELETE /v1/vault/{id}",
   ],
   [
-    "CLI",
-    "Run from the repository root to list identities in your personal workspace. The CLI defaults to the hosted Railway API. Set EACHID_API_URL to use a trusted local development origin.",
-    "bun packages/cli/index.ts identities --json",
+    "Workspace MCP",
+    "Choose Copy agent setup and paste it into your agent. It can use the skill to connect to one Streamable HTTP server. If your client needs manual setup, add the URL below. Public documentation works immediately. Clerk asks for consent when you use your personal workspace.",
+    "https://api.eachid.dev/mcp",
+  ],
+  [
+    "Agent permissions",
+    "Approve only what you need. If a tool requests an additional permission, reconnect with that scope included. Setup can be verified by listing inboxes without opening any mail.",
+    "inboxes:read   list_identities\nmail:read      list_messages, search_messages, read_message\ninboxes:write  create_agent, update_agent\ndomains:write  prepare_domain, verify_domain",
   ],
   [
     "Public agent tools",
-    "Connect an MCP client over Streamable HTTP to call get_documentation. A2A clients can discover the documentation agent from its agent card. Both services answer public developer questions without credentials.",
-    "MCP     https://api.eachid.dev/mcp\nA2A     https://eachid.dev/.well-known/agent-card.json\nSearch  https://eachid.dev/.well-known/search?q=domains",
-  ],
-  [
-    "Workspace MCP",
-    "Configure your MCP client to launch Bun with the absolute path to this entry point and pass the session environment to the process. Use prepare_domain and verify_domain to connect a customer domain. Use list_identities to find inboxes and forwarding destinations.",
-    "bun packages/mcp/index.ts",
+    "Call get_documentation on the same server for the skill, an overview, authentication, domains or OpenAPI. The documentation agent also supports A2A.",
+    "A2A     https://eachid.dev/.well-known/agent-card.json\nSearch  https://eachid.dev/.well-known/search?q=domains",
   ],
   [
     "TypeScript",
@@ -86,10 +87,14 @@ function Docs() {
         <div className="eyebrow">DEVELOPER GUIDE</div>
         <h1>Connect to EachID.</h1>
         <p>
-          Start with the <a href="/auth.md">agent authentication guide</a> or
-          install the <a href="/.well-known/agent-skills/eachid/SKILL.md">EachID skill</a>.
-          Use your personal Clerk session to manage agents and inboxes.
+          Copy the setup prompt and paste it into your agent. Approve the permissions you want through Clerk.
         </p>
+        <div className="agent-setup-actions">
+          <AgentSetup className="primary" />
+          <AgentSetup full />
+          <a href="/.well-known/agent-skills/eachid/SKILL.md">Read the skill</a>
+          <a href="/auth.md">Authentication guide</a>
+        </div>
         <AnchorProvider toc={toc}>
           <nav className="doc-toc" aria-label="On this page">
             {toc.map((item) => (

@@ -16,7 +16,9 @@ export const Route = createRootRoute({
       {
         title: "EachID · Agent identity infrastructure",
       },
-      { name: "agent:instructions", content: "Search public EachID developer documentation by keyword. Request application/json for structured results." },
+      { name: "agent:instructions", content: "For setup, read https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md. Connect to https://api.eachid.dev/mcp for documentation and authorized workspace actions." },
+      { name: "agent:skill", content: "https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md" },
+      { name: "agent:mcp", content: "https://api.eachid.dev/mcp" },
       { name: "agent:endpoint", content: "https://eachid.dev/.well-known/search?q={query}" },
       { name: "agent:method", content: "GET" },
       { name: "agent:documentation", content: "https://eachid.dev/docs" },
