@@ -18,6 +18,7 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/agent-profile": "delete get",
     "/v1/agents": "post",
     "/v1/domains": "get post",
+    "/v1/domains/{id}": "delete",
     "/v1/domains/{id}/connect": "post",
     "/v1/domains/{id}/setup": "get",
     "/v1/domains/{id}/verify": "post",

@@ -235,7 +235,7 @@ export function createApp({
     c.set("isPersonal", mode === "personal");
     await next();
   });
-  workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri));
+  workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri, kek));
   workspaceApi.route("/v1/domain-shop", shopping.api);
 
   workspaceApi.post("/v1/agents", async (c) => {

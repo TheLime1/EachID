@@ -33,6 +33,21 @@ test("Markdown is negotiated only on public documentation pages", async () => {
     "<html>",
   );
 });
+test("DNS consent callback keeps codes out of HTML, analytics and referrers", async () => {
+  const response = await worker.fetch(
+    new Request("https://eachid.dev/workspace/cloudflare?code=oneTimeCode&state=currentState"),
+    assets,
+  );
+  const page = await response.text();
+  expect(response.headers.get("Cache-Control")).toContain("no-store");
+  expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+  expect(page).not.toContain("oneTimeCode");
+  expect(page).not.toContain("currentState");
+  expect(page).toContain('pending.state === params.get("state")');
+  expect(page).toContain('location.replace("/workspace?view=Domains")');
+});
+
 test("public search returns relevant documentation", async () => {
   const res = await worker.fetch(
     new Request("https://eachid.dev/.well-known/search?q=profile", {

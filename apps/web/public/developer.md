@@ -53,8 +53,8 @@ Every new agent needs an address on a verified domain. Connect a domain you own 
 
 You can keep your registrar and mail provider. Choose the exact hostname after the @ sign. For `research@mail.example.com`, verify `mail.example.com`.
 
-1. In **Domains → Connect your domain**, enter the hostname. An authorized agent can also use `prepare_domain`.
-2. Add the displayed TXT record at your DNS provider. Use the relative host if your provider appends the zone name. Keep all existing records.
+1. In [Domains](https://eachid.dev/workspace?view=Domains), select **Connect existing** and enter the hostname. An authorized agent can also use `prepare_domain`.
+2. Add the displayed TXT record at the provider that hosts your DNS. Keep all existing records.
 3. Select **Verify DNS** or call `verify_domain`. Leave the TXT record published. If the record isn’t visible yet, wait for DNS propagation before retrying.
 
 ```http HTTP
@@ -70,7 +70,13 @@ GET /v1/domains/{id}/setup
 POST /v1/domains/{id}/verify
 ```
 
-If setup returns `automatic: true`, request a provider consent link with `POST /v1/domains/{id}/connect`. Review the proposed TXT change before approving it. [Read the domain setup guide](https://eachid.dev/blog/custom-email-domain-for-ai-agents).
+**Cloudflare.** When the dashboard offers **Add TXT in Cloudflare**, select only the account hosting this domain. Zone Read and DNS Write apply to the selected account. EachID adds only the verification TXT record, requests immediate token revocation and checks the public record. Choose **Set up manually** if you prefer to edit DNS yourself.
+
+**Namecheap.** Select **Open Namecheap Advanced DNS**. Under **Host Records**, add a **TXT Record**. Copy the Host and TXT value separately, leave TTL on Automatic and save. Return to EachID to check the record. For a domain registered at Namecheap with DNS elsewhere, use the provider shown in EachID.
+
+**Other providers.** Use the relative host if the provider appends the zone name. If setup returns `automatic: true`, request a provider consent link with `POST /v1/domains/{id}/connect`. Review the proposed change before approving it.
+
+**Remove a connection.** Select the trash icon beside an unused domain and confirm **Remove domain**, or use `DELETE /v1/domains/{id}`. Pending connections can be removed without verification. This leaves registration and external DNS unchanged. Reconnecting requires a new TXT record. Domains with mailboxes and EachID-managed registrations are protected.
 
 ### Find a domain
 

@@ -665,3 +665,104 @@
 .vault-actions button:hover {color:var(--lime);border-color:currentColor}
 .vault-actions .vault-remove {margin-left:auto;background:none;color:var(--muted)}
 .vault-actions .vault-remove:hover {color:#ff9890}
+.ws-domains {max-width:1150px}
+.ws-domains .ws-sections {grid-template-columns:minmax(0,1fr)}
+.ws-domains .ws-editor {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:18px;
+}
+.ws-domains .ws-editor > :not(.ws-card-heading, .domain-tabs) {grid-column:1 / -1}
+.ws-domains .ws-editor .ws-card-heading {border:none;padding:0;margin:0;justify-content:flex-start}
+.ws-domains .ws-editor .ws-card-heading svg {order:-1}
+.ws-domains .domain-tabs {background:var(--bg);padding:4px;gap:3px;margin:0;border-radius:9px;width:fit-content}
+.ws-domains .domain-tabs .secondary {background:none;border:0;min-height:33px;padding:7px 13px;font-size:13px;color:var(--muted)}
+.ws-domains .domain-tabs .secondary[aria-pressed="true"] {color:var(--lime);background:var(--hover);box-shadow:inset 0 0 0 1px #ffffff0a}
+.ws-domains .ws-editor > .workspace-form {
+  margin:0;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:12px;
+  align-items:end;
+}
+.ws-domains .ws-editor > .workspace-form button {min-height:43px}
+.domain-row {scroll-margin:80px}
+.domain-heading,.domain-controls,.dns-actions,.dns-check,.dns-top,.domain-status,.domain-status span,.dns-field dd {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.domain-heading,.dns-actions,.domain-status,.domain-controls,.dns-check,.dns-top {flex-wrap:wrap}
+.domain-heading {gap:14px}
+.domain-globe,.dns-icon {
+  display:inline-grid;
+  place-items:center;
+  flex:none;
+  border-radius:8px;
+}
+.domain-globe {width:44px;height:44px;color:#cfdae3;background:var(--bg);border:1px solid var(--line)}
+.domain-label {flex:1;min-width:min(200px,100%)}
+.domain-status {margin-top:5px;color:var(--muted);gap:12px;font-size:12px}
+.domain-status span {gap:5px}
+.dns-ok {color:var(--lime)}
+.dns-pending {color:#ffcc73}
+.domain-controls {gap:8px;margin-left:auto}
+.ws-domains .domain-controls .secondary {padding:7px 11px;min-height:36px}
+.domain-controls button[aria-expanded=true] svg:not(.lucide-trash-2) {transform:rotate(180deg)}
+.dns-icon {background:none;color:var(--muted);border:1px solid transparent;width:34px;height:34px;cursor:pointer}
+.dns-icon:hover,.dns-icon:focus-visible {background:var(--hover);color:var(--lime)}
+.dns-remove:hover,.ws-shell .dns-danger,.ws-shell .dns-danger:hover {color:#ff9e96;background:#ff706a10;border-color:#ff706a40}
+.remove-domain {margin-top:16px;padding:18px;border:1px solid #f286803b;border-radius:9px;background:#f2868006}
+.ws-domains .dns-setup {padding:clamp(14px,2vw,22px);border-radius:10px}
+.dns-top,.dns-check {justify-content:space-between}
+.dns-top span,.dns-check span,.dns-setup small {font-size:12px;color:var(--muted)}
+.dns-top span {border:1px solid var(--line);padding:4px 9px;border-radius:6px}
+.ws-domains .dns-setup p {margin:8px 0 15px;max-width:78ch}
+.ws-domains .dns-fields {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) minmax(0,2.4fr) auto;
+  margin:12px 0;
+  border:1px solid var(--line);
+  background:var(--line);
+  border-radius:8px;
+  overflow:hidden;
+  gap:1px;
+}
+.dns-fields > div {padding:12px 14px 8px;background:var(--surface);min-width:0}
+.ws-domains .dns-setup dt {color:var(--muted);font-size:12px;font-weight:500}
+.ws-domains .dns-setup dd {min-height:34px;margin:3px 0 0;align-content:center;font:500 13px/1.5 var(--mono)}
+.dns-field dd {justify-content:space-between}
+.dns-field code {user-select:all;min-width:0;overflow-wrap:anywhere}
+.dns-field small:not(:empty) {color:var(--lime)}
+.dns-setup summary {color:var(--muted)}
+.dns-actions {gap:12px;margin-top:16px}
+.dns-actions .ws-link {font-size:13px}
+.dns-check {border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.ws-domains .ws-card .domain-row > p {margin:12px 0 0}
+.ws-domains .ws-card .domain-row > p[role=alert] {color:#ffada5}
+@media(max-width:1080px){
+  .ws-domains .dns-fields {grid-template-columns:minmax(0,1fr)}
+  .dns-fields > div {display:grid;grid-template-columns:76px minmax(0,1fr);padding:6px 12px;align-items:center;gap:6px}
+  .dns-fields small {grid-column:2}
+  .dns-fields small:empty {display:none}
+}
+@media(max-width:740px){
+  .ws-domains .ws-editor,.ws-domains .ws-editor > .workspace-form {grid-template-columns:minmax(0,1fr)}
+  .ws-domains .ws-editor > .workspace-form button,.ws-domains .domain-tabs,.dns-check .primary {width:100%}
+  .ws-domains .domain-tabs .secondary {flex:1;padding-inline:5px}
+  .domain-label {min-width:0}
+  .domain-controls {width:100%;margin:0;gap:5px}
+  .ws-domains .domain-controls .secondary {padding:7px 9px}
+  .domain-controls .dns-remove {margin-left:auto}
+  .ws-domains .dns-fields > div {display:block;padding:10px 12px}
+  .ws-domains .dns-setup dd {min-height:0}
+  .dns-actions .primary,.dns-actions .secondary {width:100%;padding-inline:7px}
+  .domain-heading {gap:12px}
+  .domain-status {gap:5px 12px}
+  .domain-globe {width:36px;height:36px}
+}
+@media(max-width:379px){
+  .ws-domains .domain-controls .secondary {font-size:12px;padding-inline:6px;gap:4px}
+  .ws-domains .domain-controls a.secondary svg {display:none}
+}

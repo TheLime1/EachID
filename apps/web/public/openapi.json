@@ -252,6 +252,11 @@
             "type": "boolean",
             "description": "In the domain list, true indicates EachID handles forwarding for new inboxes."
           },
+          "mailboxCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of mailboxes linked to this domain, included in the domain list."
+          },
           "verifiedAt": {
             "type": [
               "string",
@@ -1246,6 +1251,25 @@
         ]
       }
     },
+    "/v1/domains/{id}": {
+      "parameters": [
+        { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      ],
+      "delete": {
+        "operationId": "removeDomain",
+        "tags": ["Domains"],
+        "summary": "Remove a domain connection",
+        "description": "Removes a pending or verified domain that you connected and that has no mailboxes. Registration and external DNS records stay unchanged. Reconnecting issues a new TXT challenge.",
+        "responses": {
+          "204": { "description": "Connection removed" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/InvalidSession" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "description": "No such domain in this workspace" },
+          "409": { "description": "The domain has mailboxes or is managed or being registered by EachID." }
+        }
+      }
+    },
     "/v1/domains/{id}/verify": {
       "parameters": [
         {
@@ -1410,6 +1434,10 @@
                     "automatic": {
                       "type": "boolean",
                       "description": "Whether the API can request a hosted DNS setup link for this pending domain."
+                    },
+                    "cloudflare": {
+                      "type": "boolean",
+                      "description": "When true, the owner can approve adding the TXT record in the EachID Domains dashboard."
                     },
                     "routing": {
                       "type": "object",

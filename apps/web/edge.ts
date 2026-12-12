@@ -143,6 +143,33 @@ async function search(request: Request) {
 export default {
   async fetch(request: Request, env: { ASSETS: Assets }) {
     const url = new URL(request.url);
+    if (url.pathname === "/workspace/cloudflare") {
+      // Consume the callback before loading the app, analytics or third-party
+      // scripts. Only a transaction started in this tab may receive the code.
+      const nonce = crypto.randomUUID();
+      return new Response(`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark">
+        <title>Returning to EachID</title><script nonce="${nonce}">
+        try {
+          const params = new URLSearchParams(location.search);
+          const pending = JSON.parse(sessionStorage.getItem("eachid.dns") || "null");
+          if (pending && pending.state && pending.state === params.get("state")) {
+            sessionStorage.setItem("eachid.dns.result", JSON.stringify({
+              ...pending, code: params.get("code")
+            }));
+          }
+          sessionStorage.removeItem("eachid.dns");
+        } finally {
+          location.replace("/workspace?view=Domains");
+        }
+        </script>Returning to your domains…`, { headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "private, no-store",
+          "Content-Signal": privatePolicy,
+          "Referrer-Policy": "no-referrer",
+          "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; script-src 'nonce-" + nonce + "'",
+          "X-Robots-Tag": "noindex, nofollow, noarchive",
+        }});
+    }
     if (
       url.pathname === "/.well-known/search" ||
       url.pathname === "/docs/search"

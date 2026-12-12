@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { domainToASCII } from "node:url";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { domains, domainOrders } from "./schema";
+import { domains, domainOrders, identities } from "./schema";
+import { cloudflareApproval, finishApproval } from "./cloudflare-dns";
 import type { AppEnv, Database } from "./types";
 
 const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -153,19 +154,48 @@ function uniqueConflict(error: unknown): boolean {
   return ("code" in error && error.code === "23505") || uniqueConflict(error.cause);
 }
 
-export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: Entri) {
+export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: Entri, dnsKey?: CryptoKey) {
   const app = new Hono<AppEnv>();
   app.get("/", async (c) => {
-    const rows = await db.select({ domain: domains, order: domainOrders.id }).from(domains)
+    const rows = await db.select({
+      domain: domains, order: domainOrders.id,
+      mailboxCount: sql<number>`(select count(*)::int from ${identities} where ${identities.domainId} = ${domains.id})`,
+    }).from(domains)
       .leftJoin(domainOrders, and(
         eq(domainOrders.workspaceId, domains.workspaceId),
         eq(domainOrders.lockedDomain, domains.name),
         eq(domainOrders.status, "registered"),
       ))
       .where(eq(domains.workspaceId, c.get("workspaceId"))).orderBy(asc(domains.name));
-    return c.json(rows.map(({ domain, order }) => ({
-      ...domainView(domain), automaticForwarding: Boolean(order),
+    return c.json(rows.map(({ domain, order, mailboxCount }) => ({
+      ...domainView(domain), automaticForwarding: Boolean(order), mailboxCount,
     })));
+  });
+
+  app.delete("/:id", async (c) => {
+    if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
+    const workspace = c.get("workspaceId");
+    const owned = and(eq(domains.workspaceId, workspace), eq(domains.id, id.data));
+    const result = await db.transaction(async (tx) => {
+      // Lock before checking dependencies so simultaneous mailbox creation cannot
+      // slip between the check and removal. Never cascade into mail or orders.
+      const [row] = await tx.select().from(domains).where(owned).for("update");
+      if (!row) return "missing";
+      const [order] = await tx.select({ id: domainOrders.id }).from(domainOrders)
+        .where(and(eq(domainOrders.workspaceId, workspace), eq(domainOrders.lockedDomain, row.name)));
+      if (order || row.name === managedDomain) return "managed";
+      const [used] = await tx.select({ id: identities.id }).from(identities)
+        .where(eq(identities.domainId, row.id)).limit(1);
+      if (used) return "used";
+      await tx.delete(domains).where(owned);
+      return "removed";
+    });
+    if (result === "missing") return c.json({ error: "Domain not found" }, 404);
+    if (result === "managed") return c.json({ error: "Domains managed or being registered by EachID cannot be removed." }, 409);
+    if (result === "used") return c.json({ error: "This domain still has mailboxes. Remove them before disconnecting it." }, 409);
+    return c.body(null, 204);
   });
 
   app.post("/", async (c) => {
@@ -225,7 +255,27 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
     const row = await workspaceDomain(c.get("workspaceId"), id.data);
     if (!row) return c.json({ error: "Domain not found" }, 404);
-    return c.json(await domainSetup(row, Boolean(entri), resolve));
+    const setup = await domainSetup(row, Boolean(entri), resolve);
+    return c.json({ ...setup, cloudflare: Boolean(dnsKey && c.get("isPersonal") && !row.verifiedAt && setup.provider.name === "Cloudflare") });
+  });
+  // Browser approval is only available to the signed-in owner. No MCP delegate
+  // receives the PKCE transaction or Cloudflare credentials.
+  app.post("/:id/cloudflare/:step", async (c) => {
+    if (!dnsKey || !c.get("isPersonal") || !c.get("isAdmin")) return c.json({ error: "Use your personal workspace" }, 403);
+    const id = z.uuid().safeParse(c.req.param("id"));
+    const step = c.req.param("step");
+    if (!id.success || !["start", "finish"].includes(step)) return c.json({ error: "Invalid DNS request" }, 400);
+    const row = await workspaceDomain(c.get("workspaceId"), id.data);
+    if (!row) return c.json({ error: "Domain not found" }, 404);
+    if (row.verifiedAt || row.name === managedDomain) return c.json({ error: "This domain does not need verification." }, 409);
+    const setup = await domainSetup(row, false, resolve);
+    if (!setup.zone || setup.provider.name !== "Cloudflare")
+      return c.json({ error: "Could not confirm Cloudflare as your DNS provider. Use the manual record below." }, 409);
+    const claim = { id: row.id, workspaceId: row.workspaceId, zone: setup.zone, name: setup.record.name, value: setup.record.value };
+    if (step === "start") return c.json(await cloudflareApproval(dnsKey, claim));
+    const result = await finishApproval(dnsKey, claim, await c.req.json().catch(() => null));
+    if (!result.valid) return c.json({ error: "This approval is invalid or expired. Start again." }, 400);
+    return c.json(result);
   });
   app.post("/:id/connect", async (c) => {
     if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);

@@ -100,7 +100,7 @@ const sectionDescriptions = {
   Overview:
     "Agent identities, connected domains, and incoming mail across your workspace.",
   Agents: "Create named mailboxes on your domain. One agent can manage several mailboxes.",
-  Domains: "Connect your domain or buy one through EachID for automatic setup.",
+  Domains: "Verify a domain you own to create mailboxes at your address.",
   Vault: "Save one login per service for each mailbox. Reuse the same mailbox across different services.",
 };
 const collectionTitles = {
@@ -307,7 +307,7 @@ function Panel({
   const values = view === "Overview" ? undefined : queries[view].data;
   const Icon = sections[view];
   return (
-    <main className="ws-panel">
+    <main className={view === "Domains" ? "ws-panel ws-domains" : "ws-panel"}>
       <header className="ws-page-heading">
         <div>
           <h1>{view}</h1>
@@ -387,8 +387,9 @@ function Panel({
               <div className="ws-empty">
                 <Icon size={24} />
                 <p>
-                  No {view === "Vault" ? "saved accounts" : view.toLowerCase()}{" "}
-                  yet.
+                  {view === "Domains"
+                    ? "Your DNS instructions will appear here when you add a domain."
+                    : "No " + (view === "Vault" ? "saved accounts" : view.toLowerCase()) + " yet."}
                 </p>
               </div>
             )}

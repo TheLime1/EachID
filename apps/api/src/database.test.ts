@@ -168,6 +168,24 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     }
   });
 
+  test("a workspace admin can remove an unused domain, including a pending claim", async () => {
+    const name = "remove." + hostname;
+    const add = async () => (await request("/v1/domains", "owner", "POST", { name })).json();
+    const first = await add();
+    const url = "/v1/domains/" + first.id;
+    expect((await request(url, "member", "DELETE")).status).toBe(403);
+    expect((await request(url, "other", "DELETE")).status).toBe(404);
+    expect((await request(url, "owner", "DELETE", undefined, {})).status).toBe(404);
+    expect((await request("/v1/domains/oops", "owner", "DELETE")).status).toBe(400);
+    expect((await request(url, "owner", "DELETE")).status).toBe(204);
+    expect((await request(url, "owner", "DELETE")).status).toBe(404);
+    const second = await add();
+    expect(second.id).not.toBe(first.id);
+    expect(second.verification.value).not.toBe(first.verification.value);
+    await db.update(domains).set({verifiedAt:new Date()}).where(eq(domains.id,second.id));
+    expect((await request("/v1/domains/" + second.id, "owner", "DELETE")).status).toBe(204);
+  });
+
   test("verified-domain inboxes stay isolated across users and active organizations", async () => {
     const key = crypto.randomUUID();
     const create = (token: string, name: string, requestKey: string = key) =>
@@ -185,6 +203,9 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const responses = await Promise.all([create("owner", "Project"), create("no-org", "Project")]);
     expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
     const [agent, duplicate] = await Promise.all(responses.map((r) => r.json()));
+    const addresses = await (await personal("/v1/domains", "owner")).json();
+    expect(addresses).toContainEqual(expect.objectContaining({ id: claim.id, mailboxCount: 1 }));
+    expect((await personal("/v1/domains/" + claim.id, "owner", "DELETE")).status).toBe(409);
     expect(duplicate).toEqual(agent);
     const { routingStatus, ...identity } = agent;
     expect(routingStatus).toBe("customer_managed");
@@ -248,6 +269,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     await db.insert(identities).values({id, workspaceId:workspace.id, email:legacy, name:"Older", agent:"Older"});
     expect((await request("/internal/email", ingestSecret, "POST", {...mail,recipient:legacy,deliveryId:"8".repeat(64)})).status).toBe(201);
     await db.update(domains).set({verifiedAt:null}).where(eq(domains.id,claim.id));
+    expect((await personal("/v1/domains/" + claim.id, "owner", "DELETE")).status).toBe(409);
   });
 
   test("the hosted MCP enforces per-tool consent, isolation, pagination and safe retries",async()=>{

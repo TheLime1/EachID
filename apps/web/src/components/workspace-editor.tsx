@@ -115,12 +115,14 @@ export function WorkspaceEditor({
           )) throw new Error("Select a mailbox without a login for this service.");
           values.service = service.label;
         }
-        await call(path, "POST", values);
-        setNotice(
-          view === "Domains"
-            ? "Domain added. Follow its DNS setup below."
-            : "Login saved to your Vault.",
-        );
+        const created = await call<{id: string}>(path, "POST", values);
+        if (view === "Domains") {
+          await onSaved();
+          form.reset();
+          requestAnimationFrame(() => document.getElementById("domain-" + created.id)?.focus());
+          return;
+        }
+        setNotice("Login saved to your Vault.");
         if (view === "Vault") setFormVersion(version=>version+1);
       }
       if (!createAttempt.current) form.reset();
@@ -160,7 +162,7 @@ export function WorkspaceEditor({
               aria-pressed={domainTab === "bring"}
               onClick={() => setDomainTab("bring")}
             >
-              Connect your domain
+              Connect existing
             </button>
             <button
               type="button"
@@ -173,9 +175,7 @@ export function WorkspaceEditor({
           </div>
           {domainTab === "buy" ? (
             <DomainStore api={api} getToken={getToken} initial={buy} />
-          ) : (
-            <p>Enter the domain you own to get its DNS setup instructions.</p>
-          )}
+          ) : null}
         </>
       )}
       {view === "Agents" && !canCreate && verifiedDomains && (
@@ -200,8 +200,9 @@ export function WorkspaceEditor({
         >
           {view === "Domains" && (
             <label>
-              Domain
-              <input name="name" required placeholder="mail.example.com" />
+              Domain or subdomain
+              <input name="name" required placeholder="example.com" autoCapitalize="none"
+                spellCheck={false} autoComplete="off" maxLength={253} />
             </label>
           )}
           {view === "Agents" && (

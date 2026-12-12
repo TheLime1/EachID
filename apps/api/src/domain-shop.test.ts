@@ -515,6 +515,9 @@ describe.skipIf(!testUrl)("domain purchases", () => {
     expect(proofs.get(domain)).toBe(owned.challenge);
     const connected = await app.request("/v1/domains", { headers: { Authorization: "Bearer owner" } });
     expect(await connected.json()).toContainEqual(expect.objectContaining({name:domain, automaticForwarding:true}));
+    expect((await app.request("/v1/domains/" + owned.id, {
+      method: "DELETE", headers: { Authorization: "Bearer owner" },
+    })).status).toBe(409);
     const newAgent = await app.request("/v1/agents", {
       method: "POST",
       headers: { Authorization: "Bearer owner", "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },

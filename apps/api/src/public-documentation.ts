@@ -22,7 +22,8 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
   ["domains", [
     "# Verify a domain",
     "For a custom domain, register the exact inbox hostname through POST /v1/domains with a JSON name field.",
-    "Publish the TXT name and value from the response in the domain's authoritative DNS. Call POST /v1/domains/{id}/verify once the record propagates. Keep the TXT record in place.",
+    "In Domains, the owner can approve Add TXT in Cloudflare when available. For Namecheap, open Advanced DNS and add a TXT Record under Host Records using the relative host and value. Keep existing records. Call POST /v1/domains/{id}/verify once the record propagates. Keep the TXT record in place.",
+    "To remove an unused connected domain, including a pending one, confirm Remove domain in the dashboard. This leaves the registration and external DNS unchanged.",
     "GET /v1/domains/{id}/setup returns the authoritative DNS provider, settings URL and relative TXT host. The authenticated workspace MCP tools prepare_domain and verify_domain implement the same workflow. After verifying, create the exact inbox identity and forward its address at the existing mail provider to the returned forwardingAddress.",
     "Search first-year offers with GET /v1/domain-shop/search?q=coolagent. No sign-in is needed to check prices. Search returns current availability, prices in USD cents, and whether checkout is available. Purchasing requires a signed-in checkout. EachID verifies purchased domains and configures forwarding automatically when you create inboxes.",
   ].join("\n\n")],

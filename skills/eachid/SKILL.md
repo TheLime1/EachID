@@ -24,6 +24,8 @@ Request only the permissions needed for the task. If a tool requests another sco
 - **Manage agents** (`inboxes:write`). For `create_agent`, supply a friendly `name`, the full `email` on a verified workspace domain, optional `color`, and a new UUID `idempotencyKey`. Reuse the key and inputs on retries. Check `routingStatus`. For `customer_managed`, help the user forward the address to `forwardingAddress`. For `ready`, EachID has configured forwarding. Report any setup or retry requirements. Use `update_agent` with an inbox `id` to rename or recolor it. Colors are visual labels.
 - **Connect a domain** (`domains:write`). Use `prepare_domain` with the hostname. Give the returned TXT record and provider settings to the user, or publish it if authorized to edit their DNS. Keep the record in place. Call `verify_domain` with the domain ID after propagation. Use `create_agent` with a verified domain or open [Agents](https://eachid.dev/workspace?view=Agents). Users can [check new domain prices](https://eachid.dev/#domains) without signing in. Purchases require a separate signed-in checkout with user approval.
 
+When setup returns `cloudflare: true`, offer the owner [Domains](https://eachid.dev/workspace?view=Domains) → **Add TXT in Cloudflare**. Leave consent to the owner. For Namecheap DNS, use **Advanced DNS → Host Records → Add New Record → TXT Record** with the relative host and value. Never ask for DNS credentials. The owner can remove an unused connection from Domains without affecting external DNS.
+
 ## Choose a mailbox and save an account
 
 One connected assistant can manage many mailboxes. Start with the user's existing addresses. Reuse is a recommendation, and a user can always choose a separate mailbox for privacy or a different role.
