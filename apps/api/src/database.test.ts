@@ -6,7 +6,7 @@ import postgres from "postgres";
 import { fileURLToPath } from "node:url";
 import { loadBotKey, createBotIdentity } from "./web-bot-auth";
 import { createApp } from "./app";
-import { importVaultKey } from "./crypto";
+import { encryptValue, importVaultKey } from "./crypto";
 import * as schema from "./schema";
 
 const { domains, identities, messages, vaultEntries, workspaces } = schema;
@@ -22,6 +22,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
   const sql = postgres(testUrl ?? "", { max: 2 });
   const db = drizzle(sql, { schema });
   let app: ReturnType<typeof createApp>;
+  let vaultKey: CryptoKey;
   const request = (
     path: string,
     token: string,
@@ -47,15 +48,12 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     };
     await migrate(db, options);
     await migrate(db, options);
+    vaultKey = await importVaultKey(Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"));
     app = createApp({
       db,
       origins: ["https://eachid.example"],
       frontendOrigin: "https://eachid.example",
-      kek: await importVaultKey(
-        Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
-          "base64",
-        ),
-      ),
+      kek: vaultKey,
       ingestSecret,
       mcpAuth: {
         resource:"https://api.eachid.dev/mcp",
@@ -291,6 +289,21 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(changed.email).toBe(agent.email);
     expect(changed.color).toBe("pink");
     expect(await data("list_identities",{},readOnly)).toContainEqual(changed);
+    const consent = "mcp-owner,vault:save";
+    const login = {service:"https://WWW.Example.com/signup?source=example",identityId:agent.id,password:"test-only password"};
+    for(const method of ["check_account_mailboxes","save_account"]){
+      expect((await tool(full,method,login)).status).toBe(403);
+    }
+    const saved = await data("save_account",login,consent);
+    expect(saved).toEqual({id:expect.any(String),identityId:agent.id,service:"example.com"});
+    expect(await data("check_account_mailboxes",{service:"Example.com"},consent)).toEqual({linkedMailboxIds:[agent.id]});
+    expect(await data("check_account_mailboxes",{service:"example.com"},"mcp-other,vault:save")).toEqual({linkedMailboxIds:[]});
+    expect((await run("save_account",login,"mcp-other,vault:save")).isError).toBe(true);
+    expect((await run("save_account",login,consent)).isError).toBe(true);
+    const savedPath="/v1/vault/"+saved.id;
+    expect((await (await request(savedPath,"owner","GET",undefined,{})).json()).username).toBe(agent.email);
+    expect((await request("/v1/identities/"+agent.id,"owner","DELETE",undefined,{})).status).toBe(409);
+    expect((await request(savedPath,"owner","DELETE",undefined,{})).status).toBe(204);
     const verificationLink="https://signup.example.test/verify?token=testing";
     const message={recipient:agent.email,deliveryId:"b".repeat(64),sender:"notes@example.test",subject:"Verify your email",
       receivedAt:new Date().toISOString(),text:"private message\nOTP: 000192\n"+verificationLink,truncated:false};
@@ -354,6 +367,11 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     );
     expect(created.status).toBe(201);
     const identity = await created.json();
+    const alternate = await request("/v1/identities","owner","POST",{
+      ...newIdentity, email:"second@" + hostname,
+    });
+    expect(alternate.status).toBe(201);
+    const secondMailbox = await alternate.json();
     expect(identity.color).toBe("orange");
     expect(identity.forwardingAddress).toBe(`agent+${identity.id}@inbox.eachid.dev`);
     expect(await (await request("/v1/identities", "other")).json()).toEqual([]);
@@ -430,24 +448,51 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await request("/internal/email", ingestSecret, "POST", forwarded)).status).toBe(404);
 
     const value = "test-only secret";
-    const saved = await request("/v1/vault", "owner", "POST", {
-      label: "Service",
-      value,
-    });
+    const login = {identityId:identity.id,service:"Example",username:"test-only username",password:value};
+    const create = (service:string) => request("/v1/vault","owner","POST",{...login,service});
+    expect((await create("https://name:password@example.com")).status).toBe(400);
+    expect((await request("/v1/vault","other","POST",login)).status).toBe(404);
+    expect((await request("/v1/vault","member","POST",login)).status).toBe(403);
+    const pair=await Promise.all([create("Example"),create(" example ")]);
+    expect(pair.map(r=>r.status).sort()).toEqual([201,409]);
+    const saved=pair.find(r=>r.status===201)!;
     expect(saved.status).toBe(201);
     const metadata = await saved.json();
-    expect(metadata.value).toBeUndefined();
+    expect(metadata.identityId).toBe(identity.id);
+    expect(metadata.password).toBeUndefined();
+    expect(metadata.username).toBeUndefined();
+    const reuseService = await request("/v1/vault","owner","POST",{
+      ...login,identityId:secondMailbox.id,
+    });
+    expect(reuseService.status).toBe(201);
+    const accounts = await (await request("/v1/vault?service=EXAMPLE","owner")).json();
+    expect(accounts.map((a:{identityId:string})=>a.identityId).sort())
+      .toEqual([identity.id,secondMailbox.id].sort());
+    await request("/v1/vault/"+(await reuseService.json()).id,"owner","DELETE");
+    const second=await create("Another service");
+    expect(second.status).toBe(201);
+    const listing=await (await request("/v1/vault","owner")).text();
+    expect(listing).not.toContain(login.username);
+    expect(listing).not.toContain(value);
+    await request("/v1/vault/"+(await second.json()).id,"owner","DELETE");
     const [cipher] = await db
       .select()
       .from(vaultEntries)
       .where(eq(vaultEntries.id, metadata.id));
     expect(JSON.stringify(cipher)).not.toContain(value);
+    expect(JSON.stringify(cipher)).not.toContain(login.username);
     const path = "/v1/vault/" + metadata.id;
     expect((await request("/v1/vault", "member")).status).toBe(403);
     expect((await request(path, "member")).status).toBe(403);
     expect((await request(path, "other")).status).toBe(404);
-    expect((await (await request(path, "owner")).json()).value).toBe(value);
+    const details=await (await request(path,"owner")).json();
+    expect(details.password).toBe(value);
+    expect(details.username).toBe(login.username);
     expect((await request(path, "owner", "DELETE")).status).toBe(204);
     expect((await request(path, "owner")).status).toBe(404);
+    const oldId=crypto.randomUUID();
+    const encrypted=await encryptValue(vaultKey,cipher.workspaceId,oldId,value,"vault");
+    await db.insert(vaultEntries).values({id:oldId,workspaceId:cipher.workspaceId,label:"Legacy",...encrypted});
+    expect((await (await request("/v1/vault/"+oldId,"owner")).json()).value).toBe(value);
   });
 });

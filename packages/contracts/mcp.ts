@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { inboxColors } from "./index.ts";
+import { accountInput, inboxColors } from "./index.ts";
 
 export const mcpUrl = "https://api.eachid.dev/mcp";
 export const skillUrl =
@@ -9,6 +9,7 @@ export const scopes = [
   "mail:read",
   "inboxes:write",
   "domains:write",
+  "vault:save",
 ] as const;
 export type Scope = (typeof scopes)[number];
 
@@ -41,7 +42,7 @@ const tools = {
   },
   list_identities: {
     description:
-      "List the signed-in user's agent names, inbox IDs, addresses, colors and dashboard links.",
+      "List available mailboxes with agent names, IDs, email addresses, colors and dashboard links. Prefer reusing a suitable mailbox across services unless the user wants isolation.",
     scope: "inboxes:read",
     schema: z.strictObject({}),
   },
@@ -80,7 +81,7 @@ const tools = {
   },
   create_agent: {
     description:
-      "Create an agent at an email address on a verified workspace domain. Use a new UUID for each agent and reuse it on retries. Check routingStatus before relying on delivery.",
+      "Create a mailbox on a verified domain. Consider an existing mailbox first. Use a new UUID per mailbox, reuse it on retries and check routingStatus.",
     scope: "inboxes:write",
     schema: z.strictObject({
       name,
@@ -98,6 +99,18 @@ const tools = {
       name: name.optional(),
       color: color.optional(),
     }),
+  },
+  check_account_mailboxes: {
+    description:
+      "Find mailbox IDs already linked to one service in the Vault. Compare with list_identities to suggest an existing mailbox. A missing record does not prove a login is available on the service.",
+    scope: "vault:save",
+    schema: accountInput.pick({ service: true }),
+  },
+  save_account: {
+    description:
+      "Save a user-approved login to one mailbox, once per service. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
+    scope: "vault:save",
+    schema: accountInput,
   },
   prepare_domain: {
     description:
@@ -126,10 +139,10 @@ export const serverCard = {
   serverInfo: {
     name: "dev.eachid/workspace",
     title: "EachID",
-    version: "2.1.0",
+    version: "2.2.0",
   },
   description:
-    "Public documentation and authorized access to personal agent inboxes, incoming mail and domain verification.",
+    "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and saving account logins.",
   documentationUrl: "https://eachid.dev/docs#workspace-mcp",
   transport: { type: "streamable-http", endpoint: mcpUrl },
   authentication: {

@@ -377,32 +377,74 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "identityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
           "id",
           "label",
-          "createdAt"
+          "createdAt",
+          "identityId"
         ]
       },
       "VaultValue": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "label": {
+                "type": "string"
+              },
+              "identityId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "username": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string",
+                "format": "password"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "identityId",
+              "username",
+              "password"
+            ]
           },
-          "label": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "value"
+            ]
           }
-        },
-        "required": [
-          "id",
-          "label",
-          "value"
         ]
       },
       "NewIdentity": {
@@ -479,26 +521,6 @@
           "name": "mail.example.com"
         }
       },
-      "NewSecret": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160
-          },
-          "value": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
-          }
-        },
-        "required": [
-          "label",
-          "value"
-        ],
-        "additionalProperties": false
-      },
       "Error": {
         "type": "object",
         "properties": {
@@ -522,6 +544,45 @@
           "amber"
         ],
         "description": "Inbox tag color. Defaults to lime on creation."
+      },
+      "NewAccount": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "identityId",
+          "password"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Consistent service name or website. Website paths and query strings are ignored."
+          },
+          "identityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 254,
+            "description": "Defaults to the linked mailbox email."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "example": {
+          "service": "example.com",
+          "identityId": "58a33c5c-133e-4f10-8f8c-96092c598c74",
+          "username": "research",
+          "password": "<supply securely at runtime>"
+        }
       }
     },
     "responses": {
@@ -1694,6 +1755,9 @@
               }
             }
           },
+          "409": {
+            "description": "Remove linked Vault accounts first."
+          },
           "500": {
             "$ref": "#/components/responses/ServiceError"
           }
@@ -1824,8 +1888,8 @@
     },
     "/v1/vault": {
       "get": {
-        "summary": "List vault labels",
-        "description": "Returns entry IDs, labels and creation times.",
+        "summary": "List saved accounts",
+        "description": "Returns metadata without usernames or passwords. Earlier standalone secrets have a null identityId.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1840,6 +1904,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
@@ -1852,17 +1919,31 @@
         },
         "tags": [
           "Vault"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "Consistent service name or website. Website paths and query strings are ignored."
+            },
+            "example": "example.com"
+          }
         ]
       },
       "post": {
-        "summary": "Store an encrypted value",
-        "description": "Stores a secret and returns only its label, ID and creation time.",
+        "summary": "Save a login for a mailbox",
+        "description": "Select a mailbox by ID. Omit username to use its email. The service label and mailbox ID are visible in listings. The username and password are encrypted together.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewSecret"
+                "$ref": "#/components/schemas/NewAccount"
               }
             }
           }
@@ -1886,6 +1967,12 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Mailbox not found in this workspace."
+          },
+          "409": {
+            "description": "This mailbox already has a login for this service."
           },
           "413": {
             "$ref": "#/components/responses/TooLarge"
@@ -1915,8 +2002,8 @@
         }
       ],
       "get": {
-        "summary": "Read one vault entry",
-        "description": "Returns the secret for this entry. Never log it or include it in prompts.",
+        "summary": "Reveal a saved login",
+        "description": "Returns decrypted credentials for one account or the value of an earlier standalone secret.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1956,8 +2043,8 @@
         ]
       },
       "delete": {
-        "summary": "Delete a vault entry",
-        "description": "Requires permission to manage this workspace.",
+        "summary": "Remove a saved login",
+        "description": "Removes only this Vault entry. The external account and mailbox remain unchanged.",
         "responses": {
           "204": {
             "description": "Deleted"
@@ -2109,7 +2196,7 @@
     },
     {
       "name": "Vault",
-      "description": "Store a secret and list its label. Keep returned values out of prompts and logs."
+      "description": "Save one login per service per mailbox. Reuse a mailbox across services. Keep credentials out of prompts and logs."
     },
     {
       "name": "Agent accounts",

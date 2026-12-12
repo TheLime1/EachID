@@ -13,6 +13,8 @@ Choose the connection that matches the task. For inboxes and mail, connect to th
 
 ## Connect your workspace
 
+The optional `vault:save` scope lets an assistant check mailbox IDs linked to a service and save a new login. It cannot retrieve, overwrite or remove passwords. Inbox and mail permissions alone grant no Vault access.
+
 Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in to EachID and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
 
 ## Independent agent profile registration

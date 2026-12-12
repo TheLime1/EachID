@@ -5,7 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { inboxColors } from "@eachid/contracts";
+import { accountInput, accountService, inboxColors } from "@eachid/contracts";
 import { decryptValue, encryptValue } from "./crypto";
 import { domainRoutes, managedDomain } from "./domains";
 import { agentAccountRoutes } from "./agent-accounts";
@@ -52,9 +52,6 @@ const editIdentity = nameAndAgent
   .partial()
   .strict()
   .refine((v) => Object.keys(v).length > 0);
-const createVaultEntry = z
-  .object({ label, value: z.string().min(1).max(8192) })
-  .strict();
 const delivery = z
   .object({
     deliveryId: z.string().regex(/^[a-f0-9]{64}$/),
@@ -110,6 +107,7 @@ const identityView = {
 const vaultMetadata = {
   id: vaultEntries.id,
   label: vaultEntries.label,
+  identityId: vaultEntries.identityId,
   createdAt: vaultEntries.createdAt,
 };
 const messageMetadata = {
@@ -346,6 +344,9 @@ export function createApp({
     const deleted=await db.transaction(async tx=>{
       const [row]=await tx.select().from(identities).where(owned).for("update");
       if(!row) return false;
+      const [linked] = await tx.select({ id: vaultEntries.id }).from(vaultEntries)
+        .where(and(eq(vaultEntries.workspaceId, workspaceId), eq(vaultEntries.identityId, row.id))).limit(1);
+      if (linked) throw new HTTPException(409, { message: "Remove linked Vault accounts before deleting this mailbox" });
       if(row.domainId) {
         const state=await shopping.configureInbox(workspaceId,row.email,row.id,"remove",tx);
         if(state==="retry_needed" || state==="setup_required") throw new HTTPException(503,{message:"Could not disconnect forwarding; retry deletion"});
@@ -493,23 +494,41 @@ export function createApp({
   workspaceApi.get("/v1/vault", async (c) => {
     if (!c.get("isAdmin"))
       return c.json({ error: "Organization administrator required" }, 403);
+    const filter = c.req.query("service");
+    const service = filter === undefined ? undefined : accountService(filter);
+    if (service === null) return c.json({ error: "Invalid service name or website" }, 400);
     return c.json(
       await db
         .select(vaultMetadata)
         .from(vaultEntries)
-        .where(eq(vaultEntries.workspaceId, c.get("workspaceId")))
+        .where(and(eq(vaultEntries.workspaceId, c.get("workspaceId")),
+          service ? eq(vaultEntries.serviceKey, service.key) : undefined))
         .orderBy(vaultEntries.createdAt),
     );
   });
   workspaceApi.post("/v1/vault", async (c) => {
-    const { label, value } = await readJson(c.req.raw, createVaultEntry);
+    const data = await readJson(c.req.raw, accountInput);
+    const service = accountService(data.service);
+    if (!service) return c.json({ error: "Invalid service name or website" }, 400);
     const id = crypto.randomUUID();
     const workspaceId = c.get("workspaceId");
-    const envelope = await encryptValue(kek, workspaceId, id, value, "vault");
-    const [record] = await db
-      .insert(vaultEntries)
-      .values({ id, workspaceId, label, ...envelope })
-      .returning(vaultMetadata);
+    const record = await db.transaction(async (tx) => {
+      const [mailbox] = await tx.select({id: identities.id, email: identities.email})
+        .from(identities).where(and(eq(identities.workspaceId,workspaceId),
+          eq(identities.id,data.identityId))).for("share");
+      if (!mailbox) throw new HTTPException(404, {message:"Identity not found"});
+      const value = JSON.stringify({
+        username: data.username || mailbox.email, password: data.password,
+        identityId: mailbox.id, service: service.key,
+      });
+      const envelope = await encryptValue(kek, workspaceId, id, value, "vault");
+      const [saved] = await tx.insert(vaultEntries)
+        .values({ id, workspaceId, label: service.label, identityId: mailbox.id, serviceKey: service.key, ...envelope })
+        .onConflictDoNothing({ target: [vaultEntries.workspaceId, vaultEntries.identityId, vaultEntries.serviceKey] })
+        .returning(vaultMetadata);
+      return saved;
+    });
+    if (!record) return c.json({ error: "This mailbox already has an account for this service" },409);
     return c.json(record, 201);
   });
   workspaceApi.get("/v1/vault/:id", async (c) => {
@@ -525,11 +544,13 @@ export function createApp({
         ),
       );
     if (!row) return c.json({ error: "Entry not found" }, 404);
-    return c.json({
-      id: row.id,
-      label: row.label,
-      value: await decryptValue(kek, row, "vault"),
-    });
+    const value = await decryptValue(kek, row, "vault");
+    if (!row.identityId) return c.json({ id: row.id, label: row.label, value });
+    const account = JSON.parse(value);
+    if (account.identityId !== row.identityId || account.service !== row.serviceKey)
+      throw new Error("Invalid account metadata");
+    return c.json({ id: row.id, label: row.label, identityId: row.identityId,
+      username: account.username, password: account.password });
   });
   workspaceApi.delete("/v1/vault/:id", async (c) => {
     const [row] = await db

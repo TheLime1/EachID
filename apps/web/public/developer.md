@@ -38,6 +38,7 @@ Approve only the scopes needed for the task. If a tool needs more access, reconn
 | `inboxes:read` | `list_identities` |
 | `inboxes:write` | `create_agent`, `update_agent` |
 | `domains:write` | `prepare_domain`, `verify_domain` |
+| `vault:save` | `check_account_mailboxes`, `save_account` |
 | `mail:read` | `list_messages`, `search_messages`, `read_message`, `get_otp`, `get_verification_link` |
 
 > The `mail:read` scope covers the entire workspace. Selecting an inbox filters results but does not limit the agent’s permissions.
@@ -76,6 +77,8 @@ Search a name or supported extension in the [public playground](https://eachid.d
 If `checkoutAvailable` is true, sign in and open **Domains → Buy a domain**. Review registration details and approve checkout yourself. EachID verifies purchased domains and automatically sets up forwarding as you add inboxes. Auto-renewal is off.
 
 ### Create an agent
+
+One assistant can manage many mailboxes. Check `list_identities` before creating a new address. Reuse a suitable mailbox across different services when that fits your privacy needs. See [Vault](https://eachid.dev/docs#vault) to check existing links.
 
 In **Agents**, choose a friendly name, tag color, mailbox name and verified domain. For MCP use `create_agent` with `name`, `email` and a fresh UUID as `idempotencyKey`. Reuse that key and the same details on retries.
 
@@ -189,13 +192,32 @@ def list_inboxes(session_token):
 
 ### Vault
 
-Store a labeled secret with `POST /v1/vault`. Listing entries returns IDs, labels and timestamps. Reading one entry returns its secret. Keep it out of prompts, logs and browser storage.
+Open [Vault](https://eachid.dev/workspace?view=Vault). Enter an app name or website, select its mailbox and enter the password. If the service uses a separate username, enter it too. Otherwise the mailbox email is the login.
+
+You can link one mailbox to different services. For example, the same mailbox can hold a Steam login and a Reddit login. A second Steam login needs a different mailbox. Pick a separate mailbox whenever you want isolation.
+
+Use the same service name or hostname each time. Website paths, queries and a leading `www.` are ignored. Names are case-insensitive. EachID cannot infer that an app name and a different website refer to the same service.
+
+With `vault:save`, call `check_account_mailboxes` with a service and compare `linkedMailboxIds` with `list_identities`. A missing record only means there is no matching login saved in EachID. Use `save_account` to store an approved login through a client that protects secret inputs. Otherwise use the dashboard. MCP cannot retrieve, overwrite or delete saved credentials.
 
 ```text Vault endpoints
 GET /v1/vault
+GET /v1/vault?service=example.com
 GET /v1/vault/{id}
 DELETE /v1/vault/{id}
 ```
+```json POST /v1/vault
+{
+  "service": "example.com",
+  "identityId": "58a33c5c-133e-4f10-8f8c-96092c598c74",
+  "username": "research",
+  "password": "<supply securely at runtime>"
+}
+```
+
+The list contains IDs, service labels, mailbox IDs and creation dates. Only a single-entry request returns the decrypted login. A duplicate returns `409`. Earlier standalone secrets remain available with a null mailbox ID. Removal only deletes the saved entry. Remove linked logins before deleting a mailbox.
+
+> Keep passwords out of prompts, logs and browser storage. Saving a login in EachID does not register or modify an account on another website.
 
 ### Independent OAuth profiles
 

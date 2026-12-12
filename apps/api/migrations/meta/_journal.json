@@ -43,6 +43,13 @@
       "when": 1797096255508,
       "tag": "0005_web_bot_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797102785871,
+      "tag": "0006_mailbox_accounts",
+      "breakpoints": true
     }
   ]
 }

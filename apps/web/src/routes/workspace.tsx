@@ -28,6 +28,7 @@ import { Brand } from "../components/brand";
 
 import { DomainConnection } from "../components/domain-connection";
 import type { Domain } from "../components/domain-connection";
+import { VaultList, type AccountEntry } from "../components/vault";
 import { WorkspaceEditor } from "../components/workspace-editor";
 import { WorkspaceGate as Gate } from "../components/workspace-gate";
 import { WorkspaceOverview } from "../components/workspace-overview";
@@ -94,18 +95,18 @@ export const Route = createFileRoute("/workspace")({
   component: Workspace,
 });
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
-type Entry = { id: string; label: string; createdAt: string };
+
 const sectionDescriptions = {
   Overview:
     "Agent identities, connected domains, and incoming mail across your workspace.",
-  Agents: "Create an identity for each agent and manage its inbox.",
+  Agents: "Create named mailboxes on your domain. One agent can manage several mailboxes.",
   Domains: "Connect your domain or buy one through EachID for automatic setup.",
-  Vault: "Store and retrieve encrypted secrets in your personal workspace.",
+  Vault: "Save one login per service for each mailbox. Reuse the same mailbox across different services.",
 };
 const collectionTitles = {
   Agents: "Agent directory",
   Domains: "Your domains",
-  Vault: "Stored secrets",
+  Vault: "Saved accounts",
 };
 function Workspace() {
   const hydrated = useHydrated();
@@ -267,61 +268,6 @@ function errorText(error: unknown) {
     ? error.message
     : "The request could not be completed.";
 }
-function VaultEntry({ entry }: { entry: Entry }) {
-  const { getToken } = useAuth();
-  const [value, setValue] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  async function reveal() {
-    setLoading(true);
-    setError("");
-    try {
-      const record = await workspaceRequest<{ value: string }>(
-        api,
-        getToken,
-        "/v1/vault/" + entry.id,
-      );
-      setValue(record.value);
-    } catch (error_) {
-      setError(errorText(error_));
-    } finally {
-      setLoading(false);
-    }
-  }
-  return (
-    <article>
-      <div className="ws-record-heading">
-        <KeyRound size={17} />
-        <h3>{entry.label}</h3>
-      </div>
-      <p>Stored {new Date(entry.createdAt).toLocaleDateString()}</p>
-      {value === null ? (
-        <button
-          type="button"
-          className="secondary"
-          disabled={loading}
-          onClick={() => {
-            void reveal();
-          }}
-        >
-          {loading ? "Retrieving secret…" : "Reveal secret"}
-        </button>
-      ) : (
-        <>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => setValue(null)}
-          >
-            Hide secret
-          </button>
-          <pre>{value}</pre>
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </article>
-  );
-}
 function Panel({
   view,
   inboxes,
@@ -346,7 +292,7 @@ function Panel({
   });
   const vault = useQuery({
     queryKey: ["vault"],
-    queryFn: () => call<Array<Entry>>("/v1/vault"),
+    queryFn: () => call<AccountEntry[]>("/v1/vault"),
     enabled: view === "Vault",
   });
   const queries = {
@@ -355,7 +301,7 @@ function Panel({
     Vault: vault,
   };
   const current =
-    view === "Overview" ? [domains, inboxes, messages] : view === "Agents" ? [domains, inboxes] : [queries[view]];
+    view === "Overview" ? [domains, inboxes, messages] : view === "Agents" ? [domains, inboxes] : view === "Vault" ? [inboxes, vault] : [queries[view]];
   const pending = current.some((q) => q.isLoading),
     error = current.find((q) => q.error)?.error;
   const values = view === "Overview" ? undefined : queries[view].data;
@@ -406,10 +352,13 @@ function Panel({
           messages={messages.data}
         />
       )}
-      {view !== "Overview" && (
+      {view !== "Overview" && (view !== "Vault" || (inboxes.data && vault.data)) && (
         <div className="ws-sections">
           <WorkspaceEditor
+            key={view}
             view={view}
+            mailboxes={inboxes.data ?? []}
+            entries={vault.data ?? []}
             api={api}
             getToken={getToken}
             domain={domain}
@@ -438,7 +387,7 @@ function Panel({
               <div className="ws-empty">
                 <Icon size={24} />
                 <p>
-                  No {view === "Vault" ? "vault entries" : view.toLowerCase()}{" "}
+                  No {view === "Vault" ? "saved accounts" : view.toLowerCase()}{" "}
                   yet.
                 </p>
               </div>
@@ -475,8 +424,9 @@ function Panel({
                     </Link>
                   </article>
                 ))}
-              {view === "Vault" &&
-                vault.data?.map((v) => <VaultEntry key={v.id} entry={v} />)}
+              {view === "Vault" && !!vault.data?.length &&
+                <VaultList api={api} getToken={getToken} entries={vault.data}
+                  mailboxes={inboxes.data ?? []} refresh={vault.refetch} />}
             </div>
           </section>
         </div>

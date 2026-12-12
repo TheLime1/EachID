@@ -1,5 +1,34 @@
 import { z } from "zod";
 
+// A URL identifies a service by host, never by a path, query or fragment.
+// Service names are opaque. Do not guess a domain from a brand name.
+export function accountService(input: string) {
+  const service = input.trim().normalize("NFKC").replace(/\s+/g, " ");
+  if (!service || service.length > 2048) return null;
+  if (!/[.:/@?#\\]/.test(service)) {
+    return service.length <= 160 && /^[\p{L}\p{N}][\p{L}\p{N} &+'_-]*$/u.test(service)
+      ? { label: service, key: service.toLowerCase() }
+      : null;
+  }
+  try {
+    if (service.includes("\\")) return null;
+    const url = new URL(/^https?:\/\//i.test(service) ? service : "https://" + service);
+    const host = url.hostname.replace(/^www\./, "").replace(/\.$/, "");
+    if (url.username || url.password || url.port || host.length > 253 ||
+        !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(host)) return null;
+    return { label: host, key: host };
+  } catch {
+    return null;
+  }
+}
+
+export const accountInput = z.strictObject({
+  service: z.string().trim().min(1).max(2048).describe("Service name or website. Prefer the same hostname for every login."),
+  identityId: z.uuid().describe("Mailbox ID from list_identities"),
+  username: z.string().trim().max(254).optional().describe("Optional service username. Defaults to the mailbox email."),
+  password: z.string().min(1).max(8192).describe("Password for the approved account. Never print or log it."),
+});
+
 export const shopTlds = ["lol", "cc", "xyz", "top", "fun", "ink", "icu"] as const;
 
 export const inboxColors = ["lime", "teal", "blue", "violet", "pink", "orange", "amber"] as const;

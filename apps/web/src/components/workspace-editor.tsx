@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { accountService } from "@eachid/contracts";
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { workspaceRequest } from "@eachid/sdk";
@@ -7,10 +8,13 @@ import { Globe2, Inbox, KeyRound, Plus } from "lucide-react";
 import { DomainStore, OrderStatus } from "./domain-store";
 import type { Identity } from "./workspace-overview";
 import { ColorPicker } from "./agent-tag";
+import { LoginFields, type AccountEntry } from "./vault";
 
 const formIcons = { Domains: Globe2, Agents: Inbox, Vault: KeyRound };
 type EditorProps = {
   view: keyof typeof formIcons;
+  mailboxes: Identity[];
+  entries: AccountEntry[];
   api: string;
   getToken: TokenProvider;
   domain?: string;
@@ -22,6 +26,8 @@ type EditorProps = {
 
 export function WorkspaceEditor({
   view,
+  mailboxes,
+  entries,
   api,
   getToken,
   domain,
@@ -31,6 +37,7 @@ export function WorkspaceEditor({
   onSaved,
 }: EditorProps) {
   const Icon = formIcons[view];
+  const [formVersion, setFormVersion] = useState(0);
   const [domainTab, setDomainTab] = useState<"bring" | "buy">(buy ? "buy" : "bring");
   const canCreate = !!verifiedDomains?.length;
   const initialDomain = domain && verifiedDomains?.includes(domain) ? domain : verifiedDomains?.[0];
@@ -100,12 +107,21 @@ export function WorkspaceEditor({
             (identity.routingStatus ? routing[identity.routingStatus] : ""),
         );
       } else {
+        if (view === "Vault") {
+          const service = accountService(String(values.service));
+          if (!service) throw new Error("Enter a service name or website.");
+          if (!values.identityId || entries.some((entry) =>
+            entry.identityId === values.identityId && accountService(entry.label)?.key === service.key
+          )) throw new Error("Select a mailbox without a login for this service.");
+          values.service = service.label;
+        }
         await call(path, "POST", values);
         setNotice(
           view === "Domains"
             ? "Domain added. Follow its DNS setup below."
-            : "Saved.",
+            : "Login saved to your Vault.",
         );
+        if (view === "Vault") setFormVersion(version=>version+1);
       }
       if (!createAttempt.current) form.reset();
       await onSaved();
@@ -127,7 +143,7 @@ export function WorkspaceEditor({
           {view === "Agents"
             ? "Create an agent"
             : view === "Vault"
-              ? "Store a secret"
+              ? "Save a login"
               : "Add a domain"}
         </h2>
         <Icon size={20} />
@@ -170,8 +186,13 @@ export function WorkspaceEditor({
           </Link>
         </>
       )}
-      {(view !== "Domains" || domainTab === "bring") && (view !== "Agents" || canCreate) && (
+      {view === "Vault" && !mailboxes.length && <>
+        <p>Create a mailbox before saving your first login.</p>
+        <Link className="primary" to="/workspace" search={{ view:"Agents" }}>Create a mailbox</Link>
+      </>}
+      {(view !== "Domains" || domainTab === "bring") && (view !== "Agents" || canCreate) && (view !== "Vault" || mailboxes.length>0) && (
         <form
+          key={view+formVersion}
           className="workspace-form"
           onSubmit={(event) => {
             void submit(event);
@@ -209,30 +230,14 @@ export function WorkspaceEditor({
               </label>
             </>
           )}
-          {view === "Vault" && (
-            <>
-              <label>
-                Label
-                <input name="label" required placeholder="API key name" />
-              </label>
-              <label>
-                Secret
-                <input
-                  name="value"
-                  type="password"
-                  required
-                  autoComplete="new-password"
-                />
-              </label>
-            </>
-          )}
+          {view === "Vault" && <LoginFields entries={entries} mailboxes={mailboxes}/>}
           <button type="submit" className="primary" disabled={saving}>
             <Plus size={16} />
             {view === "Domains"
               ? "Add domain"
               : view === "Agents"
                 ? "Create agent"
-                : "Store secret"}
+                : "Save login"}
           </button>
         </form>
       )}

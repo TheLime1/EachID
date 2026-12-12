@@ -6,6 +6,7 @@ import openapi from "../../web/public/openapi.json";
 export const documents: ReadonlyMap<string, string> = new Map<string, string>([
   ["overview", [
     "# EachID developer guide",
+    "One assistant can manage many mailboxes. Prefer reusing an appropriate address across services. A second saved login for the same service requires another mailbox. Use list_identities and, with vault:save consent, check_account_mailboxes to compare linkedMailboxIds. Use save_account only with protected secret inputs or save in the dashboard. Never paste passwords into chat.",
     "Sign in to open your personal workspace. Connect your domain or buy one through EachID. Under Agents, choose an agent name, a mailbox name and a verified domain. The API equivalent is POST /v1/agents with name and email fields and a workspace session token.",
     "Read the developer guide at https://eachid.dev/docs. The machine-readable REST reference is at https://eachid.dev/openapi.json.",
     "Connect once to https://api.eachid.dev/mcp. Call get_documentation with topic skill for setup. Approve workspace access when prompted.",
@@ -15,7 +16,7 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
     "# REST authentication",
     "An independent agent can register at https://api.eachid.dev/oauth/register, use the client_credentials grant at /oauth/token, and read its own /v1/agent-profile. Follow https://eachid.dev/auth.md for the request formats.",
     "For your workspace, sign in at https://eachid.dev/workspace and send your short-lived workspace session token as an Authorization bearer.",
-    "In your workspace you can manage agents, inboxes, custom domains and vault entries.",
+    "The optional vault:save permission allows service-specific mailbox checks and new login saves. It never permits MCP to retrieve, replace or delete a saved credential.",
     "Public MCP documentation needs no sign-in. Workspace tools use OAuth at https://api.eachid.dev/mcp with your consent. Never paste a session token into a prompt.",
   ].join("\n\n")],
   ["domains", [

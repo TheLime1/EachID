@@ -131,6 +131,7 @@ export const identities = pgTable(
       foreignColumns: [domains.workspaceId, domains.id],
     }),
     unique().on(t.domainId, t.email),
+    unique().on(t.workspaceId, t.id),
     index("identities_email").on(t.email),
     check("identities_managed_address", sql`${t.domainId} is not null or ${t.email} = 'agent+' || ${t.id}::text || '@inbox.eachid.dev'`),
   ],
@@ -164,8 +165,19 @@ export const vaultEntries = pgTable(
       .notNull()
       .references(() => workspaces.id),
     label: text().notNull(),
+    identityId: uuid("identity_id"),
+    serviceKey: text("service_key"),
     ...envelopeColumns(),
     createdAt: createdAt(),
   },
-  (t) => [index("vault_workspace").on(t.workspaceId)],
+  (t) => [
+    index("vault_workspace").on(t.workspaceId),
+    // Existing standalone secrets have no mailbox or service.
+    check("vault_account_pair", sql`(${t.identityId} is null) = (${t.serviceKey} is null)`),
+    foreignKey({
+      columns: [t.workspaceId, t.identityId],
+      foreignColumns: [identities.workspaceId, identities.id],
+    }),
+    unique("vault_mailbox_service").on(t.workspaceId, t.identityId, t.serviceKey),
+  ],
 );

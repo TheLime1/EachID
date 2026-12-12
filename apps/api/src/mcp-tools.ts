@@ -1,4 +1,5 @@
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { accountService } from "@eachid/contracts";
 import { mcpTools, type ToolName } from "@eachid/contracts/mcp";
 import { z } from "zod";
 import { signupVerification } from "./signup-verification";
@@ -29,6 +30,8 @@ const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
   "Invalid inbox filters",
   "Identity not found",
+  "This mailbox already has an account for this service",
+  "Invalid service name or website",
   "Choose a verified domain in your workspace",
   "Verify this domain in your workspace first",
   "Address already in use",
@@ -80,6 +83,22 @@ export async function callWorkspaceTool(
 
   async function execute() {
     switch (name) {
+      case "check_account_mailboxes": {
+        const args = parse(mcpTools[name].schema, input);
+        const service = accountService(args.service);
+        if (!service) throw new WorkspaceError("Invalid service name or website");
+        const rows = await request<Array<{identityId:string}>>(
+          "vault?service=" + encodeURIComponent(service.key),
+        );
+        return { linkedMailboxIds: rows.map(row=>row.identityId) };
+      }
+      case "save_account": {
+        const args = parse(mcpTools[name].schema, input);
+        const { id, identityId, label } = await request<{id:string;identityId:string;label:string}>(
+          "vault", "POST", args,
+        );
+        return { id, identityId, service:label };
+      }
       case "list_identities": {
         parse(mcpTools[name].schema, input);
         return (await request<Array<{ id: string }>>("identities")).map(

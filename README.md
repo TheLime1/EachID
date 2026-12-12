@@ -49,7 +49,7 @@ Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` o
 
 ## Developer clients
 
-Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Existing organization records keep their ownership. Legacy API callers can opt into their active Clerk organization with `X-EachID-Workspace: organization`.
+Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research","email":"research@example.com"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Existing organization records keep their ownership. Legacy API callers can opt into their active Clerk organization with `X-EachID-Workspace: organization`.
 
 Agents can register a standalone profile without browser sign-in. The [authentication guide](https://eachid.dev/auth.md) documents registration, the OAuth client credentials grant, profile access and account closure. Agent profiles are separate from developer-owned inboxes.
 
@@ -57,7 +57,7 @@ Agents can register a standalone profile without browser sign-in. The [authentic
 
 Click **Copy agent setup** on [EachID](https://eachid.dev/) and paste the prompt into an MCP client. The [skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) points to a single hosted Streamable HTTP server at `https://api.eachid.dev/mcp`. Read public guides with `get_documentation`. Users approve private workspace access through Clerk OAuth. The [server card](https://api.eachid.dev/.well-known/mcp/server-card.json) publishes the tool schemas.
 
-For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and Client ID Metadata Documents (CIMD). Allow compatible CIMD clients. The skill uses the [Codex client identity](https://chatgpt.com/oauth/codex/client.json) so dynamic client registration can stay disabled. Create and allow the four custom OAuth scopes for dynamic clients. They require explicit consent.
+For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and Client ID Metadata Documents (CIMD). Allow compatible CIMD clients. The skill uses the [Codex client identity](https://chatgpt.com/oauth/codex/client.json) so dynamic client registration can stay disabled. Create and allow the five custom OAuth scopes for dynamic clients. They require explicit consent.
 
 | Scope | Tools |
 | --- | --- |
@@ -65,6 +65,7 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 | `mail:read` | list_messages, search_messages, read_message, get_otp, get_verification_link |
 | `inboxes:write` | create_agent, update_agent |
 | `domains:write` | prepare_domain, verify_domain |
+| `vault:save` | check_account_mailboxes, save_account |
 
 For an authorized signup, both verification tools take one message ID. They return only `otp` or `verificationLink` and never visit links. A null value includes a reason. This limits what the model receives in that call. The underlying `mail:read` permission still allows reading the full message.
 

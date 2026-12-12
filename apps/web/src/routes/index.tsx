@@ -47,7 +47,7 @@ const features = [
   {
     Icon: Inbox,
     title: "Persistent inboxes",
-    text: "Give each agent a dedicated address and read incoming mail in your workspace.",
+    text: "Reuse a mailbox across services or create a separate address for a new login.",
     href: "/docs#receive-mail",
     preview: (
       <>
@@ -77,14 +77,14 @@ const features = [
   {
     Icon: KeyRound,
     title: "Encrypted vault",
-    text: "Store credentials under a label and reveal a secret when you need it.",
+    text: "Keep each login with its mailbox. Save the service, username and password together.",
     href: "/docs#vault",
     preview: (
       <>
         <LockKeyhole />
         <div>
-          <strong>Research API key</strong>
-          ••••••••••••••••
+          <strong>GitHub · Research</strong>
+          research@example.com
         </div>
       </>
     ),
@@ -111,8 +111,8 @@ function Home() {
               <br /> every agent.
             </h1>
             <p>
-              Give your AI agents persistent inboxes, custom domains, and an
-              encrypted vault for credentials.
+              Give your AI agent mailboxes on your domain. Manage every login
+              and incoming email in one workspace.
             </p>
           </div>
           <div className="hero-actions">
