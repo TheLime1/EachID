@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { domainToASCII } from "node:url";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { domains, identities } from "./schema";
@@ -159,9 +159,15 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
   app.get("/", async (c) => {
     const rows = await db.select({
       domain: domains,
-      mailboxCount: sql<number>`(select count(*)::int from ${identities} where ${identities.domainId} = ${domains.id})`,
+      mailboxCount: count(identities.id),
     }).from(domains)
-      .where(eq(domains.workspaceId, c.get("workspaceId"))).orderBy(asc(domains.name));
+      .leftJoin(identities, and(
+        eq(identities.workspaceId, domains.workspaceId),
+        eq(identities.domainId, domains.id),
+      ))
+      .where(eq(domains.workspaceId, c.get("workspaceId")))
+      .groupBy(domains.id)
+      .orderBy(asc(domains.name));
     return c.json(rows.map(({ domain, mailboxCount }) => ({
       ...domainView(domain), mailboxCount,
     })));
