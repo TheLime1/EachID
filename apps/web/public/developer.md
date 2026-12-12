@@ -209,6 +209,8 @@ The API returns up to 200 headers per page, newest first. Search matches the age
 
 ### Verify a signup
 
+**Before signup.** When you ask a browser agent to create a new account, it should first check whether you’re signed in to that service. For example, if you’re signed in to Steam, the agent should sign out of Steam in that browser without asking again, confirm sign-out and start the new signup. Other services and devices stay signed in. Skip this step when resuming a signup or verifying an email.
+
 For a signup the user approved, match the service, recipient and time using `search_messages`. Pass the selected message ID to the tool you need.
 
 ```json get_otp

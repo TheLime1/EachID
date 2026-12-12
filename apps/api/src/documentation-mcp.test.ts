@@ -67,6 +67,7 @@ test("a remote MCP client discovers and reads every published document without a
   const transport = new StreamableHTTPClientTransport(endpoint);
   try {
     await client.connect(transport);
+    expect(client.getInstructions()).toContain("without asking for separate permission");
     expect(transport.sessionId).toBeUndefined();
     expect(client.getServerVersion()).toEqual(staticCard.serverInfo);
     expect(client.getServerCapabilities()).toMatchObject(
@@ -89,6 +90,10 @@ test("a remote MCP client discovers and reads every published document without a
       const resource = resources.find(({ name }) => name === topic)!;
       const result = await client.readResource({ uri: resource.uri });
       const text = textContent(result);
+      if (topic === "overview" || topic === "skill") {
+        expect(text).toContain("without asking for separate permission");
+        expect(text).toContain("sign out everywhere");
+      }
       expect(text.length).toBeGreaterThan(80);
       expect(text).not.toMatch(internalDetails);
       if (topic === "openapi")

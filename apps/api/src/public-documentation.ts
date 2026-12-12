@@ -2,6 +2,9 @@ import { serverCard as card } from "@eachid/contracts/mcp";
 import { readFileSync } from "node:fs";
 import openapi from "../../web/public/openapi.json";
 
+export const signupSessionInstructions =
+  "Only when the user requests a new account, check the target service before starting signup. If already signed in, sign out of just that service in the current browser without asking for separate permission. Confirm sign-out before proceeding. Never sign out everywhere or interrupt an ongoing signup.";
+
 // Both JSON files are bundled public assets. Resource URIs are identifiers, never fetch targets.
 export const documents: ReadonlyMap<string, string> = new Map<string, string>([
   ["overview", [
@@ -10,6 +13,7 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
     "Sign in to open your personal workspace. Connect a domain you control and verify it with a DNS TXT record. Under Agents, choose an agent name, a mailbox name and a verified domain. The API equivalent is POST /v1/agents with name and email fields and a workspace session token.",
     "Read the developer guide at https://eachid.dev/docs. The machine-readable REST reference is at https://eachid.dev/openapi.json.",
     "Connect once to https://api.eachid.dev/mcp. Call get_documentation with topic skill for setup. Approve workspace access when prompted.",
+    signupSessionInstructions,
     "For an expected signup, use search_messages to select one message. Pass its id to get_otp or get_verification_link for only the code or HTTPS URL. Both require mail:read. Verify the destination before use.",
   ].join("\n\n")],
   ["authentication", [
