@@ -13,6 +13,6 @@ Workspace pricing has not been announced. Check [pricing](https://eachid.dev/pri
 
 ## Domain registration
 
-Each agent can receive mail at a managed inbox.eachid.dev address without buying a domain. You can [preview addresses on your own domain](https://eachid.dev/#domains) or [read the setup guide](https://eachid.dev/blog/custom-email-domain-for-ai-agents).
+Every new agent needs an address on a verified domain. [Connect a domain you own](https://eachid.dev/blog/custom-email-domain-for-ai-agents) or [search for a new one](https://eachid.dev/#domains). EachID verifies purchased domains and sets up inbox forwarding automatically.
 
-New domain prices vary by name and extension. The signed-in workspace shows the first-year price and estimated annual renewal in USD. Renewal prices may change. Auto-renewal is off. Searching does not place an order.
+New domain prices vary by name and extension. Public search shows the first-year price and estimated annual renewal in USD. Renewal prices may change. Auto-renewal is off. No login is needed to check prices. Searching does not place an order.

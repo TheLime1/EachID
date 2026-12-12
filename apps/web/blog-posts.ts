@@ -379,13 +379,13 @@ export const posts: Post[] = [
         heading: "Choose a name you can keep",
         paragraphs: [
           "A durable address like qa@example.com can survive a change in model, worker or mail provider. Decide who controls the registrar account, who will receive renewal reminders and which addresses should be visible to agents. Keep the registrar contact outside the domain it protects.",
-          "For a first experiment, create a managed address at inbox.eachid.dev. If you want a domain of your own, EachID’s domain search shows an initial price and an estimated annual renewal. Check checkout availability separately. Renewal estimates can change and automatic renewal is off.",
+          "Connect a domain you already own or search for a new one without signing in. EachID shows the first-year price and estimated annual renewal. For domains purchased through EachID, we verify ownership and configure forwarding automatically when you create an inbox. Check checkout availability separately. Renewal estimates can change and automatic renewal is off.",
         ],
       },
       {
         heading: "Verify ownership and delivery separately",
         paragraphs: [
-          "In Domains, choose Bring my domain and enter the hostname. Publish the exact TXT record shown in the setup screen. Check whether your DNS provider appends the zone name automatically. A record accidentally saved under example.com.example.com won’t verify.",
+          "If you already own your domain, open Domains, choose Connect your domain and enter the hostname. Publish the exact TXT record shown in the setup screen. Check whether your DNS provider appends the zone name automatically. A record accidentally saved under example.com.example.com won’t verify.",
           "Choose Verify DNS and keep the record published. An authorized MCP client can prepare and verify the record with prepare_domain and verify_domain. Neither step routes an incoming message.",
           "In Agents, create the custom inbox and copy its forwarding destination. Set up forwarding for that exact address at your existing mail provider. Complete any destination verification it requires. Avoid replacing domain-wide mail records for an alias pilot.",
         ],

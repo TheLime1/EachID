@@ -48,6 +48,7 @@ type WorkspaceSearch = {
   view: Section;
   inbox?: string;
   order?: string;
+  buy?: string;
   domain?: string;
 };
 function isSection(value: unknown): value is Section {
@@ -78,6 +79,9 @@ export const Route = createFileRoute("/workspace")({
     ) {
       search.order = s.order;
     }
+    if (s.view === "Domains" && typeof s.buy === "string" && /^[a-z0-9.-]{1,67}$/i.test(s.buy)) {
+      search.buy = s.buy;
+    }
     if (s.view === "Messages" && typeof s.inbox === "string" && s.inbox) {
       search.inbox = s.inbox;
     }
@@ -91,7 +95,7 @@ const sectionDescriptions = {
   Overview:
     "Agent identities, connected domains, and incoming mail across your workspace.",
   Agents: "Create an identity for each agent and manage its inbox.",
-  Domains: "Connect a domain you own, or register a new one for your agents.",
+  Domains: "Connect your domain or buy one through EachID for automatic setup.",
   Vault: "Store and retrieve encrypted secrets in your personal workspace.",
 };
 const collectionTitles = {
@@ -180,7 +184,7 @@ function DeveloperWorkspace() {
 }
 function WorkspaceLayout() {
   const { getToken } = useAuth();
-  const { view, inbox, domain } = Route.useSearch();
+  const { view, inbox, domain, buy } = Route.useSearch();
   const navigate = Route.useNavigate();
   const inboxes = useQuery({
     queryKey: ["inboxes"],
@@ -241,7 +245,7 @@ function WorkspaceLayout() {
             }
           />
         ) : (
-          <Panel key={[view, domain].join(":")} view={view} inboxes={inboxes} />
+          <Panel key={[view, domain, buy].join(":")} view={view} inboxes={inboxes} />
         )}
       </div>
     </div>
@@ -318,14 +322,14 @@ function Panel({
   inboxes: UseQueryResult<Identity[]>;
 }) {
   const client = useQueryClient();
-  const { order, domain } = Route.useSearch();
+  const { order, domain, buy } = Route.useSearch();
   const { getToken } = useAuth();
   const call = <T,>(path: string, method = "GET", body?: unknown) =>
     workspaceRequest<T>(api, getToken, path, method, body);
   const domains = useQuery({
     queryKey: ["domains"],
     queryFn: () => call<Array<Domain>>("/v1/domains"),
-    enabled: view === "Domains" || view === "Overview",
+    enabled: view === "Domains" || view === "Overview" || view === "Agents",
   });
   const messages = useQuery({
     queryKey: ["messages"],
@@ -343,7 +347,7 @@ function Panel({
     Vault: vault,
   };
   const current =
-    view === "Overview" ? [domains, inboxes, messages] : [queries[view]];
+    view === "Overview" ? [domains, inboxes, messages] : view === "Agents" ? [domains, inboxes] : [queries[view]];
   const pending = current.some((q) => q.isLoading),
     error = current.find((q) => q.error)?.error;
   const values = view === "Overview" ? undefined : queries[view].data;
@@ -401,6 +405,8 @@ function Panel({
             api={api}
             getToken={getToken}
             domain={domain}
+            buy={buy}
+            verifiedDomains={domains.data?.filter((d) => d.verifiedAt).map((d) => d.name)}
             order={order}
             onSaved={async () => {
               await queries[view].refetch();
@@ -445,7 +451,7 @@ function Panel({
                     <DirectoryTag agent={i} />
                     <p className="ws-address">{i.email}</p>
                     {i.agent !== i.name && <p>Agent label · {i.agent}</p>}
-                    {i.forwardingAddress && (
+                    {i.forwardingAddress && !domains.data?.some((d) => d.automaticForwarding && i.email.endsWith("@" + d.name)) && (
                       <p>
                         Forwarding destination for <strong>{i.email}</strong>
                         {" · "}

@@ -1,15 +1,10 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
 import { shopTlds } from "@eachid/contracts";
+import { type Offer, type Results, usd } from "./domain-prices";
 
 type Session = { api: string; getToken: TokenProvider };
-type Offer = {
-  domain: string;
-  retailCents: number;
-  renewalCents: number;
-};
-type Results = { checkoutAvailable: boolean; results: Offer[] };
 type Order = {
   id: string;
   domain: string;
@@ -17,10 +12,6 @@ type Order = {
   retailCents: number;
   checkoutUrl: string | null;
 };
-const usd = (cents: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
-    cents / 100,
-  );
 const message = (err: unknown) =>
   err instanceof Error ? err.message : "The request failed. Try again.";
 const statusText: Record<string, string> = {
@@ -69,6 +60,10 @@ export function OrderStatus({
         ? 8000
         : false,
   });
+  const client = useQueryClient();
+  useEffect(() => {
+    if (order.data?.status === "registered") void client.invalidateQueries({ queryKey: ["domains"] });
+  }, [order.data?.status, client]);
   const reconcile = useMutation({
     mutationFn: () =>
       workspaceRequest<Order>(
@@ -236,8 +231,8 @@ function Registration({
     </section>
   );
 }
-export function DomainStore({ api, getToken }: Session) {
-  const [query, setQuery] = useState("");
+export function DomainStore({ api, getToken, initial = "" }: Session & { initial?: string }) {
+  const [query, setQuery] = useState(initial);
   const [offer, setOffer] = useState<Offer | null>(null);
   const orders = useQuery({
     queryKey: ["domain-orders"],
@@ -269,11 +264,13 @@ export function DomainStore({ api, getToken }: Session) {
   }
   return (
     <section>
+      <p>When you buy a domain through EachID, we verify it and configure forwarding automatically for each new inbox.</p>
       <form onSubmit={search} className="workspace-form">
         <label>
           Domain search
           <input
             name="q"
+            defaultValue={initial}
             placeholder="coolagent"
             aria-describedby="domain-extensions"
             required
@@ -288,7 +285,7 @@ export function DomainStore({ api, getToken }: Session) {
         Search {shopTlds.map((t) => "." + t).join(", ")}
       </p>
       {offers.isFetching && (
-        <p role="status">Checking availability with NameSilo…</p>
+        <p role="status">Checking availability…</p>
       )}
       {offers.error && <p role="alert">{message(offers.error)}</p>}
       {offers.data && !offers.isFetching && !offers.error && (

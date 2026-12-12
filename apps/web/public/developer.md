@@ -27,17 +27,17 @@ Clients using the site's protected-resource metadata can make the same calls at 
 
 ## Create an agent and inbox
 
-Sign in to EachID and open **Agents**. Enter the agent's name and select **Create agent**. The new address belongs to your personal workspace. Through the API, send `POST /v1/agents` with your workspace bearer token, a JSON body such as `{"name":"Research"}`, and a UUID `Idempotency-Key` for retries. The response includes the agent ID and inbox address. Open the inbox in the dashboard to read mail. [Workspace API reference](https://eachid.dev/openapi.json)
+First connect your domain or buy one through EachID. Open **Agents**, enter an agent name and mailbox name, choose a verified domain and select **Create agent**. Through the API, send `POST /v1/agents` with your workspace bearer token, a JSON body such as `{"name":"Research","email":"research@example.com"}`, and a UUID `Idempotency-Key` for retries. The response includes the agent ID and inbox address. Open the inbox in the dashboard to read mail. [Workspace API reference](https://eachid.dev/openapi.json)
 
 ## Connect a domain
 
-Open **Domains → Bring my domain**. Enter your hostname, open the detected provider, and add the TXT record shown. In Namecheap Advanced DNS, choose **Add New Record → TXT Record**, paste the relative host and value, choose **Automatic**, and save. In EachID choose **Verify DNS**. Then create a custom inbox under **Agents** and forward that specific address to its EachID forwarding destination at your current mail provider.
+Open **Domains → Connect your domain**. Enter your hostname, open the detected provider, and add the TXT record shown. In Namecheap Advanced DNS, choose **Add New Record → TXT Record**, paste the relative host and value, choose **Automatic**, and save. In EachID choose **Verify DNS**. Then create a custom inbox under **Agents** and forward that specific address to its EachID forwarding destination at your current mail provider.
 
 The signed-in workspace MCP provides `prepare_domain` and `verify_domain`. The equivalent REST sequence is `POST /v1/domains`, `GET /v1/domains/{id}/setup`, then `POST /v1/domains/{id}/verify`. Keep the TXT record published. If the setup response includes `automatic: true`, `POST /v1/domains/{id}/connect` generates a provider consent link.
 
 ## Find a domain
 
-Open **Domains → Buy a domain** or call `GET /v1/domain-shop/search?q=coolagent` with your personal session. Search a name across the supported extensions or enter an exact domain such as `coolagent.cc`. Results include the first-year price and an annual renewal estimate in USD cents. Renewal rates can change. Checkout availability is returned separately, and automatic renewal is off. [Workspace API reference](https://eachid.dev/openapi.json)
+Use [public search](https://eachid.dev/#domains) or call `GET /v1/domain-shop/search?q=coolagent` without signing in. Search a name across the supported extensions or enter an exact domain such as `coolagent.cc`. Results include the first-year price and an annual renewal estimate in USD cents. Renewal rates can change. Check `checkoutAvailable` before proceeding. Sign in to purchase a domain when checkout is available. EachID verifies purchased domains and automatically sets up forwarding as you add inboxes. Auto-renewal is off. [Workspace API reference](https://eachid.dev/openapi.json)
 
 ## Public tools
 

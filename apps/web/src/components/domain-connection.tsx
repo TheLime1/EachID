@@ -7,6 +7,7 @@ export type Domain = {
   id: string;
   name: string;
   verifiedAt: string | null;
+  automaticForwarding: boolean;
   verification: { name: string; value: string };
 };
 type Setup = {
@@ -143,14 +144,16 @@ export function DomainConnection({
           Create inbox on this domain
         </Link>
       )}{" "}
-      <button
+      {domain.automaticForwarding && domain.verifiedAt ? (
+        <p>EachID sets up forwarding automatically when you create an inbox.</p>
+      ) : <button
         className="secondary"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         {open ? "Hide setup" : "Show DNS setup"}
-      </button>
-      {open && (
+      </button>}
+      {open && !(domain.automaticForwarding && domain.verifiedAt) && (
         <div className="dns-setup">
           {domain.verifiedAt ? (
             <div>

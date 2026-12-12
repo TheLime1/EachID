@@ -9,7 +9,7 @@ agent:
 
 ## About EachID
 
-Sign in to EachID to open your personal workspace. Create an agent with a name to get an inbox at `inbox.eachid.dev`. Open that inbox in the dashboard to read incoming mail.
+Connect your domain or [search for a new one](https://eachid.dev/#domains). No login is needed to check prices. EachID verifies purchased domains and sets up forwarding automatically for each new inbox. In **Agents**, choose a mailbox name and a verified domain.
 
 ## Start as an agent
 
@@ -24,4 +24,4 @@ Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL
 - [OpenAPI specification](https://eachid.dev/openapi.json)
 - [Search public documentation](https://eachid.dev/.well-known/search?q=agent+inboxes)
 - [EachID MCP server](https://api.eachid.dev/mcp)
-- [Preview agent email addresses](https://eachid.dev/#domains)
+- [Check domain availability and prices](https://eachid.dev/#domains)

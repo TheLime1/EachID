@@ -22,8 +22,8 @@ export const Route = createFileRoute("/docs")({
 const guides = [
   [
     "Create an agent",
-    "Sign in to EachID. Under Agents, enter a friendly name, choose a tag color and select Create agent. EachID returns the inbox address. You can change the color later in the agent directory. When using the API, reuse a UUID Idempotency-Key to retry the same request.",
-    'POST /v1/agents HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <workspace session token>\nContent-Type: application/json\n\n{"name":"Research","color":"teal"}',
+    "Connect your domain or buy one through EachID first. Under Agents, enter an agent and mailbox name, choose a verified domain and tag color, then select Create agent. You can change the color later in the agent directory. When using the API, reuse a UUID Idempotency-Key to retry the same request.",
+    'POST /v1/agents HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <workspace session token>\nContent-Type: application/json\n\n{"name":"Research","email":"research@example.com","color":"teal"}',
   ],
   [
     "Independent OAuth profiles",
@@ -37,17 +37,17 @@ const guides = [
   ],
   [
     "Verify a domain",
-    "Open Domains, choose Bring my domain, and enter your domain. Open the detected DNS provider. Add the TXT host and value shown, use automatic TTL, then select Verify DNS. At Namecheap, add the record under Advanced DNS → Host Records. The dashboard can also copy the instructions for your agent. Keep the TXT record in place.",
+    "Open Domains, choose Connect your domain, and enter your domain. Open the detected DNS provider. Add the TXT host and value shown, use automatic TTL, then select Verify DNS. At Namecheap, add the record under Advanced DNS → Host Records. The dashboard can also copy the instructions for your agent. Keep the TXT record in place.",
     'POST /v1/domains\n{"name":"mail.example.com"}\n\nPOST /v1/domains/{id}/verify\n\nPOST /v1/identities\n{"name":"Support","agent":"Support team","email":"support@mail.example.com"}',
   ],
   [
     "Receive mail",
-    "Inbox shows incoming mail for every agent. Select an agent or search by name, address, sender or subject. For a custom domain, open Agents, create an inbox on the verified domain, then forward just that address at your current mail provider to its EachID forwarding address. Send a test message and select Open inbox to confirm delivery.",
+    "Inbox shows incoming mail for every agent. Select an agent or search by name, address, sender or subject. For a domain you connected, forward the new address at your mail provider to the destination shown in Agents. EachID sets up forwarding automatically on domains purchased here. Send a test message and select Open inbox to confirm delivery.",
     "GET /v1/messages\nGET /v1/messages?q=Research\nGET /v1/messages?inbox={identityId}\nGET /v1/messages/{id}",
   ],
   [
     "Find a domain",
-    "Choose Buy a domain under Domains and enter a name such as coolagent. Search checks current availability. Each price covers the first year. When checkout is available, enter your registrant details, pay the displayed total, and follow your order in the workspace. Auto-renewal is off.",
+    "Use the homepage to check availability, first-year prices and estimated renewals without signing in. To purchase, sign in and choose Domains → Buy a domain. When checkout is available, enter your registrant details, pay the displayed total, and follow your order in the workspace. Auto-renewal is off.",
     "GET /v1/domain-shop/search?q=coolagent\nGET /v1/domain-shop/orders",
   ],
   [

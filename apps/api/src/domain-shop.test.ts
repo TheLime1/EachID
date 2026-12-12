@@ -402,6 +402,7 @@ describe.skipIf(!testUrl)("domain purchases", () => {
       await db
         .delete(schema.identities)
         .where(inArray(schema.identities.workspaceId, ids));
+      await db.delete(schema.agentAllocations).where(inArray(schema.agentAllocations.workspaceId, ids));
       await db
         .delete(schema.domainOrders)
         .where(inArray(schema.domainOrders.workspaceId, ids));
@@ -414,11 +415,20 @@ describe.skipIf(!testUrl)("domain purchases", () => {
     }
   });
 
+  test("public search exposes retail offers only and never authorizes orders", async () => {
+    const response = await app.request("/v1/domain-shop/search?q=Demo.xyz");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      checkoutAvailable: true, currency: "USD", termYears: 1,
+      results: [{ domain: "demo.xyz", retailCents: 423, renewalCents: 784 }],
+    });
+    expect((await app.request("/v1/domain-shop/orders")).status).toBe(401);
+    expect((await app.request("/v1/domain-shop/checkout", { method: "POST" })).status).toBe(401);
+    expect((await app.request("/v1/domain-shop/search?q=bad/path")).status).toBe(400);
+  });
+
   test("a signed, exactly matched one-time payment attaches only the confirmed customer registration", async () => {
     const domain = "shop-" + run + ".xyz";
-    expect(
-      (await request("/search?q=demo", "GET", undefined, "unknown")).status,
-    ).toBe(401);
     const browse = await (await request("/search?q=short")).json();
     expect(
       browse.results.map((r: { domain: string }) => r.domain).sort(),
@@ -503,6 +513,17 @@ describe.skipIf(!testUrl)("domain purchases", () => {
     expect(owned.workspaceId).toBe(registered.workspaceId);
     expect(owned.verifiedAt).toBeInstanceOf(Date);
     expect(proofs.get(domain)).toBe(owned.challenge);
+    const connected = await app.request("/v1/domains", { headers: { Authorization: "Bearer owner" } });
+    expect(await connected.json()).toContainEqual(expect.objectContaining({name:domain, automaticForwarding:true}));
+    const newAgent = await app.request("/v1/agents", {
+      method: "POST",
+      headers: { Authorization: "Bearer owner", "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ name: "Research", email: "research@" + domain }),
+    });
+    expect(newAgent.status).toBe(201);
+    const agent = await newAgent.json();
+    expect(agent.routingStatus).toBe("ready");
+    expect(forwarding.get(agent.email)).toBe(agent.id);
     const email = "info@" + domain;
     const create = () =>
       app.request("/v1/identities", {

@@ -1,6 +1,6 @@
 # EachID
 
-Each Clerk user has a personal developer workspace. Open **Agents**, enter a name and choose **Create agent**. EachID assigns a unique inbox on `inbox.eachid.dev`. The developer can open each inbox, read incoming messages, manage custom domains and access their encrypted vault.
+Each Clerk user has a personal developer workspace. Connect or purchase a domain, then open **Agents** and choose a mailbox on a verified domain. New agents require a full email address in both REST and MCP. The developer can open each inbox, read incoming messages, manage custom domains and access their encrypted vault.
 
 | Service | Address |
 | --- | --- |
@@ -18,7 +18,7 @@ The frontend uses TanStack Start and React, with prerendered pages at `/`, `/wor
 3. Select **Create inbox on this domain**. At the current mail provider, forward only the new address to the EachID forwarding address shown in **Agents**. Existing Cloudflare Email Routing deployments can also deliver directly to the `eachid-email` Worker.
 4. Send a message to the address and open **Messages**. The Worker accepts MIME messages up to 8 MiB and forwards the envelope, subject and up to 32,768 UTF-16 code units of plain text to the API. The detail view indicates truncation. For HTML-only mail, the Worker converts the body to readable text. Raw markup and attachments are discarded. Mail to an unknown recipient or an unverified domain is rejected.
 
-Managed inboxes use the form `agent+<uuid>@inbox.eachid.dev`. Enable Cloudflare Email Routing subaddressing and route the base recipient `agent@inbox.eachid.dev` to the `eachid-email` Worker. The Worker uses the full envelope recipient to deliver mail to the assigned inbox.
+Existing managed inboxes and internal forwarding destinations use the form `agent+<uuid>@inbox.eachid.dev`. Enable Cloudflare Email Routing subaddressing and route the base recipient `agent@inbox.eachid.dev` to the `eachid-email` Worker. The Worker uses the full envelope recipient to deliver mail to the assigned inbox.
 
 ## Develop locally
 
@@ -110,7 +110,7 @@ Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integ
 
 ## Domain shop
 
-Search uses the Railway API's `NAMESILO_API_KEY`. Offers are regular one-year registrations with a wholesale price up to $3, or $4.19 for .cc. Search lists names with both a confirmed first-year price and a current renewal estimate. Each amount uses the applicable NameSilo rate times 1.30 plus $1.50, rounded to cents. Auto-renewal is off.
+Public searches require no login. Checkout and orders require an authenticated personal workspace. Search uses the Railway API's `NAMESILO_API_KEY`. Offers are regular one-year registrations with a wholesale price up to $3, or $4.19 for .cc. Search lists names with both a confirmed first-year price and a current renewal estimate. Each amount uses the applicable NameSilo rate times 1.30 plus $1.50, rounded to cents. Auto-renewal is off.
 
 Whop checkout uses `WHOP_API_KEY`, `WHOP_COMPANY_ID`, `WHOP_DOMAIN_PRODUCT_ID` and `WHOP_WEBHOOK_SECRET`. The merchant webhook receives `payment.succeeded` at `https://api.eachid.dev/webhooks/whop/domain-shop`. Enable `DOMAIN_SHOP_CHECKOUT_ENABLED` after funding the NameSilo account and testing the merchant configuration. `NAMESILO_ACCEPT_PRICE_DRIFT=true` selects the approved merchant price policy. `NAMESILO_REJECT_INVALID_CONTACTS=true` records that the matching setting is enabled in NameSilo. EachID verifies payment and domain ownership before attaching a purchased name to the customer's workspace.
 

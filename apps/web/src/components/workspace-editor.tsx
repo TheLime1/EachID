@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { workspaceRequest } from "@eachid/sdk";
@@ -13,6 +14,8 @@ type EditorProps = {
   api: string;
   getToken: TokenProvider;
   domain?: string;
+  verifiedDomains?: string[];
+  buy?: string;
   order?: string;
   onSaved: () => Promise<void>;
 };
@@ -22,15 +25,19 @@ export function WorkspaceEditor({
   api,
   getToken,
   domain,
+  verifiedDomains,
+  buy,
   order,
   onSaved,
 }: EditorProps) {
   const Icon = formIcons[view];
-  const [domainTab, setDomainTab] = useState<"bring" | "buy">("bring");
-  const [customAddress, setCustomAddress] = useState(Boolean(domain));
+  const [domainTab, setDomainTab] = useState<"bring" | "buy">(buy ? "buy" : "bring");
+  const canCreate = !!verifiedDomains?.length;
+  const initialDomain = domain && verifiedDomains?.includes(domain) ? domain : verifiedDomains?.[0];
   const createAttempt = useRef<{
     name: string;
     color: string;
+    email: string;
     key: string;
   } | null>(null);
   const call = <T,>(path: string, method: string, body: unknown) =>
@@ -45,11 +52,6 @@ export function WorkspaceEditor({
     }
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
-    if (view === "Agents" && customAddress && domain) {
-      values.email = String(values.localPart).trim() + "@" + domain;
-      delete values.localPart;
-    }
-    if (view === "Agents" && customAddress) values.agent = values.name;
     setNotice("");
     setOperationError("");
     // Keep secret values out of the React Query mutation cache.
@@ -57,42 +59,40 @@ export function WorkspaceEditor({
     try {
       const path = {
         Domains: "/v1/domains",
-        Agents: "/v1/identities",
+        Agents: "/v1/agents",
         Vault: "/v1/vault",
       }[view];
-      if (view === "Agents" && !customAddress) {
+      if (view === "Agents") {
+        const email = String(values.localPart).trim().toLowerCase() + "@" + values.domain;
         const name = String(values.name ?? "").trim();
         const color = String(values.color);
         if (
           createAttempt.current?.name !== name ||
-          createAttempt.current.color !== color
+          createAttempt.current.color !== color ||
+          createAttempt.current.email !== email
         ) {
-          createAttempt.current = { name, color, key: crypto.randomUUID() };
+          createAttempt.current = { name, email, color, key: crypto.randomUUID() };
         }
         const identity = await workspaceRequest<Identity>(
           api,
           getToken,
-          "/v1/agents",
+          path,
           "POST",
-          { name, color },
+          { name, email, color },
           undefined,
           createAttempt.current.key,
         );
-        createAttempt.current = null;
-        setNotice(
-          identity.name + " created with inbox " + identity.email + ".",
-        );
-      } else if (view === "Agents") {
-        const identity = await call<Identity>(path, "POST", values);
+        if (identity.routingStatus !== "retry_needed" && identity.routingStatus !== "setup_required")
+          createAttempt.current = null;
         const routing = {
           ready:
-            "NameSilo confirmed the forward. Send a test message to check delivery.",
+            "Forwarding was configured automatically. Send a test message to check delivery.",
           customer_managed:
             "At your mail provider, forward this address to the destination below.",
           setup_required:
             "Forwarding needs setup. Check the domain's mail settings before sending mail.",
           retry_needed:
-            "NameSilo could not confirm the forward. Retry this same inbox to check again.",
+            "We couldn’t confirm forwarding. Retry with the same details.",
         };
         setNotice(
           identity.email +
@@ -107,7 +107,7 @@ export function WorkspaceEditor({
             : "Saved.",
         );
       }
-      form.reset();
+      if (!createAttempt.current) form.reset();
       await onSaved();
     } catch (error) {
       setOperationError(
@@ -144,7 +144,7 @@ export function WorkspaceEditor({
               aria-pressed={domainTab === "bring"}
               onClick={() => setDomainTab("bring")}
             >
-              Bring my domain
+              Connect your domain
             </button>
             <button
               type="button"
@@ -156,19 +156,21 @@ export function WorkspaceEditor({
             </button>
           </div>
           {domainTab === "buy" ? (
-            <DomainStore api={api} getToken={getToken} />
+            <DomainStore api={api} getToken={getToken} initial={buy} />
           ) : (
             <p>Enter the domain you own to get its DNS setup instructions.</p>
           )}
         </>
       )}
-      {view === "Agents" && (
-        <p>
-          Give your agent an inbox on <code>@inbox.eachid.dev</code> or use a
-          verified domain.
-        </p>
+      {view === "Agents" && !canCreate && verifiedDomains && (
+        <>
+          <p>Connect a domain you own or buy one through EachID before creating an inbox.</p>
+          <Link className="primary" to="/workspace" search={{ view: "Domains" }}>
+            Set up a domain
+          </Link>
+        </>
       )}
-      {(view !== "Domains" || domainTab === "bring") && (
+      {(view !== "Domains" || domainTab === "bring") && (view !== "Agents" || canCreate) && (
         <form
           className="workspace-form"
           onSubmit={(event) => {
@@ -193,35 +195,18 @@ export function WorkspaceEditor({
                 />
               </label>
               <ColorPicker />
-              <label className="custom-domain-option">
-                <input
-                  type="checkbox"
-                  checked={customAddress}
-                  onChange={(event) => setCustomAddress(event.target.checked)}
-                />
-                Use a verified custom domain
+              <label>
+                Mailbox name
+                <input name="localPart" required maxLength={64} placeholder="research"
+                  autoCapitalize="none" autoComplete="off" spellCheck={false}
+                  pattern="[^@\s]+" title="Enter the part before the @ sign" />
               </label>
-              {customAddress && (
-                <>
-                  <label>
-                    Inbox address
-                    {domain ? (
-                      <span>
-                        <input
-                          name="localPart"
-                          required
-                          maxLength={64}
-                          placeholder="research"
-                          aria-label="Mailbox name"
-                        />{" "}
-                        @{domain}
-                      </span>
-                    ) : (
-                      <input type="email" name="email" required />
-                    )}
-                  </label>
-                </>
-              )}
+              <label>
+                Domain
+                <select name="domain" required defaultValue={initialDomain}>
+                  {verifiedDomains?.map((host) => <option key={host} value={host}>@{host}</option>)}
+                </select>
+              </label>
             </>
           )}
           {view === "Vault" && (

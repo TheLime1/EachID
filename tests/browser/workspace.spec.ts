@@ -39,20 +39,46 @@ test("public navigation avoids sign-in and the explicit sign-in link leads to Cl
   await expect(page.getByText("Atlas Studio")).toHaveCount(0);
 });
 
-test("public domain preview and API reference work on mobile", async ({
+test("public domain search and API reference work on mobile", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("link", { name: /Owned domains/ }).click();
+  await page.getByRole("link", { name: /Agent domains/ }).click();
   await expect(page).toHaveURL(/#domains$/);
-  const domain = page.getByLabel("Preview your agent addresses");
-  await domain.fill("Agents.Example.org");
-  await expect(page.getByText("support@agents.example.org")).toBeVisible();
+  const domain = page.getByLabel("Find a new domain");
+  let searches = 0;
+  await page.route("**/v1/domain-shop/search?*", async (route) => {
+    searches++;
+    const req = route.request();
+    expect(req.headers().authorization).toBeUndefined();
+    const query = new URL(req.url()).searchParams.get("q");
+    if (query === "busy") return route.fulfill({ status: 429 });
+    await route.fulfill({ json: {
+      checkoutAvailable: false,
+      results: query === "studio.xyz" ? [{domain:query, retailCents:423, renewalCents:784}] : [],
+    } });
+  });
+  await domain.fill("Studio.XYZ");
+  expect(searches).toBe(0);
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await expect(page.getByText("studio.xyz", { exact: true })).toBeVisible();
+  await expect(page.getByText("$4.23 first year")).toBeVisible();
+  await expect(page.getByText("Est. renewal $7.84/yr")).toBeVisible();
+  await expect(page.getByText(/Registration is currently closed/)).toBeVisible();
+  await expect(page.locator('a[href^="/workspace"]')).toHaveCount(0);
+  await domain.fill("unavailable");
+  await domain.press("Enter");
+  await expect(page.getByText(/No matching offers/)).toBeVisible();
+  await expect(page.getByText("$4.23 first year")).toHaveCount(0);
+  await domain.fill("busy");
+  await domain.press("Enter");
+  await expect(page.getByText(/Too many searches/)).toBeVisible();
   await domain.fill("https://example.org/path");
   await expect(domain).toHaveAttribute("aria-invalid", "true");
+  expect(searches).toBe(3);
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("link", { name: "Developers", exact: true }).click();
   await expect(page).toHaveURL(/\/docs$/);
@@ -78,7 +104,7 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.getByText("Varies by domain")).toBeVisible();
   await expect(page.getByText("To be announced")).toBeVisible();
   await page.getByText("Do I need to buy a domain?").click();
-  await expect(page.getByText(/Each agent can receive email/)).toBeVisible();
+  await expect(page.getByText(/Every new agent needs/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );

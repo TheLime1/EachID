@@ -203,7 +203,7 @@
               "null"
             ],
             "format": "email",
-            "description": "Forward a custom address to this hosted destination through its current mail provider. Managed inboxes receive directly."
+            "description": "For a domain you connected, forward this inbox to the returned destination at your mail provider. EachID configures forwarding for purchased domains."
           },
           "routingStatus": {
             "type": "string",
@@ -237,6 +237,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "automaticForwarding": {
+            "type": "boolean",
+            "description": "In the domain list, true indicates EachID handles forwarding for new inboxes."
           },
           "verifiedAt": {
             "type": [
@@ -550,6 +554,8 @@
     "/v1/domain-shop/search": {
       "get": {
         "operationId": "searchDomainShop",
+        "security": [],
+        "description": "Check availability without signing in. Returns supported offers with confirmed registration and renewal prices. A search does not reserve a domain. Checkout requires sign-in and registration consent.",
         "summary": "Search live first-year domain registration quotes",
         "tags": [
           "Domain shop"
@@ -591,11 +597,8 @@
           "400": {
             "description": "Invalid input"
           },
-          "401": {
-            "description": "Workspace session required"
-          },
-          "403": {
-            "description": "Personal workspace required"
+          "429": {
+            "description": "Too many searches. Retry after the indicated delay."
           },
           "503": {
             "description": "Domain search is currently unavailable"
@@ -1940,7 +1943,7 @@
     "/v1/agents": {
       "post": {
         "summary": "Create a personal agent and its inbox",
-        "description": "Creates an agent in your workspace and returns its managed address on inbox.eachid.dev. Reuse the same Idempotency-Key when retrying.",
+        "description": "Create an agent at an address on a domain verified in your workspace. EachID sets up forwarding automatically for domains you buy here. Check routingStatus and reuse the same Idempotency-Key on retries.",
         "tags": [
           "Agents"
         ],
@@ -1967,17 +1970,24 @@
                     "minLength": 1,
                     "maxLength": 160
                   },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
                   "color": {
                     "$ref": "#/components/schemas/InboxColor"
                   }
                 },
                 "required": [
-                  "name"
+                  "name",
+                  "email"
                 ],
                 "additionalProperties": false
               },
               "example": {
-                "name": "Research"
+                "name": "Research",
+                "email": "research@example.com"
               }
             }
           }
@@ -2013,10 +2023,13 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "The supplied key was used for different input."
+            "description": "The address is in use or the supplied key was used for different input."
           },
           "410": {
             "description": "The agent created with this key has been retired."
+          },
+          "422": {
+            "description": "Use a domain verified in your workspace."
           }
         }
       }

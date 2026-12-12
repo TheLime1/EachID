@@ -9,7 +9,7 @@ export const Route = createFileRoute("/pricing")({
     const head = publicHead(
       "/pricing",
       "Pricing and Domain Registration · EachID",
-      "See what the EachID agent workspace includes, when you need a custom domain and how first-year registration and annual renewals work.",
+      "See what the EachID workspace includes, how to connect a domain and how first-year registration and annual renewals work.",
       "/pricing.md",
     );
     return {
@@ -41,7 +41,7 @@ const offerings = [
     Icon: Globe2,
     status: "Varies by domain",
     description:
-      "Bring your own domain or register a new one. The name and extension determine the price.",
+      "Connect your own domain or check prices for a new one. EachID sets up domains purchased here automatically.",
     features: [
       "Custom email addresses for agents",
       "First-year price shown before checkout",
@@ -56,7 +56,7 @@ const offerings = [
 const questions = [
   [
     "Do I need to buy a domain?",
-    "No. Each agent can receive email at an inbox.eachid.dev address. A custom domain lets you use your own name, such as research@example.com.",
+    "No, you can connect one you already own. Every new agent needs an address on a verified domain. You can use the same domain for multiple agents.",
   ],
   [
     "Can I keep my current mail provider?",
@@ -64,7 +64,7 @@ const questions = [
   ],
   [
     "Where can I see the exact cost of a domain?",
-    "Sign in and open Domains, then choose Buy a domain. A search shows availability, the first-year price and an estimated renewal price. Searching doesn’t place an order. Renewal rates can change.",
+    "Choose Explore domains to check availability, first-year prices and estimated renewals without signing in. Prices can change. A search never places an order.",
   ],
   [
     "What can I try without signing in?",
@@ -137,7 +137,7 @@ function Pricing() {
             Pricing<span>.</span>
           </h1>
           <p>
-            Give every agent an inbox. Add a custom domain when you need one.
+            Connect one domain and create a separate inbox for each agent.
           </p>
         </div>
         <div className="price-grid">

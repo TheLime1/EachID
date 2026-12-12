@@ -72,15 +72,16 @@ function conflict(e: unknown): boolean {
 
 export function domainShop(db: Database, kek: CryptoKey, shop: Shop) {
   const api = new Hono<AppEnv>();
+  const search = new Hono();
   const webhook = new Hono();
   const fail = (message: string) => new HTTPException(503, { message });
   async function fetchQuotes(names: string[]) {
     if (!shop.registrar)
-      throw fail("NameSilo availability search is not configured");
+      throw fail("Domain search is temporarily unavailable");
     try {
       return await shop.registrar.quotes(names);
     } catch {
-      throw fail("Registrar quotes are temporarily unavailable");
+      throw fail("Domain search is temporarily unavailable");
     }
   }
   async function owned(workspaceId: string, id: string) {
@@ -443,7 +444,13 @@ export function domainShop(db: Database, kek: CryptoKey, shop: Shop) {
       return c.json({ error: "Use your personal workspace" }, 403);
     await next();
   });
-  api.get("/search", async (c) => {
+  // Bound anonymous registrar traffic per instance. Checkout always gets a fresh quote.
+  const lookups = new Map<string, { expires: number; quotes: ReturnType<typeof fetchQuotes> }>();
+  let inFlight = 0;
+  let windowStart = Date.now();
+  let remaining = 60;
+  search.get("/search", async (c) => {
+    c.header("X-Robots-Tag", "noindex");
     const names = candidates(c.req.query("q") ?? "");
     if (!names.length)
       return c.json(
@@ -455,7 +462,32 @@ export function domainShop(db: Database, kek: CryptoKey, shop: Shop) {
         },
         400,
       );
-    const quotes = await fetchQuotes(names);
+    const now = Date.now();
+    const key = names.join(",");
+    let cached = lookups.get(key);
+    if (!cached || cached.expires <= now) {
+      if (now - windowStart >= 60_000) {
+        windowStart = now;
+        remaining = 60;
+      }
+      if (!remaining || inFlight >= 6) {
+        c.header("Retry-After", remaining ? "3" : String(Math.ceil((windowStart + 60_000 - now) / 1000)));
+        return c.json({ error: "Too many domain checks. Try again shortly." }, 429);
+      }
+      remaining--;
+      inFlight++;
+      for (const [name, entry] of lookups)
+        if (entry.expires <= now) lookups.delete(name);
+      const quotes = fetchQuotes(names)
+        .catch((error) => {
+          lookups.delete(key);
+          throw error;
+        })
+        .finally(() => { inFlight--; });
+      cached = { expires: now + 30_000, quotes };
+      lookups.set(key, cached);
+    }
+    const quotes = await cached.quotes;
     return c.json({
       currency: "USD",
       termYears: 1,
@@ -665,5 +697,5 @@ export function domainShop(db: Database, kek: CryptoKey, shop: Shop) {
       return "retry_needed" as const;
     }
   }
-  return { api, webhook, canDeliver, configureInbox, purchase };
+  return { api, search, webhook, canDeliver, configureInbox, purchase };
 }

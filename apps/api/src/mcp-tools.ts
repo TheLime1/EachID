@@ -29,6 +29,9 @@ const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
   "Invalid inbox filters",
   "Identity not found",
+  "Choose a verified domain in your workspace",
+  "Verify this domain in your workspace first",
+  "Address already in use",
   "Message not found",
   "Idempotency-Key was used for a different agent request",
   "This agent was retired",

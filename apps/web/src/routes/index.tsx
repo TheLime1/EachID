@@ -61,8 +61,8 @@ const features = [
   },
   {
     Icon: Globe2,
-    title: "Owned domains",
-    text: "Connect a domain you own or find a new one for your agents’ addresses.",
+    title: "Agent domains",
+    text: "Connect your own domain or check prices for a new one with automatic setup.",
     href: "#domains",
     preview: (
       <>

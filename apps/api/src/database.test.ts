@@ -170,28 +170,36 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     }
   });
 
-  test("personal managed inboxes stay isolated across users and active organizations", async () => {
+  test("verified-domain inboxes stay isolated across users and active organizations", async () => {
     const key = crypto.randomUUID();
     const create = (token: string, name: string, requestKey: string = key) =>
-      request("/v1/agents", token, "POST", { name }, { "Idempotency-Key": requestKey });
+      request("/v1/agents", token, "POST", { name, email: "project@" + hostname }, { "Idempotency-Key": requestKey });
     const personal = (path: string, token: string, method = "GET", body?: unknown) =>
       request(path, token, method, body, {});
     const orgCreate = await request("/v1/agents", "owner", "POST", { name: "Team" });
     expect(orgCreate.status).toBe(403);
     expect((await create("owner", "Test", "invalid")).status).toBe(400);
+    expect((await personal("/v1/agents", "owner", "POST", {name:"Project"})).status).toBe(400);
+    expect((await personal("/v1/agents", "owner", "POST", {name:"Project",email:"a@inbox.eachid.dev"})).status).toBe(422);
+    const claim = await (await personal("/v1/domains", "owner", "POST", {name: hostname})).json();
+    expect((await create("owner", "Project")).status).toBe(422);
+    await db.update(domains).set({verifiedAt: new Date()}).where(eq(domains.id, claim.id));
     const responses = await Promise.all([create("owner", "Project"), create("no-org", "Project")]);
     expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
     const [agent, duplicate] = await Promise.all(responses.map((r) => r.json()));
     expect(duplicate).toEqual(agent);
-    expect(agent).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime",
-      domain: "inbox.eachid.dev", email: `agent+${agent.id}@inbox.eachid.dev`, forwardingAddress: null });
+    const { routingStatus, ...identity } = agent;
+    expect(routingStatus).toBe("customer_managed");
+    expect(identity).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime",
+      domain: hostname, email: "project@" + hostname, forwardingAddress: `agent+${agent.id}@inbox.eachid.dev` });
     expect((await create("owner", "Different")).status).toBe(409);
-    expect((await request("/v1/agents", "owner", "POST", {name: "Project", color: "pink"}, { "Idempotency-Key": key })).status).toBe(409);
+    expect((await request("/v1/agents", "owner", "POST", {name: "Project", email: agent.email, color: "pink"}, { "Idempotency-Key": key })).status).toBe(409);
     expect(await (await personal("/v1/identities", "member")).json()).toEqual([]);
     const memberAgent = await create("member", "Project");
-    expect(memberAgent.status).toBe(201);
-    expect((await memberAgent.json()).email).not.toBe(agent.email);
-    expect(await (await personal("/v1/identities", "no-org")).json()).toEqual([agent]);
+    expect(memberAgent.status).toBe(422);
+    expect((await request("/v1/agents", "owner", "POST", {name:"Project", email:"new@" + hostname}, {"Idempotency-Key":key})).status).toBe(409);
+    expect((await create("owner","Project",crypto.randomUUID())).status).toBe(409);
+    expect(await (await personal("/v1/identities", "no-org")).json()).toEqual([identity]);
     expect((await (await request("/v1/identities", "owner")).json()).some((row: { id: string }) => row.id === agent.id)).toBe(false);
     expect((await personal("/v1/domains", "member", "POST", { name: "INBOX.EachID.dev." })).status).toBe(422);
     expect((await personal("/v1/identities", "member", "POST", { name: "Mine", agent: "Mine", email: agent.email })).status).toBe(422);
@@ -204,7 +212,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const [received] = await (await personal(messagesPath, "owner")).json();
     expect(received.recipient).toBe(agent.email);
     expect((await personal("/v1/agents", "owner", "POST", {name: "Invalid", color: "neon"})).status).toBe(400);
-    const second = await (await personal("/v1/agents", "owner", "POST", {name: "Studio", color: "blue"})).json();
+    const second = await (await personal("/v1/agents", "owner", "POST", {name: "Studio", email:"studio@" + hostname, color: "blue"})).json();
     expect(second.color).toBe("blue");
     expect((await request("/internal/email", ingestSecret, "POST", {
       ...mail, recipient: second.email, deliveryId: "d".repeat(64),
@@ -230,11 +238,18 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await request(detail, "owner")).status).toBe(404);
     expect(await (await personal(messagesPath, "member")).json()).toEqual([]);
     expect((await personal("/v1/identities/" + agent.id, "owner", "PATCH", { name: "Renamed" })).status).toBe(200);
-    expect(await (await create("owner", "Project")).json()).toEqual(agent);
+    expect(await (await create("owner", "Project")).json()).toMatchObject({id:agent.id,name:"Renamed",email:agent.email});
     expect((await personal("/v1/identities/" + agent.id, "owner", "DELETE")).status).toBe(204);
     expect((await create("owner", "Project")).status).toBe(410);
     expect((await request("/internal/email", ingestSecret, "POST", mail)).status).toBe(404);
-    expect((await (await personal("/v1/agents", "owner", "POST", { name: "Project" })).json()).email).not.toBe(agent.email);
+    expect((await personal("/v1/agents", "owner", "POST", { name: "Project", email: "other@" + hostname })).status).toBe(201);
+    // Existing issued addresses remain deliverable after removing new allocations.
+    const [workspace] = await db.select().from(workspaces).where(eq(workspaces.clerkUserId, "owner-" + suffix));
+    const id = crypto.randomUUID();
+    const legacy = "agent+" + id + "@inbox.eachid.dev";
+    await db.insert(identities).values({id, workspaceId:workspace.id, email:legacy, name:"Older", agent:"Older"});
+    expect((await request("/internal/email", ingestSecret, "POST", {...mail,recipient:legacy,deliveryId:"8".repeat(64)})).status).toBe(201);
+    await db.update(domains).set({verifiedAt:null}).where(eq(domains.id,claim.id));
   });
 
   test("the hosted MCP enforces per-tool consent, isolation, pagination and safe retries",async()=>{
@@ -263,7 +278,12 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       expect(denied.status).toBe(403);
       expect(denied.headers.get("WWW-Authenticate")).toContain("insufficient_scope");
     }
-    const args={name:"Studio",color:"blue",idempotencyKey:crypto.randomUUID()};
+    const name = "mcp-" + hostname;
+    const args={name:"Studio",email:"studio@" + name,color:"blue",idempotencyKey:crypto.randomUUID()};
+    expect((await (await tool(full, "create_agent", {name:"Studio",idempotencyKey:args.idempotencyKey})).json()).error.code).toBe(-32602);
+    expect((await run("create_agent",args)).isError).toBe(true);
+    const claim = await (await request("/v1/domains","owner","POST",{name},{})).json();
+    await db.update(domains).set({verifiedAt:new Date()}).where(eq(domains.id,claim.id));
     const agent=await data("create_agent",args);
     expect(await data("create_agent",args)).toEqual(agent);
     expect(agent.inboxUrl).toContain(agent.id);

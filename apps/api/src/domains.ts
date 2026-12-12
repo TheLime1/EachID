@@ -3,7 +3,7 @@ import { domainToASCII } from "node:url";
 import { and, asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { domains } from "./schema";
+import { domains, domainOrders } from "./schema";
 import type { AppEnv, Database } from "./types";
 
 const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -156,9 +156,16 @@ function uniqueConflict(error: unknown): boolean {
 export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: Entri) {
   const app = new Hono<AppEnv>();
   app.get("/", async (c) => {
-    const rows = await db.select().from(domains)
+    const rows = await db.select({ domain: domains, order: domainOrders.id }).from(domains)
+      .leftJoin(domainOrders, and(
+        eq(domainOrders.workspaceId, domains.workspaceId),
+        eq(domainOrders.lockedDomain, domains.name),
+        eq(domainOrders.status, "registered"),
+      ))
       .where(eq(domains.workspaceId, c.get("workspaceId"))).orderBy(asc(domains.name));
-    return c.json(rows.map(domainView));
+    return c.json(rows.map(({ domain, order }) => ({
+      ...domainView(domain), automaticForwarding: Boolean(order),
+    })));
   });
 
   app.post("/", async (c) => {

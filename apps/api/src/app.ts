@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { Hono, type ErrorHandler } from "hono";
+import { Hono, type Context, type ErrorHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
@@ -178,7 +178,8 @@ export function createApp({
   );
   // The internal workspace router accepts a verified session through Hono's
   // in-process bindings. No request header can supply that binding.
-  const workspaceApi = new Hono<AppEnv & { Bindings: { session: Session } }>();
+  type WorkspaceEnv = AppEnv & { Bindings: { session: Session } };
+  const workspaceApi = new Hono<WorkspaceEnv>();
   workspaceApi.onError(handleError);
   app.route("/", mcpRoutes(origins, async (userId, request) => workspaceApi.fetch(request, {
     session: { userId, orgId: null, orgRole: null },
@@ -190,6 +191,7 @@ export function createApp({
   app.route("/", agentAccountRoutes(db));
   const shopping = domainShop(db,kek,shop);
   app.route("/", shopping.webhook);
+  app.route("/v1/domain-shop", shopping.search);
   app.all("/v1/*", async (c) => {
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);
@@ -235,39 +237,14 @@ export function createApp({
   workspaceApi.route("/v1/domain-shop", shopping.api);
 
   workspaceApi.post("/v1/agents", async (c) => {
-    if (!c.get("isPersonal")) return c.json({ error: "Create managed agents in your personal workspace" }, 403);
-    const { name, color = "lime" } = await readJson(c.req.raw, z.strictObject({ name: label, color: inboxColor.optional() }));
-    const requestKey = c.req.header("Idempotency-Key");
-    if (requestKey !== undefined && !z.uuid().safeParse(requestKey).success)
+    if (!c.get("isPersonal")) return c.json({ error: "Use your personal workspace" }, 403);
+    const { name, color = "lime", email } = await readJson(
+      c.req.raw, z.strictObject({ name: label, color: inboxColor.optional(), email: address }),
+    );
+    const key = c.req.header("Idempotency-Key");
+    if (key !== undefined && !z.uuid().safeParse(key).success)
       return c.json({ error: "Idempotency-Key must be a UUID" }, 400);
-    const workspaceId = c.get("workspaceId");
-    const result = await db.transaction(async (tx) => {
-      const [created] = await tx.insert(agentAllocations)
-        .values({ workspaceId, requestedName: name, requestedColor: color, requestKey })
-        .onConflictDoNothing({ target: [agentAllocations.workspaceId, agentAllocations.requestKey] })
-        .returning({ id: agentAllocations.id });
-      let id: string;
-      if (created) {
-        id = created.id;
-        const email = `agent+${id}@${managedDomain}`;
-        // Historical custom identities may predate the platform's reservation of this domain.
-        const [old] = await tx.select({ id: identities.id }).from(identities).where(eq(identities.email, email)).limit(1);
-        if (old) throw new HTTPException(409, { message: "Address collision; retry the request" });
-        await tx.insert(identities).values({ id, name, agent: name, workspaceId, email, color });
-      } else {
-        const [previous] = await tx.select({
-          id: agentAllocations.id, requestedName: agentAllocations.requestedName,
-          requestedColor: agentAllocations.requestedColor, activeId: identities.id,
-        }).from(agentAllocations).leftJoin(identities, eq(identities.id, agentAllocations.id))
-          .where(and(eq(agentAllocations.workspaceId, workspaceId), eq(agentAllocations.requestKey, requestKey!)));
-        if (previous.requestedName !== name || previous.requestedColor !== color)
-          throw new HTTPException(409, { message: "Idempotency-Key was used for a different agent request" });
-        if (!previous.activeId) throw new HTTPException(410, { message: "This agent was retired" });
-        id = previous.id;
-      }
-      return { created: Boolean(created), agent: { id, name, color, agent: name, email: `agent+${id}@${managedDomain}`, domain: managedDomain, forwardingAddress: null } };
-    });
-    return c.json(result.agent, result.created ? 201 : 200);
+    return provisionInbox(c, { name, agent: name, color, email }, key);
   });
 
   workspaceApi.get("/v1/identities", async (c) =>
@@ -279,43 +256,73 @@ export function createApp({
         .orderBy(identities.email),
     ),
   );
-  workspaceApi.post("/v1/identities", async (c) => {
-    const data = await readJson(c.req.raw, createIdentity);
+  workspaceApi.post("/v1/identities", async (c) =>
+    provisionInbox(c, await readJson(c.req.raw, createIdentity)),
+  );
+
+  async function provisionInbox(
+    c: Context<WorkspaceEnv>,
+    data: z.output<typeof createIdentity>,
+    requestKey?: string,
+  ) {
     const workspaceId = c.get("workspaceId");
-    if (data.email.endsWith("@" + managedDomain))
-      return c.json({ error: "Use agent creation to assign a managed address" }, 422);
-    const [domain] = await db
-      .select({ id: domains.id, name: domains.name })
-      .from(domains)
-      .where(
-        and(
-          eq(domains.workspaceId, workspaceId),
-          eq(domains.name, data.email.split("@")[1]),
-          isNotNull(domains.verifiedAt),
-        ),
-      );
-    if (!domain)
-      return c.json(
-        { error: "Verify this domain in your workspace first" },
-        422,
-      );
-    const [inserted] = await db
-      .insert(identities)
-      .values({ ...data, workspaceId, domainId: domain.id })
-      .onConflictDoNothing({ target: [identities.domainId, identities.email] })
-      .returning(identityView);
-    if (!inserted && !await shopping.purchase(workspaceId,domain.name)) return c.json({ error: "Address already in use" }, 409);
-    const provisioned=await db.transaction(async tx=>{
-      // Serialize registrar DNS and forwarding writes for all inboxes on this domain.
-      await tx.select({id:domains.id}).from(domains).where(eq(domains.id,domain.id)).for("update");
-      const [row]=await tx.select(identityView).from(identities).where(and(eq(identities.workspaceId,workspaceId),
-        eq(identities.domainId,domain.id),eq(identities.email,data.email))).for("update");
-      if(!row || (!inserted && (row.name!==data.name || row.agent!==data.agent))) return null;
-      return {...row,routingStatus:await shopping.configureInbox(workspaceId,row.email,row.id,"add",tx)};
+    const host = data.email.split("@")[1];
+    if (host === managedDomain)
+      return c.json({ error: "Choose a verified domain in your workspace" }, 422);
+
+    const result = await db.transaction(async (tx) => {
+      // Keep verification and per-domain forwarding changes serialized until commit.
+      const [domain] = await tx.select({ id: domains.id }).from(domains)
+        .where(and(eq(domains.workspaceId, workspaceId), eq(domains.name, host), isNotNull(domains.verifiedAt)))
+        .for("update");
+      if (!domain) throw new HTTPException(422, { message: "Verify this domain in your workspace first" });
+
+      let id: string | undefined;
+      let created = true;
+      if (requestKey) {
+        const [allocation] = await tx.insert(agentAllocations)
+          .values({ workspaceId, requestKey, requestedName: data.name, requestedColor: data.color })
+          .onConflictDoNothing({ target: [agentAllocations.workspaceId, agentAllocations.requestKey] })
+          .returning({ id: agentAllocations.id });
+        if (allocation) id = allocation.id;
+        else {
+          const [previous] = await tx.select().from(agentAllocations)
+            .where(and(eq(agentAllocations.workspaceId, workspaceId), eq(agentAllocations.requestKey, requestKey)));
+          if (previous.requestedName !== data.name || previous.requestedColor !== data.color)
+            throw new HTTPException(409, { message: "Idempotency-Key was used for a different agent request" });
+          id = previous.id;
+          created = false;
+        }
+      }
+      const scope = and(eq(identities.workspaceId, workspaceId), eq(identities.domainId, domain.id));
+      let row;
+      if (!created) {
+        [row] = await tx.select(identityView).from(identities)
+          .where(and(eq(identities.workspaceId, workspaceId), eq(identities.id, id!))).for("update");
+        if (!row) throw new HTTPException(410, { message: "This agent was retired" });
+        if (row.email !== data.email)
+          throw new HTTPException(409, { message: "Idempotency-Key was used for a different agent request" });
+      } else {
+        [row] = await tx.insert(identities)
+          .values({ ...data, id, workspaceId, domainId: domain.id })
+          .onConflictDoNothing({ target: [identities.domainId, identities.email] })
+          .returning(identityView);
+        if (!row) {
+          if (requestKey || !await shopping.purchase(workspaceId, host, tx))
+            throw new HTTPException(409, { message: "Address already in use" });
+          // Repeating an identical purchased-domain request retries forwarding.
+          [row] = await tx.select(identityView).from(identities)
+            .where(and(scope, eq(identities.email, data.email))).for("update");
+          if (!row || row.name !== data.name || row.agent !== data.agent)
+            throw new HTTPException(409, { message: "Address already in use" });
+          created = false;
+        }
+      }
+      const routingStatus = await shopping.configureInbox(workspaceId, row.email, row.id, "add", tx);
+      return { created, inbox: { ...row, routingStatus } };
     });
-    if(!provisioned) return c.json({error:"Address already in use"},409);
-    return c.json(provisioned, inserted ? 201 : 200);
-  });
+    return c.json(result.inbox, result.created ? 201 : 200);
+  }
   workspaceApi.patch("/v1/identities/:id", async (c) => {
     const id = idParam(c.req.param("id"));
     const data = await readJson(c.req.raw, editIdentity);

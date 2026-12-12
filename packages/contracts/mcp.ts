@@ -80,10 +80,11 @@ const tools = {
   },
   create_agent: {
     description:
-      "Create an agent with a new managed inbox. Choose a fresh UUID for each new agent and reuse it on retries.",
+      "Create an agent at an email address on a verified workspace domain. Use a new UUID for each agent and reuse it on retries. Check routingStatus before relying on delivery.",
     scope: "inboxes:write",
     schema: z.strictObject({
       name,
+      email: z.email().max(254).describe("New inbox address on a connected or purchased domain"),
       color: color.optional(),
       idempotencyKey: z.uuid(),
     }),

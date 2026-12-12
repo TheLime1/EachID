@@ -224,7 +224,7 @@
     },
     {
       "name": "create_agent",
-      "description": "Create an agent with a new managed inbox. Choose a fresh UUID for each new agent and reuse it on retries.",
+      "description": "Create an agent at an email address on a verified workspace domain. Use a new UUID for each agent and reuse it on retries. Check routingStatus before relying on delivery.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -232,6 +232,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 160
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "description": "New inbox address on a connected or purchased domain"
           },
           "color": {
             "type": "string",
@@ -253,6 +260,7 @@
         },
         "required": [
           "name",
+          "email",
           "idempotencyKey"
         ],
         "additionalProperties": false
