@@ -11,7 +11,9 @@ Connect your AI agent to EachID, create a receive-only inbox on your domain and 
 
 ## Connect via MCP
 
-Use one hosted [MCP server](https://api.eachid.dev/.well-known/mcp/server-card.json) for public docs and workspace tools. Copy the setup prompt into your assistant, or add the server manually in your client’s MCP settings.
+Use one hosted [MCP server](https://api.eachid.dev/.well-known/mcp/server-card.json) for public docs and workspace tools. Copy the setup prompt into your assistant or use the server URL below.
+
+Add the URL as a [Claude custom connector](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp) or a [ChatGPT custom app](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) where your plan and workspace allow it. For terminal setup, select the Codex tab.
 
 ```text Streamable HTTP
 https://api.eachid.dev/mcp

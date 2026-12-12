@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowUpRight,
   Braces,
-  Cable,
   CircleCheck,
   CodeXml,
   Globe2,
@@ -16,6 +15,7 @@ import {
 import { DomainPreview } from "../components/domain-preview";
 import { AgentSetup } from "../components/agent-setup";
 import { HeroRays } from "../components/hero-rays";
+import { withIntegrationMarks } from "../components/integration-name";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { publicHead, publisher, structuredData } from "../seo";
 import landingCss from "../landing.css?url";
@@ -93,7 +93,7 @@ const features = [
 
 const integrations = [
   { Icon: Braces, name: "REST API", href: "/docs/api" },
-  { Icon: Cable, name: "MCP", href: "/docs#workspace-mcp" },
+  { Icon: null, name: "MCP", href: "/docs#workspace-mcp" },
   { Icon: BookOpen, name: "Agent skill", href: "/.well-known/agent-skills/eachid/SKILL.md" },
   { Icon: CodeXml, name: "Code examples", href: "/docs#typescript" },
 ];
@@ -114,6 +114,18 @@ function Home() {
               Give your AI agent mailboxes on your domain. Manage every login
               and incoming email in one workspace.
             </p>
+            <a
+              className="hero-clients"
+              href="/docs#workspace-mcp"
+              aria-label="Connect Claude, Codex or ChatGPT via MCP"
+            >
+              {withIntegrationMarks("Claude")}
+              {withIntegrationMarks("Codex")}
+              {withIntegrationMarks("ChatGPT")}
+              <span className="hero-protocol">
+                <span>via</span> {withIntegrationMarks("MCP")}
+              </span>
+            </a>
           </div>
           <div className="hero-actions">
             <AgentSetup className="landing-button" />
@@ -148,8 +160,8 @@ function Home() {
             <span>Connect through</span>
             {integrations.map(({ Icon, name, href }) => (
               <a key={name} href={href}>
-                <Icon size={20} />
-                {name}
+                {Icon && <Icon size={20} />}
+                {withIntegrationMarks(name)}
               </a>
             ))}
           </nav>

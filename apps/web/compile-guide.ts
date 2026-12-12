@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { marked, type Token } from "marked";
+import { marked, Renderer, type Token } from "marked";
+import { integrationPattern } from "./src/components/integration-name.tsx";
 import { createHighlighter } from "shiki";
 
 type Sample = { label: string; text: string; html: string };
@@ -30,12 +31,21 @@ export async function compileGuide() {
     langs: ["http", "bash", "json", "ts", "python"],
   });
   try {
+    // Only decorate visible prose. Keep code, links' destinations and copyable source intact.
+    const renderer = new Renderer();
+    const renderText = renderer.text.bind(renderer);
+    renderer.text = (token) => {
+      const html = renderText(token);
+      return "tokens" in token && token.tokens
+        ? html
+        : html.replace(integrationPattern, '<span data-integration="$1">$1</span>');
+    };
     const pending: Token[] = [];
     let section: Section;
     function flush() {
       if (!pending.length) return;
       const html = marked
-        .parser(pending.splice(0))
+        .parser(pending.splice(0), { ...marked.defaults, renderer })
         .replaceAll('href="https://eachid.dev/', 'href="/');
       section.blocks.push({ html });
     }

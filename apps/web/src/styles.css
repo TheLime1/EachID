@@ -65,6 +65,31 @@ figure {
 svg {
   flex-shrink: 0;
 }
+[data-integration] {
+  white-space: nowrap;
+}
+[data-integration="Claude"] {
+  --mark: url("/images/integrations/claude.svg");
+}
+[data-integration="Codex"] {
+  --mark: url("/images/integrations/codex.svg");
+}
+[data-integration="ChatGPT"] {
+  --mark: url("/images/integrations/openai.svg");
+}
+[data-integration="MCP"] {
+  --mark: url("/images/integrations/mcp.svg");
+}
+[data-integration]::before {
+  content: "";
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -0.16em;
+  margin-inline-end: 0.26em;
+  background: currentColor;
+  mask: var(--mark) center / contain no-repeat;
+}
 pre,
 code {
   font-family: var(--mono);
@@ -242,7 +267,7 @@ code {
   width: var(--width);
   margin: auto;
 }
-.public-site :is(h2[id], #api-reference) {
+.public-site :where(h2[id], #api-reference) {
   scroll-margin-top: 32px;
 }
 .landing-button:hover {

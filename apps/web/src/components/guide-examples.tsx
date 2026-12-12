@@ -3,6 +3,7 @@ import { Tabs } from "radix-ui";
 import { Globe2, Play } from "lucide-react";
 import { shopTlds } from "@eachid/contracts";
 import { CopyButton } from "./agent-setup";
+import { withIntegrationMarks } from "./integration-name";
 
 type Sample = { label: string; html: string; text: string };
 export function Examples({
@@ -20,7 +21,7 @@ export function Examples({
         <Tabs.List aria-label={title + " examples"}>
           {samples.map(({ label }) => (
             <Tabs.Trigger key={label} value={label}>
-              {label}
+              {withIntegrationMarks(label)}
             </Tabs.Trigger>
           ))}
         </Tabs.List>

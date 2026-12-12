@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronRight, FileText } from "lucide-react";
 import { articlePath, disclosure, findPost, site } from "../../blog-posts";
 import { publicHead, publisher, structuredData } from "../seo";
+import { withIntegrationMarks } from "../components/integration-name";
 
 export const Route = createFileRoute("/blog/$slug")({
   loader: ({ params }) => {
@@ -71,8 +72,8 @@ function Article() {
         <ChevronRight size={14} aria-hidden />
         <span>{post.category}</span>
       </nav>
-      <h1>{post.title}</h1>
-      <p className="standfirst">{post.summary}</p>
+      <h1>{withIntegrationMarks(post.title)}</h1>
+      <p className="standfirst">{withIntegrationMarks(post.summary)}</p>
       <div className="byline">
         <span>EachID team</span>
         <time dateTime={post.date}>
@@ -118,7 +119,7 @@ function Article() {
             <section key={heading} id={"section-" + (i + 1)}>
               <h2>{heading}</h2>
               {paragraphs.map((p) => (
-                <p key={p}>{p}</p>
+                <p key={p}>{withIntegrationMarks(p)}</p>
               ))}
               {table && (
                 <div
@@ -142,7 +143,7 @@ function Article() {
                         <tr key={label}>
                           <th scope="row">{label}</th>
                           {cells.map((cell) => (
-                            <td key={cell}>{cell}</td>
+                            <td key={cell}>{withIntegrationMarks(cell)}</td>
                           ))}
                         </tr>
                       ))}
@@ -157,7 +158,7 @@ function Article() {
             {post.category === "Comparison" && <p>{disclosure}</p>}
             {post.sources.map(([name, url]) => (
               <a key={url} href={url}>
-                {name} <ArrowUpRight size={16} aria-hidden />
+                <span>{withIntegrationMarks(name)}</span> <ArrowUpRight size={16} aria-hidden />
               </a>
             ))}
           </section>
@@ -167,7 +168,7 @@ function Article() {
               const other = findPost(slug)!;
               return (
                 <a key={slug} href={articlePath(other)}>
-                  {other.title}
+                  <span>{withIntegrationMarks(other.title)}</span>
                   <ArrowUpRight size={20} aria-hidden />
                 </a>
               );

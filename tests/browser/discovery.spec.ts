@@ -41,6 +41,33 @@ test("public guides and discovery downloads contain only customer material", asy
   }
 });
 
+test("the compatibility link shows the four marks and opens the MCP guide", async ({ page }) => {
+  await page.goto("/");
+  const clients = page.getByRole("link", { name: "Connect Claude, Codex or ChatGPT via MCP" });
+  await expect(clients.locator("[data-integration]")).toHaveText([
+    "Claude", "Codex", "ChatGPT", "MCP",
+  ]);
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[1280, 720], [1180, 620], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    const rect = await clients.boundingBox();
+    const copy = await page.locator(".hero-copy p").boundingBox();
+    expect(rect!.x).toBeGreaterThanOrEqual(0);
+    expect(rect!.x + rect!.width).toBeLessThanOrEqual(width);
+    expect(rect!.y).toBeGreaterThan(copy!.y + copy!.height);
+  }
+  await clients.click();
+  await expect(page).toHaveURL(/\/docs#workspace-mcp$/);
+  await expect(page.locator("#workspace-mcp [data-integration]")).toHaveText("MCP");
+  await expect.poll(async () => {
+    const heading = await page.locator("#workspace-mcp").boundingBox();
+    const bar = await page.locator(".guide-outline").boundingBox();
+    return heading!.y - bar!.y - bar!.height;
+  }).toBeGreaterThanOrEqual(0);
+  await expect(page.locator(".guide-text [data-integration=ChatGPT]")).toBeVisible();
+  await expect(page.locator("pre [data-integration]")).toHaveCount(0);
+});
+
 test("one copy action connects agents to the same server advertised by the skill", async ({
   page,
   request,

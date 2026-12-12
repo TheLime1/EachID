@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, Rss } from "lucide-react";
 import { useState } from "react";
+import { withIntegrationMarks } from "../components/integration-name";
 import {
   articlePath,
   site,
@@ -69,9 +70,9 @@ function Story({ post, featured }: { post: Post; featured: boolean }) {
           </time>
         </div>
         <h2>
-          {post.title} <ArrowUpRight aria-hidden />
+          {withIntegrationMarks(post.title)} <ArrowUpRight aria-hidden />
         </h2>
-        <p>{post.summary}</p>
+        <p>{withIntegrationMarks(post.summary)}</p>
       </div>
     </a>
   );

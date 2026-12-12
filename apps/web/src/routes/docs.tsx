@@ -8,6 +8,7 @@ import {
   Playground,
 } from "../components/guide-examples";
 import { GuideOutline } from "../components/guide-outline";
+import { withIntegrationMarks } from "../components/integration-name";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { publicHead } from "../seo";
 import docsCss from "../docs.css?url";
@@ -104,7 +105,7 @@ function Docs() {
                   </>
                 )}
                 <Heading id={id}>
-                  {title}
+                  {withIntegrationMarks(title)}
                   {depth !== 1 && (
                     <a href={"#" + id} aria-label={"Link to " + title}>
                       <Link2 size={18} />

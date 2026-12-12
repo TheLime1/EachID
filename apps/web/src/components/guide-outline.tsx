@@ -7,6 +7,7 @@ import {
 import { ChevronDown, FileText, ListTree, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import sections from "virtual:eachid-guide";
+import { withIntegrationMarks } from "./integration-name";
 
 const toc = sections.map(({ title, id, depth }) => ({
   title,
@@ -108,7 +109,7 @@ function GuideSearch({ onClose }: { onClose: () => void }) {
               onClick={() => dialog.current?.close()}
             >
               <FileText size={16} />
-              {section.title}
+              <span>{withIntegrationMarks(section.title)}</span>
             </a>
           ))}
           {!matches.length && (
@@ -150,7 +151,7 @@ function Outline() {
         onClick={() => setOpen(!open)}
       >
         <ListTree size={17} />
-        {sections[index].title}
+        <span>{withIntegrationMarks(sections[index].title)}</span>
         <ChevronDown size={15} />
       </button>
       <div className="guide-aside-title">
@@ -195,7 +196,7 @@ function Outline() {
                 style={{ height: row, paddingLeft: offsets[i] + 15 }}
                 onClick={() => setOpen(false)}
               >
-                {item.title}
+                <span>{withIntegrationMarks(item.title)}</span>
               </TOCItem>
             ))}
           </div>

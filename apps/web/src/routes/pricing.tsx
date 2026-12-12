@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, Check, Globe2, Layers2, Plus } from "lucide-react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
+import { withIntegrationMarks } from "../components/integration-name";
 import { publicHead } from "../seo";
 import pricingCss from "../pricing.css?url";
 
@@ -154,7 +155,7 @@ function Pricing() {
                   {features.map((feature) => (
                     <li key={feature}>
                       <Check size={16} aria-hidden />
-                      {feature}
+                      <span>{withIntegrationMarks(feature)}</span>
                     </li>
                   ))}
                 </ul>
