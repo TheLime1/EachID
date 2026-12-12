@@ -8,6 +8,8 @@ import viteReact from "@vitejs/plugin-react";
 import { generateDiscoveryAssets } from "./discovery-assets.ts";
 
 const config = defineConfig({
+  // Keep Vite's listener and TanStack's prerender fetches on the same loopback address.
+  preview: { host: "127.0.0.1" },
   resolve: { tsconfigPaths: true },
   ssr: { noExternal: ["zod"] },
   plugins: [
@@ -23,9 +25,9 @@ const config = defineConfig({
         { path: "/pricing" },
         { path: "/workspace" },
         { path: "/blog" },
-        ...posts.map(post => ({ path: articlePath(post) })),
+        ...posts.map((post) => ({ path: articlePath(post) })),
       ],
-      prerender: { enabled: true, crawlLinks: false },
+      prerender: { enabled: true, crawlLinks: false, retryCount: 2, retryDelay: 500 },
     }),
     viteReact(),
   ],
