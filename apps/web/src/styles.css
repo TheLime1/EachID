@@ -9,6 +9,7 @@
   --surface: #fffef8;
   --ink: #172d24;
   --green: #226445;
+  --lime: #c0ff18;
   --line: #cdd4c9;
   --muted: #53625a;
   --display: "Space Grotesk Variable", sans-serif;
@@ -81,14 +82,14 @@ code {
   letter-spacing: -0.07em;
   color: var(--ink);
 }
-.brand svg {
+.brand::before {
+  content: "";
+  flex-shrink: 0;
   width: 32px;
   height: 32px;
-  padding: 4px;
   margin-right: 9px;
-  border-radius: 7px;
-  background: var(--ink);
-  color: var(--bg);
+  background-color: var(--lime);
+  mask: url("/images/eachid-logo.svg") center / contain no-repeat;
 }
 .site-header {
   border-bottom: 1px solid var(--line);
@@ -165,25 +166,10 @@ code {
   transform: translateY(1px);
 }
 
-.home-hero {
-  display: grid;
-  grid-template-columns: 1.08fr 1fr;
-  align-items: center;
-  gap: clamp(28px, 5vw, 88px);
-  padding-block: clamp(32px, 3.8vw, 64px);
-}
-.hero-copy {
-  padding-block: 16px;
-}
-.hero-copy h1,
 .pricing-page h1 {
   font: 560 clamp(68px, 7.8vw, 116px)/0.97 var(--display);
   letter-spacing: -0.055em;
 }
-.hero-copy h1 span {
-  color: var(--green);
-}
-.hero-copy > p,
 .pricing-lead {
   color: var(--muted);
   max-width: 38ch;
@@ -191,103 +177,16 @@ code {
   line-height: 1.5;
   margin-top: 24px;
 }
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 32px;
-}
-.actions a {
-  min-height: 48px;
-  padding-inline: 19px;
-}
-.hero-photo {
-  display: block;
-  width: 100%;
-  height: clamp(385px, 35vw, 535px);
-  object-fit: cover;
-  object-position: 50% 71%;
-  border-radius: 14px;
-  background: #dfe6d9;
-}
-.integration-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 18px clamp(0px, 2vw, 32px);
-  border-block: 1px solid var(--line);
-}
-.integration-strip > span {
-  color: var(--muted);
-  font-size: 14px;
-}
-.integration-strip a {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  font: 640 19px var(--display);
-}
-.integration-strip a:hover {
-  color: var(--green);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.platform-section {
-  display: grid;
-  grid-template-columns: 0.88fr 1.2fr;
-  gap: clamp(38px, 8vw, 140px);
-  padding-block: clamp(54px, 6.5vw, 105px);
-}
-.section-intro h2,
 .pricing-options h2 {
   font: 570 clamp(32px, 3.8vw, 55px)/1.06 var(--display);
   letter-spacing: -0.055em;
 }
-.section-intro > p,
 .pricing-options p {
   color: var(--muted);
   margin-top: 16px;
   max-width: 38ch;
   line-height: 1.6;
 }
-.feature-list a {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: start;
-  gap: 17px;
-  padding-block: 22px;
-  border-bottom: 1px solid var(--line);
-}
-.feature-list a:first-child {
-  padding-top: 0;
-}
-.feature-icon {
-  display: grid;
-  place-items: center;
-  width: 43px;
-  height: 43px;
-  border-radius: 10px;
-  background: #e4ebdf;
-  color: var(--green);
-}
-.feature-list h3 {
-  font: 580 22px/1.2 var(--display);
-  letter-spacing: -0.035em;
-}
-.feature-list p {
-  margin-top: 5px;
-  max-width: 48ch;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-.feature-arrow {
-  margin-top: 3px;
-  color: var(--muted);
-}
-.feature-list a:hover h3,
 .text-link:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -303,7 +202,7 @@ code {
 .site-footer .brand {
   font-size: 23px;
 }
-.site-footer .brand svg {
+.site-footer .brand::before {
   width: 26px;
   height: 26px;
 }
@@ -413,19 +312,6 @@ code {
   .site-header nav {
     gap: 16px;
   }
-  .hero-copy h1 {
-    font-size: clamp(52px, 8.5vw, 68px);
-  }
-  .hero-photo {
-    height: 360px;
-  }
-  .home-hero {
-    gap: 24px;
-  }
-  .platform-section {
-    grid-template-columns: 0.8fr 1.2fr;
-    gap: 26px;
-  }
 }
 @media (max-width: 640px) {
   .header-inner {
@@ -444,54 +330,8 @@ code {
     grid-column: 2;
     min-height: 39px;
   }
-  .home-hero {
-    grid-template-columns: 1fr;
-    gap: 28px;
-    padding-block: 38px 24px;
-  }
-  .hero-copy {
-    padding: 0;
-  }
-  .hero-copy h1 {
-    font-size: clamp(56px, 13.4vw, 80px);
-  }
-  .hero-copy > p {
-    margin-top: 18px;
-  }
-  .actions {
-    margin-top: 22px;
-    gap: 8px;
-  }
-  .actions a {
-    padding-inline: 13px;
-  }
-  .hero-photo {
-    height: clamp(275px, 82vw, 440px);
-  }
-  .integration-strip {
-    flex-wrap: wrap;
-    gap: 2px 10px;
-    padding: 14px 0;
-  }
-  .integration-strip > span {
-    width: 100%;
-  }
-  .integration-strip a {
-    font-size: 15px;
-    gap: 5px;
-  }
-  .integration-strip svg {
-    width: 17px;
-  }
-  .platform-section,
   .pricing-options {
     grid-template-columns: 1fr;
-    gap: 28px;
-  }
-  .feature-list a {
-    gap: 12px;
-  }
-  .pricing-options {
     margin-top: 30px;
     gap: 16px;
   }

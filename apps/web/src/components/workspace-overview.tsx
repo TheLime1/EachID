@@ -1,12 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, Globe2, Inbox, Mail } from "lucide-react";
 import type { Domain } from "./domain-connection";
+import type { InboxColor } from "@eachid/contracts";
+import { AgentTag } from "./agent-tag";
 
 export type Identity = {
   id: string;
   name: string;
   email: string;
   agent: string;
+  color?: InboxColor;
   forwardingAddress?: string | null;
   routingStatus?:
     | "ready"
@@ -83,20 +86,24 @@ export function WorkspaceOverview({
           </div>
         ) : (
           <ul className="ws-mail-list">
-            {messages.slice(0, 5).map((message) => (
-              <li key={message.id}>
-                <Mail size={17} />
-                <div>
-                  <strong>{message.subject || "(No subject)"}</strong>
-                  <small>
-                    {message.sender} → {message.recipient}
-                  </small>
-                </div>
-                <time dateTime={message.receivedAt}>
-                  {new Date(message.receivedAt).toLocaleDateString()}
-                </time>
-              </li>
-            ))}
+            {messages.slice(0, 5).map((message) => {
+              const agent = agents.find((a) => a.email === message.recipient);
+              return (
+                <li key={message.id}>
+                  <Mail size={17} />
+                  <div>
+                    <strong>{message.subject || "(No subject)"}</strong>
+                    <small>
+                      {message.sender} → {message.recipient}
+                    </small>
+                  </div>
+                  {agent && <AgentTag agent={agent} />}
+                  <time dateTime={message.receivedAt}>
+                    {new Date(message.receivedAt).toLocaleDateString()}
+                  </time>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

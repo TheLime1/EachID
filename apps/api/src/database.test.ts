@@ -152,9 +152,10 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
     const [agent, duplicate] = await Promise.all(responses.map((r) => r.json()));
     expect(duplicate).toEqual(agent);
-    expect(agent).toEqual({ id: agent.id, name: "Project", agent: "Project",
+    expect(agent).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime",
       domain: "inbox.eachid.dev", email: `agent+${agent.id}@inbox.eachid.dev`, forwardingAddress: null });
     expect((await create("owner", "Different")).status).toBe(409);
+    expect((await request("/v1/agents", "owner", "POST", {name: "Project", color: "pink"}, { "Idempotency-Key": key })).status).toBe(409);
     expect(await (await personal("/v1/identities", "member")).json()).toEqual([]);
     const memberAgent = await create("member", "Project");
     expect(memberAgent.status).toBe(201);
@@ -171,6 +172,27 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const messagesPath = "/v1/messages?inbox=" + agent.id;
     const [received] = await (await personal(messagesPath, "owner")).json();
     expect(received.recipient).toBe(agent.email);
+    expect((await personal("/v1/agents", "owner", "POST", {name: "Invalid", color: "neon"})).status).toBe(400);
+    const second = await (await personal("/v1/agents", "owner", "POST", {name: "Studio", color: "blue"})).json();
+    expect(second.color).toBe("blue");
+    expect((await request("/internal/email", ingestSecret, "POST", {
+      ...mail, recipient: second.email, deliveryId: "d".repeat(64),
+    })).status).toBe(201);
+    const filter = async (query: string) => (await personal("/v1/messages?" + query, "owner")).json();
+    const both = await filter("");
+    expect(both).toHaveLength(2);
+    expect(await filter("before=" + both[0].id)).toEqual([both[1]]);
+    expect(await filter("before=" + both[1].id)).toEqual([]);
+    expect(await filter("q=PROject")).toEqual([received]);
+    expect(await filter("q=" + encodeURIComponent(agent.email))).toEqual([received]);
+    expect(await filter("q=%25")).toEqual([]);
+    expect(await filter("q=studio")).toMatchObject([{ recipient: second.email }]);
+    expect(await filter("q=studio&inbox=" + agent.id)).toEqual([]);
+    expect(await filter("color=blue")).toEqual(both);
+    const updated = await personal("/v1/identities/" + second.id, "owner", "PATCH", { color: "lime" });
+    expect((await updated.json()).color).toBe("lime");
+    expect(await filter("")).toEqual(both);
+    expect((await personal("/v1/identities/" + second.id, "owner", "DELETE")).status).toBe(204);
     const detail = "/v1/messages/" + received.id;
     expect((await (await personal(detail, "no-org")).json()).text).toBe(mail.text);
     expect((await personal(detail, "member")).status).toBe(404);
@@ -189,7 +211,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(
       (await app.request("/workspace?token=ignore")).headers.get("Location"),
     ).toBe("https://eachid.example/workspace");
-    const newIdentity = { name: "Testing", email: address, agent: "Test" };
+    const newIdentity = { name: "Testing", email: address, agent: "Test", color: "orange" };
     const registered = await request("/v1/domains", "owner", "POST", {
       name: hostname,
     });
@@ -217,6 +239,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     );
     expect(created.status).toBe(201);
     const identity = await created.json();
+    expect(identity.color).toBe("orange");
     expect(identity.forwardingAddress).toBe(`agent+${identity.id}@inbox.eachid.dev`);
     expect(await (await request("/v1/identities", "other")).json()).toEqual([]);
     expect(

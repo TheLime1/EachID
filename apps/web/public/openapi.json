@@ -219,6 +219,9 @@
             "type": "string",
             "enum": ["customer_managed", "ready", "setup_required", "retry_needed"],
             "description": "Returned when creating a custom inbox. ready confirms registrar forwarding, customer_managed uses the owner's mail provider, setup_required needs a registrar DNS or forwarding correction, and retry_needed means a provider is temporarily unavailable."
+          },
+          "color": {
+            "$ref": "#/components/schemas/InboxColor"
           }
         },
         "required": [
@@ -392,6 +395,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 160
+          },
+          "color": {
+            "$ref": "#/components/schemas/InboxColor"
           }
         },
         "required": [
@@ -413,6 +419,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 160
+          },
+          "color": {
+            "$ref": "#/components/schemas/InboxColor"
           }
         },
         "required": [],
@@ -515,6 +524,19 @@
           "truncated"
         ],
         "additionalProperties": false
+      },
+      "InboxColor": {
+        "type": "string",
+        "enum": [
+          "lime",
+          "teal",
+          "blue",
+          "violet",
+          "pink",
+          "orange",
+          "amber"
+        ],
+        "description": "Inbox tag color. Defaults to lime on creation."
       }
     },
     "responses": {
@@ -1747,6 +1769,24 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "description": "Case-insensitive substring of the inbox name, agent label, address, sender or subject."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Return older mail using the last message ID from the previous page."
           }
         ],
         "responses": {
@@ -1763,6 +1803,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
@@ -1776,7 +1819,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "Returns the 200 most recent message headers in this workspace, newest first."
+        "description": "Returns up to 200 matching message headers, newest first. All supplied filters apply together."
       }
     },
     "/v1/messages/{id}": {
@@ -2156,6 +2199,9 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 160
+                  },
+                  "color": {
+                    "$ref": "#/components/schemas/InboxColor"
                   }
                 },
                 "required": [

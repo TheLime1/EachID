@@ -36,6 +36,7 @@ export const agentAllocations = pgTable("agent_allocations", {
   workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
   requestKey: uuid("request_key"),
   requestedName: text("requested_name").notNull(),
+  requestedColor: text("requested_color").notNull().default("lime"),
 }, (t) => [unique().on(t.workspaceId, t.requestKey)]);
 
 export const agentClients = pgTable(
@@ -115,6 +116,7 @@ export const identities = pgTable(
     email: text().notNull(),
     name: text().notNull(),
     agent: text().notNull(),
+    color: text().notNull().default("lime"),
   },
   (t) => [
     foreignKey({

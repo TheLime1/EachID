@@ -12,8 +12,8 @@ export const Route = createFileRoute("/docs")({ component: Docs });
 const guides = [
   [
     "Create an agent",
-    "Sign in to your personal workspace with Clerk. Under Agents, enter a name and select Create agent. EachID creates an inbox and returns its address. Open inbox to read mail. You can also use your Clerk bearer token with this endpoint and reuse a UUID Idempotency-Key when retrying a request.",
-    'POST /v1/agents HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>\nContent-Type: application/json\n\n{"name":"Research"}',
+    "Sign in with Clerk. Under Agents, enter a friendly name, choose a tag color and select Create agent. EachID returns the inbox address. You can change the color later in the agent directory. When using the API, reuse a UUID Idempotency-Key to retry the same request.",
+    'POST /v1/agents HTTP/1.1\nHost: api.eachid.dev\nAuthorization: Bearer <Clerk session token>\nContent-Type: application/json\n\n{"name":"Research","color":"teal"}',
   ],
   [
     "Independent OAuth profiles",
@@ -32,8 +32,8 @@ const guides = [
   ],
   [
     "Receive mail",
-    "EachID routes managed addresses to your inbox. For a custom domain, open Agents, create an inbox on the verified domain, then forward just that address at your current mail provider to its EachID forwarding address. Send a test message and select Open inbox to confirm delivery.",
-    "GET /v1/messages?inbox={identityId}\nGET /v1/messages/{id}",
+    "Inbox shows incoming mail for every agent. Select an agent or search by name, address, sender or subject. For a custom domain, open Agents, create an inbox on the verified domain, then forward just that address at your current mail provider to its EachID forwarding address. Send a test message and select Open inbox to confirm delivery.",
+    "GET /v1/messages\nGET /v1/messages?q=Research\nGET /v1/messages?inbox={identityId}\nGET /v1/messages/{id}",
   ],
   [
     "Find a domain",

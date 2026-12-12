@@ -2,11 +2,15 @@ import { z } from "zod";
 
 export const shopTlds = ["lol", "cc", "xyz", "top", "fun", "ink", "icu"] as const;
 
+export const inboxColors = ["lime", "teal", "blue", "violet", "pink", "orange", "amber"] as const;
+export type InboxColor = (typeof inboxColors)[number];
+
 export const identitySchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.email(),
   agent: z.string(),
+  color: z.enum(inboxColors).optional(),
   domain: z.string(),
   forwardingAddress: z.email().nullable().optional(),
 });

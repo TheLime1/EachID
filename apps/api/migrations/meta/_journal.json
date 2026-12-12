@@ -29,6 +29,13 @@
       "when": 1796930873731,
       "tag": "0003_domain_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797079914950,
+      "tag": "0004_inbox_colors",
+      "breakpoints": true
     }
   ]
 }

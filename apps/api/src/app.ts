@@ -5,6 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { inboxColors } from "@eachid/contracts";
 import { decryptValue, encryptValue } from "./crypto";
 import { domainRoutes, managedDomain } from "./domains";
 import { agentAccountRoutes } from "./agent-accounts";
@@ -42,7 +43,8 @@ const address = z
   .max(254)
   .transform((s) => s.toLowerCase());
 const label = z.string().trim().min(1).max(160);
-const nameAndAgent = z.object({ name: label, agent: label });
+const inboxColor = z.enum(inboxColors);
+const nameAndAgent = z.object({ name: label, agent: label, color: inboxColor.optional() });
 const createIdentity = nameAndAgent.extend({ email: address }).strict();
 const editIdentity = nameAndAgent
   .partial()
@@ -99,6 +101,7 @@ const identityView = {
   name: identities.name,
   email: identities.email,
   agent: identities.agent,
+  color: identities.color,
   domain: sql<string>`split_part(${identities.email}, '@', 2)`,
   forwardingAddress: sql<string | null>`case when ${identities.domainId} is not null then 'agent+' || ${identities.id}::text || ${"@" + managedDomain} end`,
 };
@@ -216,14 +219,14 @@ export function createApp({
 
   app.post("/v1/agents", async (c) => {
     if (!c.get("isPersonal")) return c.json({ error: "Create managed agents in your personal workspace" }, 403);
-    const { name } = await readJson(c.req.raw, z.strictObject({ name: label }));
+    const { name, color = "lime" } = await readJson(c.req.raw, z.strictObject({ name: label, color: inboxColor.optional() }));
     const requestKey = c.req.header("Idempotency-Key");
     if (requestKey !== undefined && !z.uuid().safeParse(requestKey).success)
       return c.json({ error: "Idempotency-Key must be a UUID" }, 400);
     const workspaceId = c.get("workspaceId");
     const result = await db.transaction(async (tx) => {
       const [created] = await tx.insert(agentAllocations)
-        .values({ workspaceId, requestedName: name, requestKey })
+        .values({ workspaceId, requestedName: name, requestedColor: color, requestKey })
         .onConflictDoNothing({ target: [agentAllocations.workspaceId, agentAllocations.requestKey] })
         .returning({ id: agentAllocations.id });
       let id: string;
@@ -233,18 +236,19 @@ export function createApp({
         // Historical custom identities may predate the platform's reservation of this domain.
         const [old] = await tx.select({ id: identities.id }).from(identities).where(eq(identities.email, email)).limit(1);
         if (old) throw new HTTPException(409, { message: "Address collision; retry the request" });
-        await tx.insert(identities).values({ id, name, agent: name, workspaceId, email });
+        await tx.insert(identities).values({ id, name, agent: name, workspaceId, email, color });
       } else {
         const [previous] = await tx.select({
-          id: agentAllocations.id, requestedName: agentAllocations.requestedName, activeId: identities.id,
+          id: agentAllocations.id, requestedName: agentAllocations.requestedName,
+          requestedColor: agentAllocations.requestedColor, activeId: identities.id,
         }).from(agentAllocations).leftJoin(identities, eq(identities.id, agentAllocations.id))
           .where(and(eq(agentAllocations.workspaceId, workspaceId), eq(agentAllocations.requestKey, requestKey!)));
-        if (previous.requestedName !== name)
-          throw new HTTPException(409, { message: "Idempotency-Key was used for another agent name" });
+        if (previous.requestedName !== name || previous.requestedColor !== color)
+          throw new HTTPException(409, { message: "Idempotency-Key was used for a different agent request" });
         if (!previous.activeId) throw new HTTPException(410, { message: "This agent was retired" });
         id = previous.id;
       }
-      return { created: Boolean(created), agent: { id, name, agent: name, email: `agent+${id}@${managedDomain}`, domain: managedDomain, forwardingAddress: null } };
+      return { created: Boolean(created), agent: { id, name, color, agent: name, email: `agent+${id}@${managedDomain}`, domain: managedDomain, forwardingAddress: null } };
     });
     return c.json(result.agent, result.created ? 201 : 200);
   });
@@ -331,7 +335,18 @@ export function createApp({
   });
 
   app.get("/v1/messages", async (c) => {
-    const inbox = c.req.query("inbox");
+    const filters = z.object({
+      inbox: z.uuid().optional(),
+      q: z.string().trim().max(254).optional(),
+      before: z.uuid().optional(),
+    }).safeParse(c.req.query());
+    if (!filters.success) return c.json({ error: "Invalid inbox filters" }, 400);
+    const { inbox, q, before } = filters.data;
+    const workspace = eq(identities.workspaceId, c.get("workspaceId"));
+    // Match both sort columns so deliveries at the same instant never skip a page.
+    const cursor = before && db.select({ at: messages.receivedAt, id: messages.id })
+      .from(messages).innerJoin(identities, eq(messages.identityId, identities.id))
+      .where(and(workspace, eq(messages.id, before)));
     return c.json(
       await db
         .select(messageMetadata)
@@ -339,8 +354,11 @@ export function createApp({
         .innerJoin(identities, eq(messages.identityId, identities.id))
         .where(
           and(
-            eq(identities.workspaceId, c.get("workspaceId")),
-            inbox === undefined ? undefined : eq(identities.id, idParam(inbox)),
+            workspace,
+            inbox ? eq(identities.id, inbox) : undefined,
+            q ? or(...[identities.name, identities.agent, identities.email, messages.sender, messages.subject]
+              .map(column => sql`strpos(lower(${column}), lower(${q})) > 0`)) : undefined,
+            cursor ? sql`(${messages.receivedAt}, ${messages.id}) < ${cursor}` : undefined,
           ),
         )
         .orderBy(desc(messages.receivedAt), desc(messages.id))

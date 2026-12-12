@@ -5,6 +5,7 @@ import type { TokenProvider } from "@eachid/sdk";
 import { Globe2, Inbox, KeyRound, Plus } from "lucide-react";
 import { DomainStore, OrderStatus } from "./domain-store";
 import type { Identity } from "./workspace-overview";
+import { ColorPicker } from "./agent-tag";
 
 const formIcons = { Domains: Globe2, Agents: Inbox, Vault: KeyRound };
 type EditorProps = {
@@ -27,7 +28,11 @@ export function WorkspaceEditor({
   const Icon = formIcons[view];
   const [domainTab, setDomainTab] = useState<"bring" | "buy">("bring");
   const [customAddress, setCustomAddress] = useState(Boolean(domain));
-  const createAttempt = useRef<{ name: string; key: string } | null>(null);
+  const createAttempt = useRef<{
+    name: string;
+    color: string;
+    key: string;
+  } | null>(null);
   const call = <T,>(path: string, method: string, body: unknown) =>
     workspaceRequest<T>(api, getToken, path, method, body);
   const [operationError, setOperationError] = useState("");
@@ -43,8 +48,8 @@ export function WorkspaceEditor({
     if (view === "Agents" && customAddress && domain) {
       values.email = String(values.localPart).trim() + "@" + domain;
       delete values.localPart;
-      values.agent = values.name;
     }
+    if (view === "Agents" && customAddress) values.agent = values.name;
     setNotice("");
     setOperationError("");
     // Keep secret values out of the React Query mutation cache.
@@ -57,15 +62,19 @@ export function WorkspaceEditor({
       }[view];
       if (view === "Agents" && !customAddress) {
         const name = String(values.name ?? "").trim();
-        if (createAttempt.current?.name !== name) {
-          createAttempt.current = { name, key: crypto.randomUUID() };
+        const color = String(values.color);
+        if (
+          createAttempt.current?.name !== name ||
+          createAttempt.current.color !== color
+        ) {
+          createAttempt.current = { name, color, key: crypto.randomUUID() };
         }
         const identity = await workspaceRequest<Identity>(
           api,
           getToken,
           "/v1/agents",
           "POST",
-          { name },
+          { name, color },
           undefined,
           createAttempt.current.key,
         );
@@ -183,6 +192,7 @@ export function WorkspaceEditor({
                   placeholder="Research agent"
                 />
               </label>
+              <ColorPicker />
               <label className="custom-domain-option">
                 <input
                   type="checkbox"
@@ -210,12 +220,6 @@ export function WorkspaceEditor({
                       <input type="email" name="email" required />
                     )}
                   </label>
-                  {!domain && (
-                    <label>
-                      Agent label
-                      <input name="agent" required maxLength={100} />
-                    </label>
-                  )}
                 </>
               )}
             </>

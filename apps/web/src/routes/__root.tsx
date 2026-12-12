@@ -22,6 +22,7 @@ export const Route = createRootRoute({
       { name: "agent:documentation", content: "https://eachid.dev/docs" },
     ],
     links: [
+      { rel: "icon", type: "image/svg+xml", href: "/images/eachid-logo.svg" },
       {
         rel: "stylesheet",
         href: appCss,

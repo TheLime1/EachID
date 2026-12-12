@@ -2,37 +2,82 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowRight,
   ArrowUpRight,
-  BookOpen,
   Braces,
   Cable,
+  CircleCheck,
   CodeXml,
   Globe2,
   Inbox,
   KeyRound,
+  LayoutDashboard,
+  LockKeyhole,
+  Mail,
+  Menu,
   Terminal,
+  X,
 } from "lucide-react";
-import { SiteFooter, SiteHeader } from "../components/site-chrome";
+import { useRef, useState } from "react";
+import { Brand } from "../components/brand";
+import { HeroRays } from "../components/hero-rays";
+import { SiteFooter } from "../components/site-chrome";
+import landingCss from "../landing.css?url";
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/")({
+  head: () => ({
+    links: [{ rel: "stylesheet", href: landingCss }],
+    meta: [{ name: "theme-color", content: "#070809" }],
+  }),
+  component: Home,
+});
 
 const features = [
   {
     Icon: Inbox,
+    label: "Inboxes",
     title: "Persistent inboxes",
-    text: "Give each agent its own address and read the mail it receives.",
+    text: "Give each agent a dedicated address and read incoming mail in your workspace.",
     view: "Agents",
+    preview: (
+      <>
+        <Mail />
+        <div>
+          <strong>Research agent</strong>
+          research@example.com
+        </div>
+      </>
+    ),
   },
   {
     Icon: Globe2,
+    label: "Domains",
     title: "Owned domains",
-    text: "Connect a domain you own or find a new one for your agent addresses.",
+    text: "Connect a domain you own or find a new one for your agents’ addresses.",
     view: "Domains",
+    preview: (
+      <>
+        <Globe2 />
+        <div>
+          <strong>example.com</strong>
+          <CircleCheck size={14} /> DNS verified
+        </div>
+      </>
+    ),
   },
   {
     Icon: KeyRound,
+    label: "Vault",
     title: "Encrypted vault",
-    text: "Store credentials by label and reveal a secret when you need it.",
+    text: "Store credentials under a label and reveal a secret when you need it.",
     view: "Vault",
+    preview: (
+      <>
+        <LockKeyhole />
+        <div>
+          <strong>Research API key</strong>
+          ••••••••••••••••
+        </div>
+      </>
+    ),
   },
 ];
 
@@ -43,74 +88,116 @@ const integrations = [
   { Icon: CodeXml, name: "SDKs", href: "/docs#typescript" },
 ];
 
-function Home() {
+function LandingHeader() {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   return (
-    <>
-      <SiteHeader />
-      <main className="site-width">
-        <section className="home-hero">
-          <div className="hero-copy">
-            <h1>
-              Identity for
-              <br />
-              <span>every agent.</span>
-            </h1>
-            <p>
-              Give your AI agents a persistent inbox, a domain of their own, and
-              a secure place for credentials.
-            </p>
-            <div className="actions">
-              <a className="primary" href="/workspace?view=Overview">
-                Explore workspace <ArrowRight size={17} />
-              </a>
-              <a className="secondary" href="/docs">
-                <BookOpen size={16} /> Read docs
-              </a>
-            </div>
-          </div>
-          <img
-            className="hero-photo"
-            src="/images/agent-lanyard.webp"
-            width={1402}
-            height={1122}
-            alt="An EachID research agent badge with a pixel-art robot portrait on a green lanyard"
-            fetchPriority="high"
-          />
-        </section>
-        <nav className="integration-strip" aria-label="Developer integrations">
-          <span>Connect through</span>
-          {integrations.map(({ Icon, name, href }) => (
-            <a key={name} href={href}>
-              <Icon size={21} />
-              {name}
+    <header
+      className="landing-header"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+    >
+      <Brand />
+      <nav aria-label="Main navigation">
+        <button
+          ref={toggle}
+          type="button"
+          aria-label={open ? "Close menu" : "Open menu"}
+          aria-controls="landing-links"
+          aria-expanded={open}
+          onClick={(event) => {
+            event.currentTarget.focus();
+            setOpen(!open);
+          }}
+        >
+          {open ? <X /> : <Menu />}
+        </button>
+        <div id="landing-links" data-open={open} onClick={() => setOpen(false)}>
+          <a href="#platform">Platform</a>
+          {features.map(({ label, view }) => (
+            <a key={view} href={"/workspace?view=" + view}>
+              {label}
             </a>
           ))}
-        </nav>
-        <section className="platform-section" id="platform">
-          <div className="section-intro">
-            <h2>Inside the workspace</h2>
+          <a href="/docs">Developers</a>
+        </div>
+        <a href="/pricing">Pricing</a>
+      </nav>
+      <a className="landing-button" href="/workspace?view=Messages">
+        Open workspace <ArrowUpRight size={16} />
+      </a>
+    </header>
+  );
+}
+
+function Home() {
+  return (
+    <div className="landing">
+      <LandingHeader />
+      <main>
+        <section className="home-hero">
+          <div className="hero-copy">
+            <HeroRays />
+            <h1>
+              An identity for
+              <br /> every agent.
+            </h1>
             <p>
-              Manage the addresses, mail, and secrets behind your agents in one
-              place.
+              Give your AI agents persistent inboxes, custom domains, and an
+              encrypted vault for credentials.
             </p>
           </div>
+          <div className="hero-actions">
+            <a className="landing-button" href="/workspace?view=Overview">
+              <LayoutDashboard size={16} /> Explore workspace
+            </a>
+            <a className="hero-docs" href="/docs">
+              Read docs <ArrowUpRight size={14} />
+            </a>
+            <a className="hero-mcp" href="/docs#workspace-mcp">
+              Connect with MCP <ArrowRight size={16} />
+            </a>
+          </div>
+        </section>
+
+        <section className="platform-section" id="platform">
+          <h2>Inside the workspace</h2>
+          <p>Manage your agents’ mail, domains, and secrets in one place.</p>
           <div className="feature-list">
-            {features.map(({ Icon, title, text, view }) => (
+            {features.map(({ Icon, title, text, view, preview }) => (
               <a key={view} href={"/workspace?view=" + view}>
-                <span className="feature-icon">
-                  <Icon size={22} />
-                </span>
-                <div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
+                <div className="feature-art" aria-hidden="true">
+                  <div>{preview}</div>
                 </div>
-                <ArrowUpRight className="feature-arrow" size={20} />
+                <h3>
+                  <Icon size={19} /> {title} <ArrowUpRight size={17} />
+                </h3>
+                <p>{text}</p>
               </a>
             ))}
           </div>
+          <nav
+            className="integration-strip"
+            aria-label="Developer integrations"
+          >
+            <span>Connect through</span>
+            {integrations.map(({ Icon, name, href }) => (
+              <a key={name} href={href}>
+                <Icon size={20} />
+                {name}
+              </a>
+            ))}
+          </nav>
         </section>
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }
