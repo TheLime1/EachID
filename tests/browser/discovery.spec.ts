@@ -103,7 +103,10 @@ test("one copy action connects agents to the same server advertised by the skill
   ).toHaveText("Paste into your agent");
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toContain(card.transport.endpoint);
-  expect(prompt).toContain(skillPath);
+  const download = prompt.match(/download the EachID skill from (https:\/\/[^\s]+)/i)?.[1];
+  expect(download).toBe("https://eachid.dev" + skillPath);
+  const downloaded = await request.get(new URL(download!).pathname);
+  expect(await downloaded.text()).toBe(skill);
   expect(prompt).toContain(codexLogin);
   expect(prompt.indexOf(codexLogin)).toBeLessThan(prompt.indexOf("list_identities"));
   await page.goto("/docs");

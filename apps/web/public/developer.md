@@ -11,6 +11,8 @@ Connect your AI agent to EachID, create a receive-only inbox on your domain and 
 
 ## Connect via MCP
 
+**Copy agent setup** tells your assistant to download the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and install it if the client supports skills. It can reuse an existing installation or load the instructions for the current session.
+
 Use one hosted [MCP server](https://api.eachid.dev/.well-known/mcp/server-card.json) for public docs and personal workspace tools. Reuse an existing connection to this URL. Public documentation requires no sign-in.
 
 ```text Streamable HTTP
@@ -239,6 +241,10 @@ The API returns up to 200 headers per page, newest first. Search matches the age
 ### Verify a signup
 
 **Before signup.** When you ask a browser agent to create a new account, it should first check whether you’re signed in to that service. For example, if you’re signed in to Steam, the agent should sign out of Steam in that browser without asking again, confirm sign-out and start the new signup. Other services and devices stay signed in. Skip this step when resuming a signup or verifying an email.
+
+**Username and password.** For a new account, your agent chooses any missing credentials the site requires. It uses your mailbox for email logins. For a separate username, it checks availability on the site and tries another name if taken, unless you specified an exact match. It keeps the same mailbox.
+
+For password-based signups, the agent generates a unique random password when you haven’t supplied one securely. After successful signup, it can save the accepted login in Vault with your approval. If the client cannot protect passwords, enter and save yours privately. This never changes an existing account’s password.
 
 For a signup the user approved, match the service, recipient and time using `search_messages`. Pass the selected message ID to the tool you need.
 

@@ -2,8 +2,11 @@ import { serverCard as card } from "@eachid/contracts/mcp";
 import { readFileSync } from "node:fs";
 import openapi from "../../web/public/openapi.json";
 
+export const skillSetupInstructions =
+  "During setup, download the EachID skill via get_documentation with topic skill. Install it if supported, reuse a current installation or load it for this session. Preserve local edits.";
+
 export const signupSessionInstructions =
-  "Only when the user requests a new account, check the target service before starting signup. If already signed in, sign out of just that service in the current browser without asking for separate permission. Confirm sign-out before proceeding. Never sign out everywhere or interrupt an ongoing signup.";
+  "Only when the user requests a new account, check the target service before starting signup. If already signed in, sign out of just that service in the current browser without asking for separate permission. Confirm sign-out before proceeding. Never sign out everywhere or interrupt an ongoing signup. For authorized new accounts, keep user-supplied values. Choose a missing username if required. If a password is required and none was provided securely, generate a unique random one using protected inputs. Use the signup form to check availability. If a username is taken, try another in the same signup unless an exact name is required. Respect rate limits. Save only the accepted login with approval. Never guess existing credentials.";
 
 // Both JSON files are bundled public assets. Resource URIs are identifiers, never fetch targets.
 export const documents: ReadonlyMap<string, string> = new Map<string, string>([
@@ -12,7 +15,8 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
     "One assistant can manage many mailboxes. Prefer reusing an appropriate address across services. A second saved login for the same service requires another mailbox. Use list_identities and, with vault:save consent, check_account_mailboxes to compare linkedMailboxIds. Use save_account only with protected secret inputs or save in the dashboard. Never paste passwords into chat.",
     "Sign in to open your personal workspace. Connect a domain you control and verify ownership and routing with two TXT and two MX records. Under Agents, choose an agent name, a mailbox name and a verified domain. The API equivalent is POST /v1/agents with name and email fields and a workspace session token.",
     "Read the developer guide at https://eachid.dev/docs. The machine-readable REST reference is at https://eachid.dev/openapi.json.",
-    "Connect once to https://api.eachid.dev/mcp. Call get_documentation with topic skill for setup. For Codex, follow https://eachid.dev/docs#codex-setup before using workspace tools. Review the five workspace permissions together, then verify the inbox count. MCP cannot delete workspace data.",
+    skillSetupInstructions,
+    "Connect once to https://api.eachid.dev/mcp. For Codex, follow https://eachid.dev/docs#codex-setup before using workspace tools. Review the five workspace permissions together, then verify the inbox count. MCP cannot delete workspace data.",
     signupSessionInstructions,
     "For an expected signup, use search_messages to select one message. Pass its id to get_otp or get_verification_link for only the code or HTTPS URL. Both require mail:read. Verify the destination before use.",
   ].join("\n\n")],

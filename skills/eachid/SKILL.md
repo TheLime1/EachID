@@ -1,11 +1,13 @@
 ---
 name: eachid
-description: Use when connecting EachID to an MCP client, troubleshooting sign-in, managing agent mailboxes and domains, saving approved logins, verifying signups, reading incoming mail or finding EachID API documentation.
+description: Use when connecting EachID to an MCP client, troubleshooting sign-in, managing agent mailboxes and domains, creating or verifying authorized accounts with an EachID mailbox, saving approved logins, reading incoming mail or finding EachID API documentation.
 ---
 
 # EachID
 
 ## Connect once
+
+During setup, download the [official EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) if you do not already have this file. Install it as `eachid` using the client’s skill manager when supported. Reuse a current installation and preserve local edits. If installation is unavailable, use the skill for this session. Report whether it was installed, reused or loaded for this session only.
 
 Use one Streamable HTTP MCP server at `https://api.eachid.dev/mcp`. Reuse a working connection. Preserve other servers and settings. If `eachid` points elsewhere, resolve the conflict with the user before editing.
 
@@ -42,7 +44,7 @@ Use the [harness setup guide](https://eachid.dev/docs#harness-setup). Prefer the
 
 ### Verify the connection
 
-Reload the client if needed. For workspace setup, call `list_identities` and report only the count. Zero is a successful result. Do not read email or change workspace data to test a connection. A standalone agent profile cannot authorize workspace tools. Never request credentials in chat.
+Reload the client if needed. For workspace setup, call `list_identities` and report only the count from that result. Zero is a successful result. Do not read email or change workspace data to test a connection. A standalone agent profile cannot authorize workspace tools. Never request credentials in chat.
 
 ## Use the workspace
 
@@ -63,8 +65,10 @@ One connected assistant can manage many mailboxes. Start with the user's existin
 2. Call `list_identities`. For a requested account task, use `check_account_mailboxes` with `service`. Compare `linkedMailboxIds` with mailbox IDs. Prefer a suitable existing mailbox with no saved login for this service. A missing entry does not prove availability. If access is declined, let the user choose.
 3. One mailbox can hold logins for different services. A second login for the same service needs a different mailbox. If no existing address fits, confirm the new address before calling `create_agent` on a verified domain. Check delivery before using it.
 4. **Before starting a new signup in the browser**, check whether the requested service is already signed in. If it is, sign out of the current browser session on that service without asking for separate permission. Confirm the signed-out state, then choose **Create account**. If already signed out, proceed directly. Never use “sign out everywhere” or clear browser data. Leave EachID and other services signed in. This applies only when the user asks to create a new account, never when resuming a signup, verifying email or using an existing account.
-5. For an approved login, use `save_account` with `identityId`, `service`, optional `username` and `password` only if the client handles secrets without logging or displaying them. Omit the username to use the mailbox address. Otherwise have the user save it directly in the [Vault](https://eachid.dev/workspace?view=Vault). Never request passwords in chat. The tool does not create an external account.
-6. On a duplicate, stop. Never overwrite an existing login or create another account as a retry. Report only the service and mailbox. MCP cannot retrieve or delete saved credentials.
+5. **Choose the username.** Use the requested username if provided. If the site uses email as the login, use the selected mailbox. When a separate username is needed and none was given, choose one that follows the site’s rules without asking. Check availability in the signup form. If the site says the name is taken, try another username in the same form unless the user required an exact match. Keep the mailbox. Stop on rate limits, repeated rejection or uncertain submission. An email already in use is a separate issue.
+6. **Choose the password.** For a new password-based account, use a password supplied through a protected channel if available. Otherwise use a secure password generator to create a unique random password of at least 16 characters where allowed. Follow the site’s rules. If the form rejects a generated password for a stated format rule, generate a compliant replacement. Keep secrets out of chat, logs and screenshots. If the client cannot securely enter and retain the password, pause before submission for the user to handle it privately.
+7. **Save the accepted login.** After the service confirms account creation, use `save_account` for an approved save with `identityId`, `service`, the final accepted `username` and the matching `password`. Omit `username` only for email logins. Use protected secret inputs or have the user save directly in [Vault](https://eachid.dev/workspace?view=Vault). Never request passwords in chat. The tool does not create an external account.
+8. On a duplicate Vault entry, stop. Never overwrite an existing login or create another account as a retry. Report only the service and mailbox. MCP cannot retrieve or delete saved credentials.
 
 ## Verify an account signup
 
@@ -74,7 +78,7 @@ Use these tools only for a signup the user authorized. Both require `mail:read`.
 2. Pass the selected message ID as `{"id":"<message UUID>"}`. For a one-time code use `get_otp` and keep `otp` as a string, including leading zeros. For an email confirmation button use `get_verification_link` and check the exact HTTPS origin of `verificationLink` against the expected service before using it. The tool never visits the link.
 3. A null value includes a reason (`not_found`, `ambiguous`, `truncated` or `unsupported`). Stop if uncertain. Do not guess, automatically open the full email, or search other inboxes. Use a result only in the original signup flow. Keep passwords, codes and signed links out of chat, logs and saved notes.
 
-EachID cannot change or reset passwords. If a password is missing or rejected, stop and tell the user.
+EachID cannot change or reset passwords. When signing in to an existing account, stop if its password is missing or rejected. Never generate or guess a replacement for an existing account.
 
 ## References
 
