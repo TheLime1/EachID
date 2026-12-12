@@ -31,6 +31,96 @@ codex mcp login eachid --scopes inboxes:read
 
 See the [Codex setup guide](https://eachid.dev/blog/connect-codex-to-eachid) for a walkthrough.
 
+### Harness setup
+
+Choose your client. Run a command in your terminal or merge the JSON into your existing settings. Keep other servers intact. If EachID is already configured, use its sign-in action.
+
+```json Cursor | Merge into ~/.cursor/mcp.json for personal use.
+{
+  "mcpServers": {
+    "eachid": { "url": "https://api.eachid.dev/mcp" }
+  }
+}
+```
+```bash Claude Code | Run in your project. Use /mcp to manage the connection.
+claude mcp add --transport http eachid https://api.eachid.dev/mcp
+```
+```bash Grok Build | Run in the CLI. Open /mcps to sign in.
+grok mcp add --transport http eachid https://api.eachid.dev/mcp
+```
+```json Grok Build desktop | Merge into ~/.cursor/mcp.json. Reuse the entry if you also use Cursor.
+{
+  "mcpServers": {
+    "eachid": { "url": "https://api.eachid.dev/mcp" }
+  }
+}
+```
+```json OpenCode | Merge into opencode.json. Run opencode mcp auth eachid to sign in.
+{
+  "mcp": {
+    "eachid": {
+      "type": "remote",
+      "url": "https://api.eachid.dev/mcp",
+      "enabled": true
+    }
+  }
+}
+```
+```bash Pi | Use a release with native MCP support. The second command checks discovery.
+pi mcp add eachid --url https://api.eachid.dev/mcp
+pi mcp list
+pi mcp login eachid
+```
+```bash Gemini CLI | Use /mcp auth eachid if prompted.
+gemini mcp add --transport http eachid https://api.eachid.dev/mcp
+```
+```json VS Code | Run MCP: Open User Configuration and merge this entry into mcp.json.
+{
+  "servers": {
+    "eachid": { "type": "http", "url": "https://api.eachid.dev/mcp" }
+  }
+}
+```
+```bash Copilot CLI | Run in the terminal, then check the server in /mcp.
+copilot mcp add --transport http eachid https://api.eachid.dev/mcp
+```
+```json JetBrains AI Assistant | Add in AI Assistant’s Model Context Protocol settings in PyCharm or another supported IDE.
+{
+  "mcpServers": {
+    "eachid": { "url": "https://api.eachid.dev/mcp" }
+  }
+}
+```
+```json Sign in on connect | For clients using mcpServers and url. For other formats, add only the headers field to your HTTP entry.
+{
+  "mcpServers": {
+    "eachid": {
+      "url": "https://api.eachid.dev/mcp",
+      "headers": { "EachID-Require-Auth": "true" }
+    }
+  }
+}
+```
+```json Local stdio bridge | Requires Node.js and npx. Review mcp-remote before running it locally.
+{
+  "mcpServers": {
+    "eachid": {
+      "command": "npx",
+      "args": [
+        "-y", "mcp-remote@0.18.3", "https://api.eachid.dev/mcp",
+        "--transport", "http-only",
+        "--resource", "https://api.eachid.dev/mcp",
+        "--header", "EachID-Require-Auth:true"
+      ]
+    }
+  }
+}
+```
+
+**Connected but no sign-in prompt?** Public tools work before sign-in. If your client only starts OAuth during connection, select **Sign in on connect** and reconnect. The optional `EachID-Require-Auth: true` header requests `inboxes:read` at startup. Review the client name and permissions before approving. Registration alone gives no workspace access.
+
+**Another harness?** Use the same URL with Streamable HTTP and OAuth with PKCE. For a client that only launches local processes, the **Local stdio bridge** example runs [mcp-remote](https://github.com/punkpeye/mcp-remote) on your computer. The bridge handles tokens locally. If a task board delegates work to a separate agent, configure the agent that runs the task.
+
 ### Agent permissions
 
 Approve only the scopes needed for the task. If a tool needs more access, reconnect with the additional scope. [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp) lists the available permissions.

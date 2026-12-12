@@ -26,6 +26,14 @@ beforeAll(async () => {
       throw new Error("Unexpected Clerk request");
     },
     origins: [origin],
+    mcpAuth: {
+      issuer: "https://clerk.eachid.dev",
+      resource: mcpUrl,
+      verify: async (token, audience) =>
+        token === "read-only" && audience === mcpUrl
+          ? { userId: "example", scopes: ["inboxes:read"] }
+          : null,
+    },
     kek: await crypto.subtle.generateKey(
       { name: "AES-GCM", length: 256 },
       false,
@@ -201,6 +209,39 @@ test("MCP advertises Clerk, challenges every private tool and ignores ambient se
       'resource_metadata="https://api.eachid.dev/.well-known/oauth-protected-resource/mcp"',
     );
   }
+});
+
+test("clients can request OAuth on initialize without changing tool permissions", async () => {
+  const post = (method: string, params: object, token?: string) =>
+    fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "EachID-Require-Auth": "true",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+  const init = {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "example", version: "1" },
+  };
+  const challenge = await post("initialize", init);
+  expect(challenge.status).toBe(401);
+  expect(challenge.headers.get("WWW-Authenticate")).toBe(
+    'Bearer resource_metadata="https://api.eachid.dev/.well-known/oauth-protected-resource/mcp", scope="inboxes:read"',
+  );
+  expect((await post("initialize", init, "expired")).status).toBe(401);
+  const connected = await post("initialize", init, "read-only");
+  expect((await connected.json()).result.serverInfo).toEqual(staticCard.serverInfo);
+  const mail = { name: "list_messages" };
+  expect((await post("tools/call", mail)).status).toBe(401);
+  const denied = await post("tools/call", mail, "read-only");
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get("WWW-Authenticate")).toContain("mail:read");
+  expect((await post("tools/list", {})).status).toBe(200);
 });
 
 test("Clerk verification requires a live user grant for the exact MCP audience", async () => {

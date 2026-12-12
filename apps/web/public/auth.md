@@ -17,6 +17,10 @@ The optional `vault:save` scope lets an assistant check mailbox IDs linked to a 
 
 Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in to EachID and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
 
+Follow the [harness setup guide](https://eachid.dev/docs#harness-setup) for client settings. Use the authorization server from the MCP resource metadata, authorization code flow with S256 PKCE and the exact resource `https://api.eachid.dev/mcp`. Use the client's own Client ID Metadata Document (CIMD) when available or discover dynamic client registration (DCR). Both require user consent for workspace access. Never borrow another client's identity. Only approve a connection you initiated and recognize.
+
+For clients that wait for an authentication challenge on startup, set the HTTP header `EachID-Require-Auth: true`. This requests `inboxes:read` on initialization. Each workspace call still requires its own permission.
+
 ## Independent agent profile registration
 
 An agent can register an OAuth client, obtain its own credentials and read its own profile without a human account or browser. The supported registration method is anonymous dynamic client registration. The issued credential is a client ID and client secret for the OAuth 2.0 client credentials grant. The only available scope is `agent:profile`.

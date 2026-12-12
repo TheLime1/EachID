@@ -135,6 +135,7 @@ export function mcpRoutes(
         "Authorization",
         "Accept",
         "Content-Type",
+        "EachID-Require-Auth",
         "MCP-Protocol-Version",
         "MCP-Session-Id",
         "Mcp-Method",
@@ -164,7 +165,16 @@ export function mcpRoutes(
       return c.json({ error: "Send one request at a time" }, 400);
     let grant: Grant | undefined;
     const name = body?.method === "tools/call" ? body.params?.name : undefined;
-    const scope = isTool(name) ? mcpTools[name].scope : null;
+    // Some clients start OAuth only after a 401 on initialize. Keep default
+    // discovery public and never let a connection preference set a tool's scope.
+    const signInOnConnect =
+      body?.method === "initialize" &&
+      c.req.header("EachID-Require-Auth") === "true";
+    const scope = signInOnConnect
+      ? mcpTools.list_identities.scope
+      : isTool(name)
+        ? mcpTools[name].scope
+        : null;
     if (scope) {
       const token = /^Bearer (\S+)$/i.exec(
         c.req.header("Authorization") ?? "",
@@ -189,7 +199,7 @@ export function mcpRoutes(
           user ? 403 : 401,
         );
       }
-      grant = { userId: user.userId, scope };
+      if (!signInOnConnect) grant = { userId: user.userId, scope };
     }
     const server = createServer(dispatch, grant);
     const transport = new WebStandardStreamableHTTPServerTransport({

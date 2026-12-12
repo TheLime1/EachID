@@ -17,7 +17,7 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
     "An independent agent can register at https://api.eachid.dev/oauth/register, use the client_credentials grant at /oauth/token, and read its own /v1/agent-profile. Follow https://eachid.dev/auth.md for the request formats.",
     "For your workspace, sign in at https://eachid.dev/workspace and send your short-lived workspace session token as an Authorization bearer.",
     "The optional vault:save permission allows service-specific mailbox checks and new login saves. It never permits MCP to retrieve, replace or delete a saved credential.",
-    "Public MCP documentation needs no sign-in. Workspace tools use OAuth at https://api.eachid.dev/mcp with your consent. Never paste a session token into a prompt.",
+    "Public MCP documentation needs no sign-in. Workspace tools use OAuth at https://api.eachid.dev/mcp with your consent. Discover the issuer from the MCP resource metadata. Use your client's own metadata document or dynamic registration with S256 PKCE. See https://eachid.dev/docs#harness-setup for connection examples. Never paste a session token into a prompt.",
   ].join("\n\n")],
   ["domains", [
     "# Verify a domain",

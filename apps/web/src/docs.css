@@ -249,6 +249,22 @@
   color: #dbdfdd;
   font: 500 13px var(--mono);
 }
+.code-bar select {
+  min-width: 0;
+  max-width: calc(100% - 48px);
+  padding: 9px 4px;
+  background: #161819;
+  border: 0;
+  color: var(--lime);
+  font: 500 14px "Geist Variable", sans-serif;
+  cursor: pointer;
+}
+.code-hint {
+  padding: 14px 18px 0;
+  font-size: 14px;
+  color: #c3c6c7;
+  overflow-wrap: anywhere;
+}
 .code-bar [role="tablist"] {
   display: flex;
   gap: 22px;

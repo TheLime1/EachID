@@ -4,7 +4,7 @@ import { marked, Renderer, type Token } from "marked";
 import { integrationPattern } from "./src/components/integration-name.tsx";
 import { createHighlighter } from "shiki";
 
-type Sample = { label: string; text: string; html: string };
+export type Sample = { label: string; hint?: string; text: string; html: string };
 type Block = { html: string } | { samples: Sample[] };
 type Section = {
   title: string;
@@ -74,7 +74,8 @@ export async function compileGuide() {
         continue;
       }
       flush();
-      const [lang, ...label] = (token.lang || "text").split(" ");
+      const [info, hint] = (token.lang || "text").split(" | ");
+      const [lang, ...label] = info.split(" ");
       const previous = section!.blocks.at(-1);
       const block =
         previous && "samples" in previous
@@ -83,6 +84,7 @@ export async function compileGuide() {
       if (block !== previous) section!.blocks.push(block);
       block.samples.push({
         label: label.join(" ") || lang,
+        hint,
         text: token.text,
         html: highlighter.codeToHtml(token.text, { theme, lang }),
       });

@@ -5,7 +5,8 @@ import { shopTlds } from "@eachid/contracts";
 import { CopyButton } from "./agent-setup";
 import { withIntegrationMarks } from "./integration-name";
 
-type Sample = { label: string; html: string; text: string };
+import type { Sample } from "../../compile-guide";
+
 export function Examples({
   samples,
   title,
@@ -15,6 +16,33 @@ export function Examples({
 }) {
   const [choice, setChoice] = useState(samples[0].label);
   const selected = samples.find((sample) => sample.label === choice)!;
+  const copy = (
+    <CopyButton
+      value={selected.text}
+      className="snippet-copy"
+      label={"Copy " + choice + " example"}
+    />
+  );
+  if (samples.length > 4) {
+    return (
+      <div className="guide-code">
+        <div className="code-bar">
+          <select
+            aria-label={title}
+            value={choice}
+            onChange={(event) => setChoice(event.target.value)}
+          >
+            {samples.map(({ label }) => (
+              <option key={label}>{label}</option>
+            ))}
+          </select>
+          {copy}
+        </div>
+        <div className="code-hint" aria-live="polite">{selected.hint}</div>
+        <div dangerouslySetInnerHTML={{ __html: selected.html }} />
+      </div>
+    );
+  }
   return (
     <Tabs.Root value={choice} onValueChange={setChoice} className="guide-code">
       <div className="code-bar">
@@ -25,11 +53,7 @@ export function Examples({
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        <CopyButton
-          value={selected.text}
-          className="snippet-copy"
-          label={"Copy " + choice + " example"}
-        />
+        {copy}
       </div>
       {samples.map((sample) => (
         <Tabs.Content key={sample.label} value={sample.label}>

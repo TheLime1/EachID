@@ -1,5 +1,28 @@
 import { expect, test } from "@playwright/test";
 
+test("harness examples copy one endpoint in the selected client format", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/docs#harness-setup");
+  const picker = page.getByRole("combobox", { name: "Harness setup" });
+  const url = "https://api.eachid.dev/mcp";
+  for (const label of ["Cursor", "OpenCode", "Pi", "Grok Build", "VS Code", "Sign in on connect", "Local stdio bridge"]) {
+    await picker.selectOption({ label });
+    await page.getByRole("button", { name: "Copy " + label + " example" }).click();
+    const example = await page.evaluate(() => navigator.clipboard.readText());
+    expect(example).toContain(url);
+    if (example.startsWith("{")) {
+      const config = JSON.parse(example);
+      const server = (config.mcpServers ?? config.mcp ?? config.servers).eachid;
+      if (server.command) expect(server.args).toContain(url);
+      else expect(server.url).toBe(url);
+      if (label === "Sign in on connect")
+        expect(server.headers["EachID-Require-Auth"]).toBe("true");
+    } else expect(example).toContain("mcp add");
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
 test("guide navigation, Markdown and setup prompts stay in sync", async ({
   page,
   request,
