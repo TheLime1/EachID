@@ -97,11 +97,10 @@ export const Route = createFileRoute("/workspace")({
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 
 const sectionDescriptions = {
-  Overview:
-    "Agent identities, connected domains, and incoming mail across your workspace.",
-  Agents: "Create named mailboxes on your domain. One agent can manage several mailboxes.",
-  Domains: "Verify a domain you own to create mailboxes at your address.",
-  Vault: "Save one login per service for each mailbox. Reuse the same mailbox across different services.",
+  Overview: "See your agents, domains and latest mail at a glance.",
+  Agents: "Create and manage named mailboxes on your domains.",
+  Domains: "Verify your domains to start creating mailboxes.",
+  Vault: "Save one login per service for each mailbox.",
 };
 const collectionTitles = {
   Agents: "Agent directory",
@@ -309,17 +308,15 @@ function Panel({
   return (
     <main className={view === "Domains" ? "ws-panel ws-domains" : "ws-panel"}>
       <header className="ws-page-heading">
-        <div>
-          <h1>{view}</h1>
-          <p>{sectionDescriptions[view]}</p>
-        </div>
+        <h1>{view}</h1>
         {view === "Overview" && (
           <Link className="primary" to="/workspace" search={{ view: "Agents" }}>
-            <Plus size={16} /> Create an agent
+            <Plus size={16} /> New agent
           </Link>
         )}
+        <p>{sectionDescriptions[view]}</p>
       </header>
-      {pending && (
+      {pending && !error && (
         <p className="ws-feedback" role="status">
           <LoaderCircle size={16} />
           Loading workspace records…
@@ -352,7 +349,7 @@ function Panel({
           messages={messages.data}
         />
       )}
-      {view !== "Overview" && (view !== "Vault" || (inboxes.data && vault.data)) && (
+      {!pending && view !== "Overview" && (view !== "Vault" || (inboxes.data && vault.data)) && (
         <div className="ws-sections">
           <WorkspaceEditor
             key={view}

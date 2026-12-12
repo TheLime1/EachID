@@ -190,7 +190,6 @@
 }
 .pricing-faq svg {
   color: var(--lime);
-  transition: transform 0.2s;
 }
 .pricing-faq details[open] svg {
   transform: rotate(45deg);
@@ -200,6 +199,28 @@
   line-height: 1.65;
   max-width: 65ch;
   padding-bottom: 24px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pricing-faq svg {
+    transition: transform 240ms ease;
+  }
+  .pricing-faq details::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease,
+      content-visibility 280ms allow-discrete;
+  }
+  .pricing-faq details[open]::details-content {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .pricing-faq .answer {
+    min-height: 0;
+  }
 }
 @media (max-width: 790px) {
   .pricing-page {

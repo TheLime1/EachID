@@ -246,6 +246,7 @@ export function WorkspaceInbox({
         <Link className="primary" to="/workspace" search={{ view: "Agents" }}>
           <Plus size={17} /> New inbox
         </Link>
+        <p>Read incoming mail and filter messages by agent.</p>
       </header>
       <div className="mail-toolbar">
         <label className="mail-search">

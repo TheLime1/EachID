@@ -7,7 +7,6 @@ import {
   Globe2,
   Inbox,
   KeyRound,
-  ArrowDown,
   LockKeyhole,
   Mail,
   BookOpen,
@@ -117,21 +116,26 @@ function Home() {
             <a
               className="hero-clients"
               href="/docs#workspace-mcp"
-              aria-label="Connect Claude, Codex or ChatGPT via MCP"
+              aria-label="Connect Claude, Codex, ChatGPT, Grok Build, OpenCode, Gemini CLI and more via MCP"
             >
-              {withIntegrationMarks("Claude")}
-              {withIntegrationMarks("Codex")}
-              {withIntegrationMarks("ChatGPT")}
-              <span className="hero-protocol">
-                <span>via</span> {withIntegrationMarks("MCP")}
+              <span className="hero-primary-clients">
+                {withIntegrationMarks("Claude")}
+                {withIntegrationMarks("Codex")}
+                {withIntegrationMarks("ChatGPT")}
+                <span className="hero-protocol">
+                  <span>via</span> {withIntegrationMarks("MCP")}
+                </span>
+              </span>
+              <span className="hero-more-clients">
+                <span data-integration="Grok Build" title="Grok Build (formerly Cursor)">Grok Build</span>
+                <span data-integration="OpenCode">OpenCode</span>
+                <span data-integration="Gemini CLI">Gemini CLI</span>
+                <span>and more</span>
               </span>
             </a>
           </div>
           <div className="hero-actions">
             <AgentSetup className="landing-button" />
-            <a className="hero-docs" href="#platform">
-              Explore platform <ArrowDown size={14} />
-            </a>
           </div>
         </section>
 

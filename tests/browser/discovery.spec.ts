@@ -41,12 +41,14 @@ test("public guides and discovery downloads contain only customer material", asy
   }
 });
 
-test("the compatibility link shows the four marks and opens the MCP guide", async ({ page }) => {
+test("the compatibility link shows both rows of clients and opens the MCP guide", async ({ page }) => {
   await page.goto("/");
-  const clients = page.getByRole("link", { name: "Connect Claude, Codex or ChatGPT via MCP" });
+  const clients = page.getByRole("link", { name: /Connect Claude, Codex, ChatGPT.*via MCP/ });
   await expect(clients.locator("[data-integration]")).toHaveText([
-    "Claude", "Codex", "ChatGPT", "MCP",
+    "Claude", "Codex", "ChatGPT", "MCP", "Grok Build", "OpenCode", "Gemini CLI",
   ]);
+  await expect(clients.getByText("and more")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Explore platform" })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   for (const [width, height] of [[1280, 720], [1180, 620], [390, 844], [320, 568]]) {
     await page.setViewportSize({ width, height });
@@ -55,6 +57,7 @@ test("the compatibility link shows the four marks and opens the MCP guide", asyn
     expect(rect!.x).toBeGreaterThanOrEqual(0);
     expect(rect!.x + rect!.width).toBeLessThanOrEqual(width);
     expect(rect!.y).toBeGreaterThan(copy!.y + copy!.height);
+    expect(await clients.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
   await clients.click();
   await expect(page).toHaveURL(/\/docs#workspace-mcp$/);

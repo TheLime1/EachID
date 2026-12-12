@@ -171,11 +171,6 @@
   color: var(--ink);
   background: var(--hover);
 }
-.mail-panel .ws-page-heading {
-  flex-direction: row;
-  align-items: center;
-  margin-bottom: 24px;
-}
 .mail-toolbar,
 .mail-search,
 .mail-summary,
@@ -430,9 +425,6 @@
     width: 27px;
     height: 27px;
   }
-  .mail-panel .ws-page-heading {
-    margin-bottom: 18px;
-  }
   .mail-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -467,9 +459,6 @@
   }
 }
 @media (max-width: 380px) {
-  .mail-panel {
-    padding-inline: 12px;
-  }
   .mail-toolbar .secondary {
     font-size: 12px;
   }

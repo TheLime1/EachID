@@ -1,5 +1,9 @@
 @import "./inbox.css";
 
+html:has(.ws-shell) {
+  scrollbar-gutter: stable;
+}
+
 .workspace-gate,
 .ws-shell {
   color-scheme: dark;
@@ -64,11 +68,6 @@
   font: 550 10px/1.6 var(--mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-.ws-page-heading h1 {
-  margin: 0.25em 0;
-  font: 520 clamp(46px, 5.8vw, 84px) / 1.02 var(--display);
-  letter-spacing: -0.065em;
 }
 .gate-body > p,
 .ws-page-heading p {
@@ -199,19 +198,23 @@
   padding: clamp(26px, 3vw, 46px) clamp(18px, 3vw, 48px);
 }
 .ws-page-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(40px, auto) auto;
+  align-items: center;
+  gap: 9px 12px;
   margin-bottom: 30px;
 }
 .ws-page-heading h1 {
   margin: 0;
-  font-size: clamp(32px, 3vw, 42px);
+  font: 520 clamp(32px, 3vw, 42px) / 1.02 var(--display);
+  letter-spacing: -0.065em;
 }
 .ws-page-heading p {
-  margin: 9px 0 0;
-  max-width: 60ch;
+  grid-column: 1 / -1;
+  margin: 0;
+  max-width: none;
+  text-wrap: balance;
 }
 .ws-heading-actions {
   flex-wrap: wrap;
@@ -570,11 +573,19 @@
     align-items: start;
   }
   .ws-page-heading {
-    align-items: flex-start;
-    flex-direction: column;
+    margin-bottom: 22px;
   }
 }
 @media (max-width: 480px) {
+  .ws-page-heading p {
+    min-height: 2lh;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .ws-page-heading .primary {
+    gap: 6px;
+    padding-inline: 10px;
+  }
   .ws-sidebar nav {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -665,7 +676,6 @@
 .vault-actions button:hover {color:var(--lime);border-color:currentColor}
 .vault-actions .vault-remove {margin-left:auto;background:none;color:var(--muted)}
 .vault-actions .vault-remove:hover {color:#ff9890}
-.ws-domains {max-width:1150px}
 .ws-domains .ws-sections {grid-template-columns:minmax(0,1fr)}
 .ws-domains .ws-editor {
   display:grid;

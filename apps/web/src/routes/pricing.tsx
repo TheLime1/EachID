@@ -34,8 +34,8 @@ const offerings = [
       "Encrypted credential storage",
       "Hosted MCP server and REST API",
     ],
-    link: "/#platform",
-    action: "Explore platform",
+    link: "/docs",
+    action: "Read the setup guide",
   },
   {
     name: "Domain registration",
@@ -174,7 +174,7 @@ function Pricing() {
                 {question}
                 <Plus size={18} aria-hidden />
               </summary>
-              <p>{answer}</p>
+              <div className="answer"><p>{answer}</p></div>
             </details>
           ))}
         </section>
