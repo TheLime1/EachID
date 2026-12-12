@@ -1,6 +1,10 @@
 import { profileAuthorization } from "@eachid/contracts/profile-auth";
 import { searchPublicDocs } from "./public-search";
 
+declare const __MARKDOWN_TOKENS__: Record<string, number>;
+const markdownTokens =
+  typeof __MARKDOWN_TOKENS__ === "undefined" ? {} : __MARKDOWN_TOKENS__;
+
 interface Assets {
   fetch(request: Request): Promise<Response>;
 }
@@ -269,9 +273,10 @@ export default {
       if (isMarkdown)
         headers.set("Content-Type", "text/markdown; charset=utf-8");
       if (markdown) headers.set("Content-Location", page!);
-      const length = Number(headers.get("Content-Length"));
-      if (length > 0)
-        headers.set("X-Markdown-Tokens", String(Math.ceil(length / 4)));
+      const tokens =
+        markdownTokens[markdown ? page! : path] ??
+        Math.ceil(Number(headers.get("Content-Length")) / 4);
+      if (tokens > 0) headers.set("X-Markdown-Tokens", String(tokens));
     }
     if (path === "/.well-known/api-catalog")
       headers.set("Content-Type", "application/linkset+json");

@@ -50,7 +50,8 @@ const searchTool = {
           if (Array.isArray(data?.results)) return data;
         } else if (type === "text/markdown" || type === "text/plain") {
           const text = (await response.text()).trim();
-          if (text) return { content: [{ type: "text", text }] };
+          if (text && !/^# Search results\s+No results found\.?$/i.test(text))
+            return { content: [{ type: "text", text }] };
         }
       } catch {
         options?.signal?.throwIfAborted();

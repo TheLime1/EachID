@@ -165,4 +165,5 @@ test("public pages link to readable content and the workspace opts out of indexi
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("get_verification_link");
   expect(full).toContain("EachID pricing");
+  expect(await (await request.get("/auth.md")).text()).toMatch(/^# Auth\.md$/m);
 });

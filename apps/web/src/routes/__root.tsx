@@ -16,12 +16,9 @@ export const Route = createRootRoute({
       {
         title: "EachID · Agent identity infrastructure",
       },
-      { name: "agent:instructions", content: "For setup, read https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md. Connect to https://api.eachid.dev/mcp for documentation and authorized workspace actions." },
+      // Cloudflare injects the four search tags on the linked hostname.
       { name: "agent:skill", content: "https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md" },
       { name: "agent:mcp", content: "https://api.eachid.dev/mcp" },
-      { name: "agent:endpoint", content: "https://eachid.dev/.well-known/search?q={query}" },
-      { name: "agent:method", content: "GET" },
-      { name: "agent:documentation", content: "https://eachid.dev/docs" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/images/eachid-logo.svg" },

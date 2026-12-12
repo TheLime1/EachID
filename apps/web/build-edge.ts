@@ -19,14 +19,30 @@ if (!config.worker) throw new Error("Missing frontend Worker configuration");
 await cleanBuildOutputDir(root);
 const bundle = getWorkerBundleDir(root);
 await mkdir(bundle, { recursive: true });
+// The asset binding can omit Content-Length. Estimate once from the uncompressed
+// deployed files so GET and HEAD agree without buffering a stream per request.
+const assets = resolve(root, "dist/client");
+const markdownTokens: Record<string, number> = {};
+for await (const filename of new Bun.Glob("**/*.md").scan({
+  cwd: assets,
+  dot: true,
+})) {
+  markdownTokens["/" + filename.replaceAll("\\", "/")] = Math.ceil(
+    Bun.file(resolve(assets, filename)).size / 4,
+  );
+}
+markdownTokens["/llms-full.txt"] = Math.ceil(
+  Bun.file(resolve(assets, "llms-full.txt")).size / 4,
+);
 const build = await Bun.build({
   entrypoints: [resolve(root, "edge.ts")],
   target: "browser",
+  define: { __MARKDOWN_TOKENS__: JSON.stringify(markdownTokens) },
   outdir: bundle,
   naming: "index.js",
 });
 if (!build.success) throw new Error(build.logs.join("\n"));
-await writeAssets({ root, sourceDirectory: resolve(root, "dist/client") });
+await writeAssets({ root, sourceDirectory: assets });
 await writeRootConfig({ root, buildContext: context });
 await writeWorkerConfig({
   root,
