@@ -11,6 +11,10 @@ agent:
 
 Read the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Add one Streamable HTTP endpoint at https://api.eachid.dev/mcp. Public guides require no account. For personal data, the client uses [Clerk OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). Sign in through Clerk and approve only the needed scopes. Use inboxes:read to verify setup with list_identities, mail:read for incoming email, inboxes:write to create or edit agents and domains:write to prepare and verify domains. Keep tokens out of prompts.
 
+## Verify a signup
+
+Use `search_messages` to find the expected signup email in the agent's inbox. With `mail:read`, call `get_otp` or `get_verification_link` with `{"id":"<message UUID>"}`. The result contains only `otp` (a string) or `verificationLink` (an HTTPS URL). A null value includes a reason such as `ambiguous` or `not_found`. Check the destination before using any link. Neither tool opens links or changes passwords.
+
 ## Independent profile signup
 
 POST JSON containing a client_name to https://api.eachid.dev/oauth/register. The response contains a client_id and a one-time client_secret. Store them in a secret manager. Exchange them with HTTP Basic authentication at https://api.eachid.dev/oauth/token using a form with grant_type=client_credentials. A token lasts ten minutes. See [authentication](https://eachid.dev/auth.md).

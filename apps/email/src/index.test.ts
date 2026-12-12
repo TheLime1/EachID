@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { receive } from "./handler";
+import { verificationLinks } from "@eachid/contracts/verification";
 
 const env = { EMAIL_API_ORIGIN: "https://api.example.test", EMAIL_INGEST_SECRET: "test-only" };
 function makeMessage(trace: string, body: string, to = "ops@example.test") {
@@ -74,6 +75,27 @@ test("HTML-only mail produces readable text without markup or remote image URLs"
     expect(request.body).not.toContain("https://example.test/pixel");
     return Response.json({ accepted: true }, { status: 201 });
   });
+});
+
+test("verification buttons survive HTML and multipart conversion without loading external content", async () => {
+  const html = '<a href="https://id.example.test/t?a=1&amp;b=2"><strong>Verify</strong> your email</a>' +
+    '<img src="https://example.test/pixel"><a href="https://example.test/settings">Settings</a>' +
+    '<a href="javascript:alert(1)">Confirm your email</a>';
+  const htmlPart = "Content-Type: text/html; charset=utf-8\r\n\r\n" + html;
+  for (const body of [htmlPart, [
+    "Content-Type: multipart/alternative; boundary=section", "", "--section",
+    "Content-Type: text/plain", "", "Private text", "--section", htmlPart, "--section--", "",
+  ].join("\r\n")]) {
+    const message = makeMessage("hop", "");
+    message.raw = new Response(body).body!;
+    await receive(message, env, async (_url, request) => {
+      const {text} = JSON.parse(String(request.body));
+      expect([...verificationLinks(text)]).toEqual(["https://id.example.test/t?a=1&b=2"]);
+      expect(text).not.toMatch(/pixel|javascript|\/settings/);
+      if (body !== htmlPart) expect(text).toContain("Private text");
+      return Response.json({ accepted: true }, { status: 201 });
+    });
+  }
 });
 
 test("a MIME attachment is separate from the stored plain text", async () => {

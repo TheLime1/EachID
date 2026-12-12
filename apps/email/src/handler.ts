@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import PostalMime from "postal-mime";
 import { compile } from "html-to-text";
+import { isVerificationLink, verificationLinks } from "@eachid/contracts/verification";
 
 interface InboundEmail {
   readonly from: string;
@@ -22,8 +23,22 @@ const maxTextLength = 32768;
 const readableHtml = compile({
   wordwrap: false,
   limits: { maxInputLength: maxMimeBytes, maxDepth: 128 },
+  formatters: {
+    verificationAnchor(element, walk, builder) {
+      let label = "";
+      builder.pushWordTransform(word => {
+        if (label.length < 160) label += word + " ";
+        return word;
+      });
+      walk(element.children, builder);
+      builder.popWordTransform();
+      const href = element.attribs?.href;
+      if (typeof href === "string" && isVerificationLink(href, label) && label.trim() !== href)
+        builder.addInline(" [" + href + "]", { noWordTransform: true });
+    },
+  },
   selectors: [
-    { selector: "a", options: { ignoreHref: true } },
+    { selector: "a", format: "verificationAnchor" },
     { selector: "img", format: "skip" },
     { selector: "script", format: "skip" },
     { selector: "style", format: "skip" },
@@ -52,7 +67,14 @@ export async function receive(message: InboundEmail, env: EmailBindings, deliver
     throw error;
   }
   const { subject = "", text: plainText = "" } = parsed;
-  const readable = plainText.trim() || !parsed.html ? plainText : readableHtml(parsed.html);
+  let readable = plainText;
+  if (parsed.html && !plainText.trim()) {
+    readable = readableHtml(parsed.html);
+  } else if (parsed.html && plainText.length < maxTextLength && !verificationLinks(plainText).size) {
+    // Some multipart senders provide the signup button only in the HTML alternative.
+    const links = verificationLinks(readableHtml(parsed.html));
+    for (const link of links) readable += "\nVerification link: <" + link + ">";
+  }
   const truncated = readable.length > maxTextLength;
   const text = truncated ? readable.slice(0, maxTextLength).replace(/[\uD800-\uDBFF]$/, "") : readable;
   const recipient = message.to.toLowerCase();

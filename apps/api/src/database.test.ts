@@ -236,7 +236,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await tool("owner","list_identities")).status).toBe(401);
     expect((await request("/v1/vault",full,"GET",undefined,{})).status).toBe(401);
     const readOnly="mcp-owner,inboxes:read";
-    for(const name of ["create_agent","update_agent","list_messages","search_messages","read_message","prepare_domain","verify_domain"]){
+    for(const name of ["create_agent","update_agent","list_messages","search_messages","read_message","get_otp","get_verification_link","prepare_domain","verify_domain"]){
       const denied=await tool(readOnly,name);
       expect(denied.status).toBe(403);
       expect(denied.headers.get("WWW-Authenticate")).toContain("insufficient_scope");
@@ -249,8 +249,9 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(changed.email).toBe(agent.email);
     expect(changed.color).toBe("pink");
     expect(await data("list_identities",{},readOnly)).toContainEqual(changed);
-    const message={recipient:agent.email,deliveryId:"b".repeat(64),sender:"notes@example.test",subject:"Latest notes",
-      receivedAt:new Date().toISOString(),text:"private message",truncated:false};
+    const verificationLink="https://signup.example.test/verify?token=testing";
+    const message={recipient:agent.email,deliveryId:"b".repeat(64),sender:"notes@example.test",subject:"Verify your email",
+      receivedAt:new Date().toISOString(),text:"private message\nOTP: 000192\n"+verificationLink,truncated:false};
     expect((await request("/internal/email",ingestSecret,"POST",message)).status).toBe(201);
     const page=await data("list_messages",{inbox:agent.id});
     expect(page.messages).toHaveLength(1);
@@ -260,6 +261,15 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await data("list_messages",{inbox:agent.id,before:id})).messages).toEqual([]);
     expect((await data("read_message",{id})).text).toBe(message.text);
     const other="mcp-other,mail:read,inboxes:write";
+    for(const [name,expected] of [["get_otp",{otp:"000192"}],["get_verification_link",{verificationLink}]] as const){
+      expect(await data(name,{id},"mcp-owner,mail:read")).toEqual(expected);
+      const denied=await run(name,{id},other);
+      expect(denied.isError).toBe(true);
+      expect(denied.content[0].text).toBe("Message not found");
+      for (const invalid of [{id:"../vault"},{id,inbox:agent.id},{}]) {
+        expect((await (await tool(full,name,invalid)).json()).error.code).toBe(-32602);
+      }
+    }
     expect((await data("list_messages",{inbox:agent.id},other)).messages).toEqual([]);
     expect((await run("read_message",{id},other)).isError).toBe(true);
     expect((await run("update_agent",{id:agent.id,name:"Taken"},other)).isError).toBe(true);

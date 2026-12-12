@@ -1,6 +1,7 @@
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { mcpTools, type ToolName } from "@eachid/contracts/mcp";
 import { z } from "zod";
+import { signupVerification } from "./signup-verification";
 
 export type Dispatch = (userId: string, request: Request) => Promise<Response>;
 type PrivateTool = Exclude<ToolName, "get_documentation">;
@@ -102,6 +103,11 @@ export async function callWorkspaceTool(
       case "read_message": {
         const { id } = parse(mcpTools[name].schema, input);
         return request("messages/" + id);
+      }
+      case "get_otp":
+      case "get_verification_link": {
+        const { id } = parse(mcpTools[name].schema, input);
+        return signupVerification(name, await request("messages/" + id));
       }
       case "prepare_domain": {
         const args = parse(mcpTools[name].schema, input);

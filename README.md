@@ -62,13 +62,20 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 | Scope | Tools |
 | --- | --- |
 | `inboxes:read` | list_identities |
-| `mail:read` | list_messages, search_messages, read_message |
+| `mail:read` | list_messages, search_messages, read_message, get_otp, get_verification_link |
 | `inboxes:write` | create_agent, update_agent |
 | `domains:write` | prepare_domain, verify_domain |
+
+For an authorized signup, both verification tools take one message ID. They return only `otp` or `verificationLink` and never visit links. A null value includes a reason. This limits what the model receives in that call. The underlying `mail:read` permission still allows reading the full message.
 
 The issuer comes from `CLERK_PUBLISHABLE_KEY`. For local development use a separate Clerk instance and set `MCP_RESOURCE_URL=http://127.0.0.1:3100/mcp` to match the registered resource. Discovery is at `/.well-known/oauth-protected-resource/mcp`. The independent profile grant and REST session tokens cannot authorize MCP tools. Direct REST and SDK clients still use Clerk sessions.
 
 The homepage and developer guide also support `Accept: text/markdown`. See the [skill index](https://eachid.dev/.well-known/agent-skills/index.json) and [OpenAPI specification](https://eachid.dev/openapi.json).
+
+### TODO for agent-owned accounts
+
+- [ ] Support password changes for accounts the agent owns, with the user's authorization and secure credential storage.
+- [ ] Add a forgotten-password flow when the password is lost or rejected. Confirm the intended service and account before requesting recovery. Keep passwords and reset tokens out of transcripts and logs.
 
 ## Encryption and recovery
 

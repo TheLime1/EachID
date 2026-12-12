@@ -54,7 +54,12 @@ const guides = [
   [
     "Agent permissions",
     "Approve only what you need. If a tool requests an additional permission, reconnect with that scope included. Setup can be verified by listing inboxes without opening any mail.",
-    "inboxes:read   list_identities\nmail:read      list_messages, search_messages, read_message\ninboxes:write  create_agent, update_agent\ndomains:write  prepare_domain, verify_domain",
+    "inboxes:read   list_identities\nmail:read      list_messages, search_messages, read_message\n               get_otp, get_verification_link\ninboxes:write  create_agent, update_agent\ndomains:write  prepare_domain, verify_domain",
+  ],
+  [
+    "Verify an account signup",
+    "Find the expected signup email with search_messages. Pass its message ID to the tool you need. You get just the code or HTTPS link. EachID never opens the link. Check its destination against the service you signed up for. If there is no clear match, the result includes a null value and a reason.",
+    'get_otp({ "id": "<message UUID>" })\nget_verification_link({ "id": "<message UUID>" })',
   ],
   [
     "Public agent tools",

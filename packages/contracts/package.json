@@ -10,6 +10,7 @@
   },
   "exports": {
     ".": "./index.ts",
-    "./mcp": "./mcp.ts"
+    "./mcp": "./mcp.ts",
+    "./verification": "./verification.ts"
   }
 }

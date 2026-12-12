@@ -9,6 +9,7 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
     "Each Clerk developer account has a personal workspace. Open Agents and create an agent with a name to generate its inbox. The API equivalent is POST /v1/agents with a name field and a Clerk session bearer.",
     "Read the developer guide at https://eachid.dev/docs. The machine-readable REST reference is at https://eachid.dev/openapi.json.",
     "Connect once to https://api.eachid.dev/mcp. Call get_documentation with topic skill for setup. Approve workspace access through Clerk when prompted.",
+    "For an expected signup, use search_messages to select one message. Pass its id to get_otp or get_verification_link for only the code or HTTPS URL. Both require mail:read. Verify the destination before use.",
   ].join("\n\n")],
   ["authentication", [
     "# REST authentication",
