@@ -100,36 +100,46 @@
 }
 .hero-clients {
   display: grid;
-  padding: 14px 19px 12px;
-  gap: 11px;
+  gap: 7px;
   max-width: 100%;
-  border: 1px solid #ffffff26;
   border-radius: 14px;
-  background: #090b0de8;
-  box-shadow: 0 5px 26px #0006;
   color: #f5f6f4;
   font: 550 14px/1.2 var(--display);
   letter-spacing: -0.025em;
-  transition: border-color 180ms;
-  position: relative;
 }
-.hero-primary-clients,
-.hero-more-clients {
+.hero-primary-clients {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
+  padding: 15px 19px;
+  border: 1px solid #ffffff26;
+  border-radius: 14px;
+  background: #090b0de8;
+  box-shadow: 0 5px 26px #0006;
+  transition: border-color 180ms;
 }
 .hero-more-clients {
-  border-top: 1px solid #ffffff18;
-  padding-top: 10px;
-  gap: 12px;
-  color: #c5c7c4;
-  font: 480 12px/1.25 "Geist Variable", sans-serif;
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  margin-right: 4px;
+  gap: 4px;
+  color: #e0e2dc;
+  font: 500 11px/1.3 "Geist Variable", sans-serif;
   letter-spacing: -0.015em;
+  position: relative;
+  isolation: isolate;
+}
+.hero-more-clients::before {
+  content: "";
+  position: absolute;
+  inset: -12px -25px;
+  z-index: -1;
+  background: radial-gradient(ellipse closest-side, #070809ed 54%, transparent);
 }
 .hero-more-clients > :last-child {
-  color: #a9aba8;
+  margin-left: 2px;
   white-space: nowrap;
 }
 [data-integration="Grok Build"] {
@@ -141,8 +151,7 @@
 [data-integration="Gemini CLI"] {
   --mark: url("/images/integrations/geminicli.svg");
 }
-.hero-clients:hover,
-.hero-clients:focus-visible {
+.hero-clients:is(:hover, :focus-visible) .hero-primary-clients {
   border-color: var(--lime);
 }
 .hero-clients [data-integration],
@@ -156,12 +165,9 @@
   height: 19px;
   margin: 0;
 }
-.hero-more-clients [data-integration] {
-  gap: 5px;
-}
 .hero-more-clients [data-integration]::before {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 .hero-protocol {
   padding-left: 18px;
@@ -362,26 +368,15 @@
 @media (max-width: 540px) {
   .hero-clients {
     font-size: 12px;
-    padding: 12px clamp(10px, 3vw, 16px);
     width: min(100%, 365px);
   }
   .hero-primary-clients {
+    padding: 12px clamp(10px, 3vw, 16px);
     gap: 6px;
   }
   .hero-primary-clients [data-integration] {
     flex-direction: column;
     gap: 5px;
-  }
-  .hero-more-clients {
-    gap: 4px;
-    font-size: clamp(10px, 2.95vw, 12px);
-  }
-  .hero-more-clients [data-integration] {
-    gap: 3px;
-  }
-  .hero-more-clients [data-integration]::before {
-    width: 1.1em;
-    height: 1.1em;
   }
   .hero-protocol {
     padding-left: clamp(12px, 5vw, 24px);
@@ -394,18 +389,6 @@
 @media (max-width: 359px) {
   .hero-copy {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .hero-more-clients [data-integration] {
-    font-size: 0;
-  }
-  .hero-more-clients [data-integration]::before {
-    width: 16px;
-    height: 16px;
-  }
-  .hero-more-clients {
-    justify-content: center;
-    gap: 15px;
-    font-size: 12px;
   }
 }
 @media (max-height: 650px) {

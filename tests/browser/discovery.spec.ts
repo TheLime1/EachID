@@ -44,10 +44,12 @@ test("public guides and discovery downloads contain only customer material", asy
 test("the compatibility link shows both rows of clients and opens the MCP guide", async ({ page }) => {
   await page.goto("/");
   const clients = page.getByRole("link", { name: /Connect Claude, Codex, ChatGPT.*via MCP/ });
-  await expect(clients.locator("[data-integration]")).toHaveText([
-    "Claude", "Codex", "ChatGPT", "MCP", "Grok Build", "OpenCode", "Gemini CLI",
+  await expect(clients.locator(".hero-primary-clients [data-integration]")).toHaveText([
+    "Claude", "Codex", "ChatGPT", "MCP",
   ]);
-  await expect(clients.getByText("and more")).toBeVisible();
+  const extra = clients.locator(".hero-more-clients");
+  await expect(extra).toHaveText("and more");
+  await expect(extra.locator("[data-integration]")).toHaveCount(3);
   await expect(page.getByRole("link", { name: "Explore platform" })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   for (const [width, height] of [[1280, 720], [1180, 620], [390, 844], [320, 568]]) {
@@ -57,7 +59,11 @@ test("the compatibility link shows both rows of clients and opens the MCP guide"
     expect(rect!.x).toBeGreaterThanOrEqual(0);
     expect(rect!.x + rect!.width).toBeLessThanOrEqual(width);
     expect(rect!.y).toBeGreaterThan(copy!.y + copy!.height);
-    expect(await clients.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const primary = await clients.locator(".hero-primary-clients").boundingBox();
+    const icons = await extra.boundingBox();
+    expect(icons!.y).toBeGreaterThan(primary!.y + primary!.height);
+    expect(icons!.width).toBeLessThan(112);
+    expect(primary!.x + primary!.width - icons!.x - icons!.width).toBeCloseTo(4);
   }
   await clients.click();
   await expect(page).toHaveURL(/\/docs#workspace-mcp$/);
