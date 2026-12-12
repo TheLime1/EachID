@@ -207,8 +207,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(addresses).toContainEqual(expect.objectContaining({ id: claim.id, mailboxCount: 1 }));
     expect((await personal("/v1/domains/" + claim.id, "owner", "DELETE")).status).toBe(409);
     expect(duplicate).toEqual(agent);
-    const { routingStatus, ...identity } = agent;
-    expect(routingStatus).toBe("customer_managed");
+    const identity = agent;
     expect(identity).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime",
       domain: hostname, email: "project@" + hostname, forwardingAddress: `agent+${agent.id}@inbox.eachid.dev` });
     expect((await create("owner", "Different")).status).toBe(409);

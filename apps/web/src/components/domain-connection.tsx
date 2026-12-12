@@ -22,7 +22,6 @@ export type Domain = {
   id: string;
   name: string;
   verifiedAt: string | null;
-  automaticForwarding: boolean;
   mailboxCount?: number;
   verification: { name: string; value: string };
 };
@@ -96,7 +95,7 @@ export function DomainConnection({
   const path = "/v1/domains/" + domain.id;
   const setup = useQuery({
     queryKey: ["domain-setup", domain.id, domain.verifiedAt],
-    enabled: open && !domain.automaticForwarding,
+    enabled: open,
     queryFn: () => workspaceRequest<Setup>(api, getToken, path + "/setup"),
   });
   const provider = setup.data?.provider;
@@ -104,9 +103,8 @@ export function DomainConnection({
   const cloudflare =
     setup.data?.cloudflare && location.origin === "https://eachid.dev";
   const automatic = cloudflare || setup.data?.automatic;
-  const purchased = domain.automaticForwarding;
   const inUse = Boolean(domain.mailboxCount);
-  const canRemove = !purchased && !inUse;
+  const canRemove = !inUse;
   const request = <T,>(suffix: string, data?: unknown) =>
     workspaceRequest<T>(api, getToken, path + suffix, "POST", data);
 
@@ -277,7 +275,6 @@ export function DomainConnection({
                 {domain.mailboxCount === 1 ? "mailbox" : "mailboxes"}
               </span>
             )}
-            {purchased && <span>Managed by EachID</span>}
           </div>
         </div>
         <div className="domain-controls">
@@ -290,16 +287,14 @@ export function DomainConnection({
               <Inbox size={15} /> Create inbox
             </Link>
           )}
-          {!(purchased && verified) && (
-            <button
-              className="secondary"
-              aria-expanded={open}
-              aria-controls={"dns-" + domain.id}
-              onClick={() => setOpen(!open)}
-            >
-              {verified ? "Forwarding" : "DNS setup"} <ChevronDown size={15} />
-            </button>
-          )}
+          <button
+            className="secondary"
+            aria-expanded={open}
+            aria-controls={"dns-" + domain.id}
+            onClick={() => setOpen(!open)}
+          >
+            {verified ? "Forwarding" : "DNS setup"} <ChevronDown size={15} />
+          </button>
           {canRemove && (
             <button
               className="dns-icon dns-remove"
@@ -326,7 +321,7 @@ export function DomainConnection({
         >
           <strong>Remove {domain.name}?</strong>
           <p>
-            This disconnects it from EachID. Your registration and DNS records
+            This disconnects it from EachID. Your DNS records
             stay unchanged. Adding it again requires a new TXT record.
           </p>
           <div className="dns-actions">

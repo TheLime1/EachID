@@ -29,7 +29,6 @@ export const accountInput = z.strictObject({
   password: z.string().min(1).max(8192).describe("Password for the approved account. Never print or log it."),
 });
 
-export const shopTlds = ["lol", "cc", "xyz", "top", "fun", "ink", "icu"] as const;
 
 export const inboxColors = ["lime", "teal", "blue", "violet", "pink", "orange", "amber"] as const;
 export type InboxColor = (typeof inboxColors)[number];

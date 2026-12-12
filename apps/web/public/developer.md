@@ -137,13 +137,13 @@ Approve only the scopes needed for the task. If a tool needs more access, reconn
 
 ## Domains and inboxes
 
-Every new agent needs an address on a verified domain. Connect a domain you own or [check domain prices](https://eachid.dev/#domains). Multiple agents can share one domain.
+Every new agent needs an address on a verified domain. Connect a domain or subdomain you control. Multiple agents can share one domain.
 
 ### Verify a domain
 
-You can keep your registrar and mail provider. Choose the exact hostname after the @ sign. For `research@mail.example.com`, verify `mail.example.com`.
+Keep your existing DNS and mail providers. Choose the exact hostname after the @ sign. For `research@mail.example.com`, verify `mail.example.com`.
 
-1. In [Domains](https://eachid.dev/workspace?view=Domains), select **Connect existing** and enter the hostname. An authorized agent can also use `prepare_domain`.
+1. In [Domains](https://eachid.dev/workspace?view=Domains), enter the hostname and select **Connect domain**. An authorized agent can also use `prepare_domain`.
 2. Add the displayed TXT record at the provider that hosts your DNS. Keep all existing records.
 3. Select **Verify DNS** or call `verify_domain`. Leave the TXT record published. If the record isn’t visible yet, wait for DNS propagation before retrying.
 
@@ -166,13 +166,7 @@ POST /v1/domains/{id}/verify
 
 **Other providers.** Use the relative host if the provider appends the zone name. If setup returns `automatic: true`, request a provider consent link with `POST /v1/domains/{id}/connect`. Review the proposed change before approving it.
 
-**Remove a connection.** Select the trash icon beside an unused domain and confirm **Remove domain**, or use `DELETE /v1/domains/{id}`. Pending connections can be removed without verification. This leaves registration and external DNS unchanged. Reconnecting requires a new TXT record. Domains with mailboxes and EachID-managed registrations are protected.
-
-### Find a domain
-
-Search a name or supported extension in the [public playground](https://eachid.dev/docs#playground). The response lists first-year prices and estimated renewals in USD cents. A search never reserves a name.
-
-If `checkoutAvailable` is true, sign in and open **Domains → Buy a domain**. Review registration details and approve checkout yourself. EachID verifies purchased domains and automatically sets up forwarding as you add inboxes. Auto-renewal is off.
+**Remove a connection.** Select the trash icon beside an unused domain and confirm **Remove domain**, or use `DELETE /v1/domains/{id}`. Pending connections can be removed without verification. This leaves your DNS records unchanged. Reconnecting requires a new TXT record. Remove linked mailboxes before disconnecting a domain.
 
 ### Create an agent
 
@@ -198,7 +192,7 @@ Content-Type: application/json
 }
 ```
 
-Check `routingStatus` in the response. For `customer_managed`, forward just this address at your existing provider to the returned `forwardingAddress`. For `ready`, EachID configured forwarding. For `setup_required`, check mail settings. For `retry_needed`, retry with the same key.
+At your mail provider, forward only this address to the returned `forwardingAddress`. Send a test message to confirm delivery.
 
 ### Receive mail
 
@@ -230,14 +224,14 @@ For a signup the user approved, match the service, recipient and time using `sea
 
 ## REST API
 
-Use `https://api.eachid.dev` as the base URL. The playground runs a public lookup. The [API reference](https://eachid.dev/docs/api) covers all endpoints, parameters and responses.
+Use `https://api.eachid.dev` as the base URL. The playground reads the public MCP server card. The [API reference](https://eachid.dev/docs/api) covers all endpoints, parameters and responses.
 
 ### Playground
 
-Try a domain lookup without signing in. Enter a public name such as `orbitcrew` or `orbitcrew.xyz`. Only submit names you’re comfortable sharing with the registrar.
+Fetch the public MCP server card to inspect the available tools and their inputs. You can run this example without an account.
 
 ```bash cURL
-curl 'https://api.eachid.dev/v1/domain-shop/search?q=orbitcrew'
+curl 'https://api.eachid.dev/.well-known/mcp/server-card.json'
 ```
 
 ### Workspace authentication

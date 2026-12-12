@@ -7,7 +7,7 @@
 - [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md): Connect one hosted MCP server, approve workspace access, and verify the connection.
 - [Developer guide](https://eachid.dev/developer.md): Create inboxes, find messages, verify signups, and configure a domain.
 - [Authentication](https://eachid.dev/auth.md): OAuth protects workspace tools. Independent client credentials grant profile access only.
-- [Pricing](https://eachid.dev/pricing.md): Workspace and domain pricing information.
+- [Pricing](https://eachid.dev/pricing.md): Workspace plans and domain setup.
 
 ## Guides and comparisons
 

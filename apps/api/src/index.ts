@@ -4,7 +4,6 @@ import postgres from "postgres";
 import { createApp } from "./app";
 import { clerkMcpAuth } from "./mcp-auth";
 import { importVaultKey } from "./crypto";
-import { namesilo, whop } from "./domain-providers";
 import * as schema from "./schema";
 
 function required(name: string) {
@@ -41,13 +40,6 @@ const app = createApp({
   frontendOrigin: process.env.FRONTEND_ORIGIN?.replace(/\/$/, ""),
   kek: await importVaultKey(required("VAULT_KEK_BASE64")),
   ingestSecret: required("EMAIL_INGEST_SECRET"),
-  shop: {
-    registrar: process.env.NAMESILO_API_KEY ? namesilo(process.env.NAMESILO_API_KEY,fetch,process.env.NAMESILO_FORWARDING_MX) : undefined,
-    billing: process.env.WHOP_API_KEY && process.env.WHOP_COMPANY_ID && process.env.WHOP_DOMAIN_PRODUCT_ID && process.env.WHOP_WEBHOOK_SECRET
-      ? whop(process.env.WHOP_API_KEY, process.env.WHOP_COMPANY_ID, process.env.WHOP_DOMAIN_PRODUCT_ID, process.env.WHOP_WEBHOOK_SECRET) : undefined,
-    enabled: process.env.DOMAIN_SHOP_CHECKOUT_ENABLED === "true" &&
-      process.env.NAMESILO_ACCEPT_PRICE_DRIFT === "true" && process.env.NAMESILO_REJECT_INVALID_CONTACTS === "true",
-  },
   entri: process.env.ENTRI_APPLICATION_ID && process.env.ENTRI_SECRET
     ? { applicationId: process.env.ENTRI_APPLICATION_ID, secret: process.env.ENTRI_SECRET }
     : undefined,

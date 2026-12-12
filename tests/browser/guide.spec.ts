@@ -82,13 +82,10 @@ test("mobile outline and public playground work without credentials", async ({
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   let count = 0;
-  await page.route("**/v1/domain-shop/search?*", async (route) => {
+  await page.route("https://api.eachid.dev/.well-known/mcp/server-card.json", async (route) => {
     count++;
     expect(route.request().headers().authorization).toBeUndefined();
-    expect(route.request().url()).toBe(
-      "https://api.eachid.dev/v1/domain-shop/search?q=demo.xyz",
-    );
-    await route.fulfill({ json: { checkoutAvailable: false, results: [] } });
+    await route.fulfill({ json: { serverInfo: { name: "EachID" } } });
   });
   await page.goto("/docs");
   await page.getByRole("button", { name: "Developer guide" }).click();
@@ -96,20 +93,9 @@ test("mobile outline and public playground work without credentials", async ({
   await nav.getByRole("link", { name: "Playground" }).click();
   await expect(nav).toBeHidden();
   await expect(page.locator("#playground")).toBeInViewport();
-  const field = page.getByLabel("Query parameter q");
-  await field.fill("demo.xyz");
   expect(count).toBe(0);
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(page.locator(".playground")).toContainText(
-    '"checkoutAvailable": false',
-  );
-  await field.fill("demo.xyz/extra");
-  await expect(
-    page.getByRole("button", { name: "Send request" }),
-  ).toBeDisabled();
-  await expect(page.locator(".playground")).not.toContainText(
-    "checkoutAvailable",
-  );
+  await expect(page.locator(".playground")).toContainText('"name": "EachID"');
   expect(count).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,

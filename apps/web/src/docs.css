@@ -148,8 +148,7 @@
   left: 10px;
   background: var(--lime);
 }
-.guide-text code,
-.playground label code {
+.guide-text code {
   border: 1px solid #ffffff12;
   background: #ffffff08;
   color: #e0e3dd;
@@ -373,16 +372,18 @@
 .code-bar strong {
   color: var(--lime);
 }
-.guide-task p,
-.playground label {
+.guide-task p {
   display: block;
   margin: 10px 0 16px;
   color: #bcbec1;
   font-size: 15px;
   line-height: 1.65;
 }
+.playground .code-bar {
+  overflow-wrap: anywhere;
+}
 .playground form {
-  padding: 8px 18px 18px;
+  padding: 18px;
 }
 .guide-fields input {
   flex: 1;

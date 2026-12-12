@@ -9,8 +9,8 @@ export const Route = createFileRoute("/pricing")({
   head: () => {
     const head = publicHead(
       "/pricing",
-      "Pricing and Domain Registration · EachID",
-      "See what the EachID workspace includes, how to connect a domain and how first-year registration and annual renewals work.",
+      "Workspace Pricing · EachID",
+      "See what the EachID workspace includes and how to use your own domain for agent inboxes.",
       "/pricing.md",
     );
     return {
@@ -38,38 +38,38 @@ const offerings = [
     action: "Read the setup guide",
   },
   {
-    name: "Domain registration",
+    name: "Domain setup",
     Icon: Globe2,
-    status: "Varies by domain",
+    status: "Your own domain",
     description:
-      "Connect your own domain or check prices for a new one. EachID sets up domains purchased here automatically.",
+      "Keep your current mail provider. Connect a domain or subdomain you control and choose which addresses reach EachID.",
     features: [
       "Custom email addresses for agents",
-      "First-year price shown before checkout",
-      "Estimated annual renewal in USD",
-      "Automatic renewal off by default",
+      "Ownership verification with a TXT record",
+      "Per-address email forwarding",
+      "Multiple inboxes on the same domain",
     ],
     link: "/#domains",
-    action: "Explore domains",
+    action: "See how to connect",
   },
 ];
 
 const questions = [
   [
-    "Do I need to buy a domain?",
-    "No, you can connect one you already own. Every new agent needs an address on a verified domain. You can use the same domain for multiple agents.",
+    "Do I need my own domain?",
+    "Yes. Every new agent needs an address on a verified domain. You can use the same domain for multiple agents.",
   ],
   [
     "Can I keep my current mail provider?",
     "Yes. Verify your domain using a DNS TXT record, then forward the specific addresses you want to use with EachID. Your other addresses can keep receiving mail as usual.",
   ],
   [
-    "Where can I see the exact cost of a domain?",
-    "Choose Explore domains to check availability, first-year prices and estimated renewals without signing in. Prices can change. A search never places an order.",
+    "Can I use a subdomain?",
+    "Yes. Connect the exact hostname that comes after the @ sign. For research@mail.example.com, verify mail.example.com.",
   ],
   [
     "What can I try without signing in?",
-    "Check domain prices, read the developer guide or try the public API playground. Creating inboxes and reading private mail require workspace access.",
+    "Read the developer guide or try the public API playground. Creating inboxes and reading private mail require workspace access.",
   ],
 ];
 

@@ -3,7 +3,7 @@ import { domainToASCII } from "node:url";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { domains, domainOrders, identities } from "./schema";
+import { domains, identities } from "./schema";
 import { cloudflareApproval, finishApproval } from "./cloudflare-dns";
 import type { AppEnv, Database } from "./types";
 
@@ -158,17 +158,12 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
   const app = new Hono<AppEnv>();
   app.get("/", async (c) => {
     const rows = await db.select({
-      domain: domains, order: domainOrders.id,
+      domain: domains,
       mailboxCount: sql<number>`(select count(*)::int from ${identities} where ${identities.domainId} = ${domains.id})`,
     }).from(domains)
-      .leftJoin(domainOrders, and(
-        eq(domainOrders.workspaceId, domains.workspaceId),
-        eq(domainOrders.lockedDomain, domains.name),
-        eq(domainOrders.status, "registered"),
-      ))
       .where(eq(domains.workspaceId, c.get("workspaceId"))).orderBy(asc(domains.name));
-    return c.json(rows.map(({ domain, order, mailboxCount }) => ({
-      ...domainView(domain), automaticForwarding: Boolean(order), mailboxCount,
+    return c.json(rows.map(({ domain, mailboxCount }) => ({
+      ...domainView(domain), mailboxCount,
     })));
   });
 
@@ -180,12 +175,10 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     const owned = and(eq(domains.workspaceId, workspace), eq(domains.id, id.data));
     const result = await db.transaction(async (tx) => {
       // Lock before checking dependencies so simultaneous mailbox creation cannot
-      // slip between the check and removal. Never cascade into mail or orders.
+      // slip between the check and removal. Never cascade into mail.
       const [row] = await tx.select().from(domains).where(owned).for("update");
       if (!row) return "missing";
-      const [order] = await tx.select({ id: domainOrders.id }).from(domainOrders)
-        .where(and(eq(domainOrders.workspaceId, workspace), eq(domainOrders.lockedDomain, row.name)));
-      if (order || row.name === managedDomain) return "managed";
+      if (row.name === managedDomain) return "managed";
       const [used] = await tx.select({ id: identities.id }).from(identities)
         .where(eq(identities.domainId, row.id)).limit(1);
       if (used) return "used";
@@ -193,7 +186,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
       return "removed";
     });
     if (result === "missing") return c.json({ error: "Domain not found" }, 404);
-    if (result === "managed") return c.json({ error: "Domains managed or being registered by EachID cannot be removed." }, 409);
+    if (result === "managed") return c.json({ error: "The reserved inbox domain cannot be removed." }, 409);
     if (result === "used") return c.json({ error: "This domain still has mailboxes. Remove them before disconnecting it." }, 409);
     return c.body(null, 204);
   });
@@ -212,7 +205,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     if (created) return c.json(domainView(created), 201);
     const [existing] = await db.select().from(domains)
       .where(and(eq(domains.workspaceId, workspaceId), eq(domains.name, name)));
-    if (!existing) return c.json({ error: "Domain changed; retry registration" }, 409);
+    if (!existing) return c.json({ error: "Domain changed; retry the connection" }, 409);
     return c.json(domainView(existing));
   });
 

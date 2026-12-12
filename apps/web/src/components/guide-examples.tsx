@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { Tabs } from "radix-ui";
 import { Globe2, KeyRound, Play, Unplug } from "lucide-react";
 import type { Sample } from "../../compile-guide";
-import { shopTlds } from "@eachid/contracts";
 import { CopyButton } from "./agent-setup";
 import { withIntegrationMarks } from "./integration-name";
 
@@ -79,9 +78,9 @@ export function DomainPrompt() {
       (domain || "my existing email domain") +
       " to EachID. Confirm the exact hostname and desired address with me first.",
     "Read https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and https://eachid.dev/developer.md. Reuse or add one MCP server at https://api.eachid.dev/mcp. Let me sign in and approve domains:write. Never ask for passwords or tokens.",
-    "Use prepare_domain and show me the exact TXT record, host and value before any DNS changes. Ask for approval or walk me through adding it at my DNS provider. Preserve all existing records including MX, SPF, DKIM and DMARC. Do not transfer or buy a domain or change nameservers.",
+    "Use prepare_domain and show me the exact TXT record, host and value before any DNS changes. Ask for approval or walk me through adding it at my DNS provider. Preserve all existing records including MX, SPF, DKIM and DMARC. Leave nameservers unchanged.",
     "After propagation, use verify_domain. If verification fails, stop and explain what to check. Leave the TXT record in place.",
-    "Only if I confirm the agent name and address, request inboxes:write and use create_agent with a fresh UUID idempotencyKey. Reuse it on retries. Check routingStatus and guide me through forwarding just that address to the returned forwardingAddress if required. Ask me to test delivery. Do not read my email.",
+    "Only if I confirm the agent name and address, request inboxes:write and use create_agent with a fresh UUID idempotencyKey. Reuse it on retries. Guide me through forwarding just that address to the returned forwardingAddress. Ask me to test delivery. Do not read my email.",
   ].join("\n\n");
   return (
     <div className="guide-task">
@@ -119,25 +118,14 @@ export function DomainPrompt() {
 }
 
 export function Playground() {
-  const [input, setInput] = useState("orbitcrew");
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<{ status: string; body: string }>();
-  const q = input.trim().toLowerCase();
-  const [name, tld, ...extra] = q.split(".");
-  const valid =
-    /^(?!xn--)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name) &&
-    !extra.length &&
-    (tld === undefined || shopTlds.some((item) => item === tld));
-  const path = "/v1/domain-shop/search";
-  const url =
-    "https://api.eachid.dev" +
-    path +
-    "?q=" +
-    encodeURIComponent(valid ? q : "");
+  const path = "/.well-known/mcp/server-card.json";
+  const url = "https://api.eachid.dev" + path;
   const command = "curl '" + url + "'";
   async function send(e: FormEvent) {
     e.preventDefault();
-    if (!valid || loading) return;
+    if (loading) return;
     setLoading(true);
     setResponse(undefined);
     const start = performance.now();
@@ -174,31 +162,10 @@ export function Playground() {
         {path}
       </div>
       <form onSubmit={send}>
-        <label htmlFor="lookup">
-          Query parameter <code>q</code>
-        </label>
-        <div className="guide-fields">
-          <input
-            id="lookup"
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              setResponse(undefined);
-            }}
-            disabled={loading}
-            aria-invalid={!valid}
-            spellCheck={false}
-          />
-          <button className="primary" disabled={!valid || loading}>
-            <Play size={15} />
-            {loading ? "Sending…" : "Send request"}
-          </button>
-        </div>
-        {!valid && (
-          <small role="alert">
-            Enter a name with no extension or use {shopTlds.join(", ")}.
-          </small>
-        )}
+        <button className="primary" disabled={loading}>
+          <Play size={15} />
+          {loading ? "Sending…" : "Send request"}
+        </button>
       </form>
       <div className="code-bar">
         cURL
@@ -206,7 +173,6 @@ export function Playground() {
           label="Copy cURL example"
           className="snippet-copy"
           value={command}
-          disabled={!valid}
         />
       </div>
       <pre tabIndex={0}>{command}</pre>

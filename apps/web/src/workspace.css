@@ -225,8 +225,7 @@ html:has(.ws-shell) {
   gap: 20px;
   align-items: start;
 }
-.ws-sections:has(.ws-collection:only-child),
-.ws-sections:has(.domain-tabs [aria-pressed="true"]:last-child) {
+.ws-sections:has(.ws-collection:only-child) {
   grid-template-columns: minmax(0, 1fr);
 }
 .ws-card,
@@ -347,26 +346,7 @@ html:has(.ws-shell) {
   border-radius: 5px;
   margin-top: 10px;
 }
-.ws-card .domain-tabs,
-.ws-card .domain-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-block: 12px;
-}
-.ws-card .domain-tabs .secondary {
-  padding: 8px 11px;
-  font-size: 13px;
-}
-.ws-card .domain-tabs [aria-pressed="true"] {
-  color: var(--green);
-  border-color: var(--green);
-  background: var(--highlight);
-}
-.ws-card .dns-setup,
-.ws-card .registration,
-.ws-card .domain-order {
+.ws-card .dns-setup {
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -386,25 +366,6 @@ html:has(.ws-shell) {
 .ws-card .dns-setup summary {
   cursor: pointer;
   font-size: 13px;
-}
-.ws-card .copy-field,
-.ws-card .terms a {
-  color: var(--green);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.ws-card .copy-field {
-  background: transparent;
-  border: 0;
-  font-size: 12px;
-  margin-inline: 4px;
-}
-.ws-card .registration-fields {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-}
-.ws-card .registration-fields .terms,
-.ws-card .registration-fields .domain-actions {
-  grid-column: 1 / -1;
 }
 .ws-card .ws-empty {
   text-align: center;
@@ -695,16 +656,11 @@ html:has(.ws-shell) {
 .ws-domains .ws-sections {grid-template-columns:minmax(0,1fr)}
 .ws-domains .ws-editor {
   display:grid;
-  grid-template-columns:1fr auto;
-  align-items:center;
+  grid-template-columns:minmax(0,1fr);
   gap:18px;
 }
-.ws-domains .ws-editor > :not(.ws-card-heading, .domain-tabs) {grid-column:1 / -1}
 .ws-domains .ws-editor .ws-card-heading {border:none;padding:0;margin:0;justify-content:flex-start}
 .ws-domains .ws-editor .ws-card-heading svg {order:-1}
-.ws-domains .domain-tabs {background:var(--bg);padding:4px;gap:3px;margin:0;border-radius:9px;width:fit-content}
-.ws-domains .domain-tabs .secondary {background:none;border:0;min-height:33px;padding:7px 13px;font-size:13px;color:var(--muted)}
-.ws-domains .domain-tabs .secondary[aria-pressed="true"] {color:var(--lime);background:var(--hover);box-shadow:inset 0 0 0 1px #ffffff0a}
 .ws-domains .ws-editor > .workspace-form {
   margin:0;
   display:grid;
@@ -775,8 +731,7 @@ html:has(.ws-shell) {
 }
 @media(max-width:740px){
   .ws-domains .ws-editor,.ws-domains .ws-editor > .workspace-form {grid-template-columns:minmax(0,1fr)}
-  .ws-domains .ws-editor > .workspace-form button,.ws-domains .domain-tabs,.dns-check .primary {width:100%}
-  .ws-domains .domain-tabs .secondary {flex:1;padding-inline:5px}
+  .ws-domains .ws-editor > .workspace-form button,.dns-check .primary {width:100%}
   .domain-label {min-width:0}
   .domain-controls {width:100%;margin:0;gap:5px}
   .ws-domains .domain-controls .secondary {padding:7px 9px}

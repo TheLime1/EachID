@@ -5,7 +5,6 @@ import type { FormEvent } from "react";
 import { workspaceRequest } from "@eachid/sdk";
 import type { TokenProvider } from "@eachid/sdk";
 import { Globe2, Inbox, KeyRound, Plus } from "lucide-react";
-import { DomainStore, OrderStatus } from "./domain-store";
 import type { Identity } from "./workspace-overview";
 import { ColorPicker } from "./agent-tag";
 import { LoginFields, type AccountEntry } from "./vault";
@@ -19,8 +18,6 @@ type EditorProps = {
   getToken: TokenProvider;
   domain?: string;
   verifiedDomains?: string[];
-  buy?: string;
-  order?: string;
   onSaved: () => Promise<void>;
 };
 
@@ -32,13 +29,10 @@ export function WorkspaceEditor({
   getToken,
   domain,
   verifiedDomains,
-  buy,
-  order,
   onSaved,
 }: EditorProps) {
   const Icon = formIcons[view];
   const [formVersion, setFormVersion] = useState(0);
-  const [domainTab, setDomainTab] = useState<"bring" | "buy">(buy ? "buy" : "bring");
   const canCreate = !!verifiedDomains?.length;
   const initialDomain = domain && verifiedDomains?.includes(domain) ? domain : verifiedDomains?.[0];
   const createAttempt = useRef<{
@@ -89,23 +83,8 @@ export function WorkspaceEditor({
           undefined,
           createAttempt.current.key,
         );
-        if (identity.routingStatus !== "retry_needed" && identity.routingStatus !== "setup_required")
-          createAttempt.current = null;
-        const routing = {
-          ready:
-            "Forwarding was configured automatically. Send a test message to check delivery.",
-          customer_managed:
-            "At your mail provider, forward this address to the destination below.",
-          setup_required:
-            "Forwarding needs setup. Check the domain's mail settings before sending mail.",
-          retry_needed:
-            "We couldn’t confirm forwarding. Retry with the same details.",
-        };
-        setNotice(
-          identity.email +
-            " is in your workspace. " +
-            (identity.routingStatus ? routing[identity.routingStatus] : ""),
-        );
+        createAttempt.current = null;
+        setNotice(identity.email + " is in your workspace. At your mail provider, forward this address to the destination below.");
       } else {
         if (view === "Vault") {
           const service = accountService(String(values.service));
@@ -146,41 +125,13 @@ export function WorkspaceEditor({
             ? "Create an agent"
             : view === "Vault"
               ? "Save a login"
-              : "Add a domain"}
+              : "Connect your domain"}
         </h2>
         <Icon size={20} />
       </div>
-      {view === "Domains" && (
-        <>
-          {order && (
-            <OrderStatus api={api} getToken={getToken} orderId={order} />
-          )}
-          <div className="domain-tabs" role="group" aria-label="Domain options">
-            <button
-              type="button"
-              className="secondary"
-              aria-pressed={domainTab === "bring"}
-              onClick={() => setDomainTab("bring")}
-            >
-              Connect existing
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              aria-pressed={domainTab === "buy"}
-              onClick={() => setDomainTab("buy")}
-            >
-              Buy a domain
-            </button>
-          </div>
-          {domainTab === "buy" ? (
-            <DomainStore api={api} getToken={getToken} initial={buy} />
-          ) : null}
-        </>
-      )}
       {view === "Agents" && !canCreate && verifiedDomains && (
         <>
-          <p>Connect a domain you own or buy one through EachID before creating an inbox.</p>
+          <p>Connect and verify a domain you control before creating an inbox.</p>
           <Link className="primary" to="/workspace" search={{ view: "Domains" }}>
             Set up a domain
           </Link>
@@ -190,7 +141,7 @@ export function WorkspaceEditor({
         <p>Create a mailbox before saving your first login.</p>
         <Link className="primary" to="/workspace" search={{ view:"Agents" }}>Create a mailbox</Link>
       </>}
-      {(view !== "Domains" || domainTab === "bring") && (view !== "Agents" || canCreate) && (view !== "Vault" || mailboxes.length>0) && (
+      {(view !== "Agents" || canCreate) && (view !== "Vault" || mailboxes.length>0) && (
         <form
           key={view+formVersion}
           className="workspace-form"
@@ -235,7 +186,7 @@ export function WorkspaceEditor({
           <button type="submit" className="primary" disabled={saving}>
             <Plus size={16} />
             {view === "Domains"
-              ? "Add domain"
+              ? "Connect domain"
               : view === "Agents"
                 ? "Create agent"
                 : "Save login"}

@@ -11,11 +11,6 @@ export type Identity = {
   agent: string;
   color?: InboxColor;
   forwardingAddress?: string | null;
-  routingStatus?:
-    | "ready"
-    | "customer_managed"
-    | "setup_required"
-    | "retry_needed";
 };
 
 export type Message = {

@@ -335,7 +335,7 @@ export const posts: Post[] = [
         heading: "Price a complete month",
         paragraphs: [
           "Consider a workload with ten long-lived accounts, 40 incoming messages per account each month, one owned domain and no replies. Write down 10 active inboxes, 400 inbound messages, zero sends and one domain. If each job checks for mail every 10 minutes around the clock, that’s 43,200 checks in 30 days for one shared polling loop. Ten separate loops would make 432,000 checks.",
-          "Check which of those units a vendor bills or rate-limits. Include any required plan for custom domains, annual domain renewal divided by 12, webhook hosting and time spent operating the integration. Count the AI client subscription separately. Having an assistant subscription doesn’t establish what a mail provider will charge.",
+          "Check which of those units a vendor bills or rate-limits. Include any required plan for custom domains, webhook hosting and time spent operating the integration. Count the AI client subscription separately. Having an assistant subscription doesn’t establish what a mail provider will charge.",
           "EachID hasn’t published workspace rates yet. Keep that cell unknown in your comparison. Treating an unpublished rate as zero can reverse the outcome of the exercise.",
         ],
       },
@@ -378,14 +378,14 @@ export const posts: Post[] = [
       {
         heading: "Choose a name you can keep",
         paragraphs: [
-          "A durable address like qa@example.com can survive a change in model, worker or mail provider. Decide who controls the registrar account, who will receive renewal reminders and which addresses should be visible to agents. Keep the registrar contact outside the domain it protects.",
-          "Connect a domain you already own or search for a new one without signing in. EachID shows the first-year price and estimated annual renewal. For domains purchased through EachID, we verify ownership and configure forwarding automatically when you create an inbox. Check checkout availability separately. Renewal estimates can change and automatic renewal is off.",
+          "A durable address like qa@example.com can survive a change in model, worker or mail provider. Decide who controls DNS and which addresses should be visible to agents.",
+          "A subdomain like mail.example.com can keep agent addresses separate from employee mail. You can also forward selected addresses on the main domain without changing where other mail goes.",
         ],
       },
       {
         heading: "Verify ownership and delivery separately",
         paragraphs: [
-          "If you already own your domain, open Domains, choose Connect your domain and enter the hostname. Publish the exact TXT record shown in the setup screen. Check whether your DNS provider appends the zone name automatically. A record accidentally saved under example.com.example.com won’t verify.",
+          "Open Domains, enter a hostname you control and select Connect domain. Publish the exact TXT record shown in the setup screen. Check whether your DNS provider appends the zone name automatically. A record accidentally saved under example.com.example.com won’t verify.",
           "Choose Verify DNS and keep the record published. An authorized MCP client can prepare and verify the record with prepare_domain and verify_domain. Neither step routes an incoming message.",
           "In Agents, create the custom inbox and copy its forwarding destination. Set up forwarding for that exact address at your existing mail provider. Complete any destination verification it requires. Avoid replacing domain-wide mail records for an alias pilot.",
         ],
@@ -417,7 +417,7 @@ export const posts: Post[] = [
     ],
     sources: [
       ["Domain setup and API sequence", "/developer.md"],
-      ["Domain pricing", "/pricing"],
+      ["Connect a domain", "/docs#verify-a-domain"],
     ],
     related: ["eachid-vs-cloudflare-email-routing", "connect-codex-to-eachid"],
   },

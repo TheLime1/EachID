@@ -12,7 +12,6 @@ import { agentAccountRoutes } from "./agent-accounts";
 import { mcpRoutes, type McpAuth } from "./documentation-mcp";
 import { siteBot } from "./web-bot-auth";
 import { documentationAgentRoutes } from "./documentation-a2a";
-import { domainShop, type Shop } from "./domain-shop";
 import {
   domains,
   agentAllocations,
@@ -36,7 +35,6 @@ type Dependencies = {
   frontendOrigin?: string;
   kek: CryptoKey;
   ingestSecret: string;
-  shop?: Shop;
   entri?: { applicationId: string; secret: string };
 };
 
@@ -126,7 +124,6 @@ export function createApp({
   frontendOrigin,
   kek,
   ingestSecret,
-  shop = { enabled: false },
   entri,
 }: Dependencies) {
   if (ingestSecret.length < 32)
@@ -191,9 +188,6 @@ export function createApp({
   app.get("/web-bot-auth/directory", bot.directoryResponse);
   app.route("/", documentationAgentRoutes(bot.readBlog));
   app.route("/", agentAccountRoutes(db));
-  const shopping = domainShop(db,kek,shop);
-  app.route("/", shopping.webhook);
-  app.route("/v1/domain-shop", shopping.search);
   app.all("/v1/*", async (c) => {
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);
@@ -236,7 +230,6 @@ export function createApp({
     await next();
   });
   workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri, kek));
-  workspaceApi.route("/v1/domain-shop", shopping.api);
 
   workspaceApi.post("/v1/agents", async (c) => {
     if (!c.get("isPersonal")) return c.json({ error: "Use your personal workspace" }, 403);
@@ -273,7 +266,7 @@ export function createApp({
       return c.json({ error: "Choose a verified domain in your workspace" }, 422);
 
     const result = await db.transaction(async (tx) => {
-      // Keep verification and per-domain forwarding changes serialized until commit.
+      // Hold verification stable until the mailbox is committed.
       const [domain] = await tx.select({ id: domains.id }).from(domains)
         .where(and(eq(domains.workspaceId, workspaceId), eq(domains.name, host), isNotNull(domains.verifiedAt)))
         .for("update");
@@ -296,7 +289,6 @@ export function createApp({
           created = false;
         }
       }
-      const scope = and(eq(identities.workspaceId, workspaceId), eq(identities.domainId, domain.id));
       let row;
       if (!created) {
         [row] = await tx.select(identityView).from(identities)
@@ -309,19 +301,9 @@ export function createApp({
           .values({ ...data, id, workspaceId, domainId: domain.id })
           .onConflictDoNothing({ target: [identities.domainId, identities.email] })
           .returning(identityView);
-        if (!row) {
-          if (requestKey || !await shopping.purchase(workspaceId, host, tx))
-            throw new HTTPException(409, { message: "Address already in use" });
-          // Repeating an identical purchased-domain request retries forwarding.
-          [row] = await tx.select(identityView).from(identities)
-            .where(and(scope, eq(identities.email, data.email))).for("update");
-          if (!row || row.name !== data.name || row.agent !== data.agent)
-            throw new HTTPException(409, { message: "Address already in use" });
-          created = false;
-        }
+        if (!row) throw new HTTPException(409, { message: "Address already in use" });
       }
-      const routingStatus = await shopping.configureInbox(workspaceId, row.email, row.id, "add", tx);
-      return { created, inbox: { ...row, routingStatus } };
+      return { created, inbox: row };
     });
     return c.json(result.inbox, result.created ? 201 : 200);
   }
@@ -351,10 +333,6 @@ export function createApp({
       const [linked] = await tx.select({ id: vaultEntries.id }).from(vaultEntries)
         .where(and(eq(vaultEntries.workspaceId, workspaceId), eq(vaultEntries.identityId, row.id))).limit(1);
       if (linked) throw new HTTPException(409, { message: "Remove linked Vault accounts before deleting this mailbox" });
-      if(row.domainId) {
-        const state=await shopping.configureInbox(workspaceId,row.email,row.id,"remove",tx);
-        if(state==="retry_needed" || state==="setup_required") throw new HTTPException(503,{message:"Could not disconnect forwarding; retry deletion"});
-      }
       await tx.delete(identities).where(owned);
       return true;
     });
@@ -435,7 +413,7 @@ export function createApp({
     // Hold both rows until commit so inbox deletion or domain revocation cannot race acceptance.
     const status = await db.transaction(async (tx) => {
       const [managed] = data.recipient.endsWith("@" + managedDomain) ? await tx
-        .select({ id: identities.id, workspaceId: identities.workspaceId, domain:sql<null>`null`,challenge:sql<null>`null` })
+        .select({ id: identities.id, workspaceId: identities.workspaceId })
         .from(identities)
         .where(and(eq(identities.email, data.recipient), isNull(identities.domainId)))
         .for("share") : [];
@@ -451,7 +429,7 @@ export function createApp({
       const forwardedMatch = aliasId ? and(eq(identities.id, aliasId),
         sql`not exists (select 1 from identities as literal where literal.email = ${data.recipient} and literal.id <> ${identities.id})`) : undefined;
       const [identity] = managed ? [managed] : await tx
-        .select({ id: identities.id, workspaceId: identities.workspaceId, domain:domains.name, challenge:domains.challenge })
+        .select({ id: identities.id, workspaceId: identities.workspaceId })
         .from(identities)
         .innerJoin(domains, and(eq(domains.id, identities.domainId), eq(domains.workspaceId, identities.workspaceId)))
         .where(
@@ -462,8 +440,6 @@ export function createApp({
         )
         .for("share");
       if (!identity) return 404;
-      if (identity.domain && identity.challenge && !await shopping.canDeliver(identity.workspaceId,identity.domain,
-        identity.challenge,tx)) return 404;
       const id = crypto.randomUUID();
       const envelope = await encryptValue(
         kek,

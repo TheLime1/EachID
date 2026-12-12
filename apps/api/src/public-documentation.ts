@@ -7,7 +7,7 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
   ["overview", [
     "# EachID developer guide",
     "One assistant can manage many mailboxes. Prefer reusing an appropriate address across services. A second saved login for the same service requires another mailbox. Use list_identities and, with vault:save consent, check_account_mailboxes to compare linkedMailboxIds. Use save_account only with protected secret inputs or save in the dashboard. Never paste passwords into chat.",
-    "Sign in to open your personal workspace. Connect your domain or buy one through EachID. Under Agents, choose an agent name, a mailbox name and a verified domain. The API equivalent is POST /v1/agents with name and email fields and a workspace session token.",
+    "Sign in to open your personal workspace. Connect a domain you control and verify it with a DNS TXT record. Under Agents, choose an agent name, a mailbox name and a verified domain. The API equivalent is POST /v1/agents with name and email fields and a workspace session token.",
     "Read the developer guide at https://eachid.dev/docs. The machine-readable REST reference is at https://eachid.dev/openapi.json.",
     "Connect once to https://api.eachid.dev/mcp. Call get_documentation with topic skill for setup. Approve workspace access when prompted.",
     "For an expected signup, use search_messages to select one message. Pass its id to get_otp or get_verification_link for only the code or HTTPS URL. Both require mail:read. Verify the destination before use.",
@@ -21,11 +21,10 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
   ].join("\n\n")],
   ["domains", [
     "# Verify a domain",
-    "For a custom domain, register the exact inbox hostname through POST /v1/domains with a JSON name field.",
+    "Connect a domain you control by submitting the exact inbox hostname through POST /v1/domains with a JSON name field.",
     "In Domains, the owner can approve Add TXT in Cloudflare when available. For Namecheap, open Advanced DNS and add a TXT Record under Host Records using the relative host and value. Keep existing records. Call POST /v1/domains/{id}/verify once the record propagates. Keep the TXT record in place.",
-    "To remove an unused connected domain, including a pending one, confirm Remove domain in the dashboard. This leaves the registration and external DNS unchanged.",
+    "To remove an unused connected domain, including a pending one, confirm Remove domain in the dashboard. This leaves external DNS unchanged.",
     "GET /v1/domains/{id}/setup returns the authoritative DNS provider, settings URL and relative TXT host. The authenticated workspace MCP tools prepare_domain and verify_domain implement the same workflow. After verifying, create the exact inbox identity and forward its address at the existing mail provider to the returned forwardingAddress.",
-    "Search first-year offers with GET /v1/domain-shop/search?q=coolagent. No sign-in is needed to check prices. Search returns current availability, prices in USD cents, and whether checkout is available. Purchasing requires a signed-in checkout. EachID verifies purchased domains and configures forwarding automatically when you create inboxes.",
   ].join("\n\n")],
   ["openapi", JSON.stringify(openapi)],
   ["skill", readFileSync(new URL("../../../skills/eachid/SKILL.md", import.meta.url), "utf8")],

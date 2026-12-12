@@ -36,7 +36,7 @@ test("public navigation avoids sign-in and the explicit sign-in link leads to Cl
   await expect(page.getByText("Atlas Studio")).toHaveCount(0);
 });
 
-test("public domain search and API reference work on mobile", async ({
+test("domain connection guide and API reference work on mobile", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -45,38 +45,10 @@ test("public domain search and API reference work on mobile", async ({
   await page.goto("/");
   await page.getByRole("link", { name: /Agent domains/ }).click();
   await expect(page).toHaveURL(/#domains$/);
-  const domain = page.getByLabel("Find a new domain");
-  let searches = 0;
-  await page.route("**/v1/domain-shop/search?*", async (route) => {
-    searches++;
-    const req = route.request();
-    expect(req.headers().authorization).toBeUndefined();
-    const query = new URL(req.url()).searchParams.get("q");
-    if (query === "busy") return route.fulfill({ status: 429 });
-    await route.fulfill({ json: {
-      checkoutAvailable: false,
-      results: query === "studio.xyz" ? [{domain:query, retailCents:423, renewalCents:784}] : [],
-    } });
-  });
-  await domain.fill("Studio.XYZ");
-  expect(searches).toBe(0);
-  await page.getByRole("button", { name: "Check", exact: true }).click();
-  await expect(page.getByText("studio.xyz", { exact: true })).toBeVisible();
-  await expect(page.getByText("$4.23 first year")).toBeVisible();
-  await expect(page.getByText("Est. renewal $7.84/yr")).toBeVisible();
-  await expect(page.getByText(/Registration is currently closed/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
-  await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
-  await domain.fill("unavailable");
-  await domain.press("Enter");
-  await expect(page.getByText(/No matching offers/)).toBeVisible();
-  await expect(page.getByText("$4.23 first year")).toHaveCount(0);
-  await domain.fill("busy");
-  await domain.press("Enter");
-  await expect(page.getByText(/Too many searches/)).toBeVisible();
-  await domain.fill("https://example.org/path");
-  await expect(domain).toHaveAttribute("aria-invalid", "true");
-  expect(searches).toBe(3);
+  const domains = page.locator("#domains");
+  await expect(domains.locator("input, form")).toHaveCount(0);
+  await expect(domains.getByRole("listitem")).toHaveCount(3);
+  await expect(domains.getByRole("link")).toHaveAttribute("href", "/docs#verify-a-domain");
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByRole("link", { name: "Docs", exact: true }).click();
   await expect(page).toHaveURL(/\/docs$/);
@@ -95,23 +67,23 @@ test("mobile pricing and domain information are public", async ({ page }) => {
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Pricing" })
     .click();
-  await expect(page).toHaveTitle("Pricing and Domain Registration · EachID");
+  await expect(page).toHaveTitle("Workspace Pricing · EachID");
   await expect(
     page.getByRole("heading", { level: 1, name: "Pricing" }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
-  await expect(page.getByText("Varies by domain")).toBeVisible();
+  await expect(page.getByText("Your own domain")).toBeVisible();
   await expect(page.getByText("To be announced")).toBeVisible();
   await expect(page.getByRole("link", { name: "Read the setup guide" })).toHaveAttribute("href", "/docs");
-  await page.getByText("Do I need to buy a domain?").click();
+  await page.getByText("Do I need my own domain?").click();
   await expect(page.getByText(/Every new agent needs/)).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Every new agent needs/)).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );
-  await page.getByRole("link", { name: "Explore domains" }).click();
+  await page.getByRole("link", { name: "See how to connect" }).click();
   await expect(page).toHaveURL(/\/#domains$/);
   await expect(page.locator("#domains")).toBeInViewport();
   await page.getByRole("button", { name: "Open menu" }).click();

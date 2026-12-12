@@ -81,11 +81,11 @@ const tools = {
   },
   create_agent: {
     description:
-      "Create a mailbox on a verified domain. Consider an existing mailbox first. Use a new UUID per mailbox, reuse it on retries and check routingStatus.",
+      "Create a mailbox on a verified domain. Consider an existing mailbox first. Use a new UUID per mailbox, reuse it on retries and forward the address to the returned forwardingAddress.",
     scope: "inboxes:write",
     schema: z.strictObject({
       name,
-      email: z.email().max(254).describe("New inbox address on a connected or purchased domain"),
+      email: z.email().max(254).describe("New inbox address on a verified domain you control"),
       color: color.optional(),
       idempotencyKey: z.uuid(),
     }),
@@ -114,7 +114,7 @@ const tools = {
   },
   prepare_domain: {
     description:
-      "Create or retrieve a domain claim and its DNS setup instructions. Does not buy a domain or edit DNS.",
+      "Create or retrieve a domain claim and its DNS setup instructions. Does not edit DNS.",
     scope: "domains:write",
     schema: z.strictObject({ name: z.string().trim().min(1).max(253) }),
   },

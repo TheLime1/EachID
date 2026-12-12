@@ -48,8 +48,6 @@ type Section = keyof typeof sections;
 type WorkspaceSearch = {
   view: Section;
   inbox?: string;
-  order?: string;
-  buy?: string;
   domain?: string;
 };
 function isSection(value: unknown): value is Section {
@@ -76,16 +74,6 @@ export const Route = createFileRoute("/workspace")({
       /^[a-z0-9.-]+$/i.test(s.domain)
     ) {
       search.domain = s.domain;
-    }
-    if (
-      s.view === "Domains" &&
-      typeof s.order === "string" &&
-      /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s.order)
-    ) {
-      search.order = s.order;
-    }
-    if (s.view === "Domains" && typeof s.buy === "string" && /^[a-z0-9.-]{1,67}$/i.test(s.buy)) {
-      search.buy = s.buy;
     }
     if (s.view === "Messages" && typeof s.inbox === "string" && s.inbox) {
       search.inbox = s.inbox;
@@ -192,7 +180,7 @@ function DeveloperWorkspace() {
 }
 function WorkspaceLayout() {
   const { getToken } = useAuth();
-  const { view, inbox, domain, buy } = Route.useSearch();
+  const { view, inbox, domain } = Route.useSearch();
   const navigate = Route.useNavigate();
   const inboxes = useQuery({
     queryKey: ["inboxes"],
@@ -253,7 +241,7 @@ function WorkspaceLayout() {
             }
           />
         ) : (
-          <Panel key={[view, domain, buy].join(":")} view={view} inboxes={inboxes} />
+          <Panel key={[view, domain].join(":")} view={view} inboxes={inboxes} />
         )}
       </div>
     </div>
@@ -275,7 +263,7 @@ function Panel({
   inboxes: UseQueryResult<Identity[]>;
 }) {
   const client = useQueryClient();
-  const { order, domain, buy } = Route.useSearch();
+  const { domain } = Route.useSearch();
   const { getToken } = useAuth();
   const call = <T,>(path: string, method = "GET", body?: unknown) =>
     workspaceRequest<T>(api, getToken, path, method, body);
@@ -359,9 +347,7 @@ function Panel({
             api={api}
             getToken={getToken}
             domain={domain}
-            buy={buy}
             verifiedDomains={domains.data?.filter((d) => d.verifiedAt).map((d) => d.name)}
-            order={order}
             onSaved={async () => {
               await queries[view].refetch();
               if (view === "Agents")
@@ -406,7 +392,7 @@ function Panel({
                     <DirectoryTag agent={i} />
                     <p className="ws-address">{i.email}</p>
                     {i.agent !== i.name && <p>Agent label · {i.agent}</p>}
-                    {i.forwardingAddress && !domains.data?.some((d) => d.automaticForwarding && i.email.endsWith("@" + d.name)) && (
+                    {i.forwardingAddress && (
                       <p>
                         Forwarding destination for <strong>{i.email}</strong>
                         {" · "}
