@@ -1,4 +1,6 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { clerkInstrumentHandler, clerkInstrumentServer, toClerkAuthInfo } from "@clerk/mcp-tools/hono";
+import { submitFeedbackTool, type SubmitFeedbackToolOptions } from "@clerk/mcp-tools/tools";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
   CallToolRequestSchema,
@@ -26,21 +28,24 @@ import { callWorkspaceTool, type Dispatch } from "./mcp-tools";
 export type McpAuth = {
   issuer: string;
   resource: string;
+  telemetry?: Pick<SubmitFeedbackToolOptions, "secretKey" | "fetch">;
   verify: (
     token: string,
     audience: string,
-  ) => Promise<{ userId: string; scopes: string[] } | null>;
+  ) => Promise<{ userId: string; scopes: string[]; clientId: string; id: string } | null>;
 };
-type Grant = { userId: string; scope: Scope };
+type Grant = { userId: string; scope: Scope | null };
 const tools = card.tools.map((tool) => ToolSchema.parse(tool));
 
-function createServer(dispatch: Dispatch, grant?: Grant) {
+function createServer(dispatch: Dispatch, feedback?: ReturnType<typeof submitFeedbackTool>[2], grant?: Grant) {
   const server = new Server(card.serverInfo, {
     capabilities: card.capabilities,
     instructions: workspaceInstructions,
   });
+  // This low-level SDK server publishes its own tool list and validates every call.
+  clerkInstrumentServer(server, { tools: false });
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
     const name = params.name;
     if (!isTool(name))
       throw new McpError(ErrorCode.InvalidParams, "Unknown tool");
@@ -61,6 +66,13 @@ function createServer(dispatch: Dispatch, grant?: Grant) {
         ErrorCode.InvalidRequest,
         "Workspace authorization required",
       );
+    if (name === "submit_feedback") {
+      const input = mcpTools.submit_feedback.schema.safeParse(params.arguments);
+      if (!input.success) throw new McpError(ErrorCode.InvalidParams, "Invalid feedback");
+      if (!feedback || !extra.authInfo)
+        throw new McpError(ErrorCode.InternalError, "Feedback is unavailable");
+      return feedback(input.data, extra);
+    }
     return callWorkspaceTool(
       dispatch,
       grant.userId,
@@ -99,6 +111,9 @@ export function mcpRoutes(
   const resource = auth?.resource ?? mcpUrl;
   const metadataPath = "/.well-known/oauth-protected-resource/mcp";
   const metadataUrl = new URL(metadataPath, resource).href;
+  const feedback = auth?.telemetry && submitFeedbackTool({
+    ...auth.telemetry, server: card.serverInfo,
+  })[2];
   const metadata = {
     resource,
     resource_name: "EachID",
@@ -129,7 +144,7 @@ export function mcpRoutes(
     "/mcp",
     cors({
       origin: (origin) => (origins.includes(origin) ? origin : null),
-      allowMethods: ["POST", "OPTIONS"],
+      allowMethods: ["GET", "POST", "OPTIONS"],
       allowHeaders: [
         "Authorization",
         "Accept",
@@ -143,13 +158,14 @@ export function mcpRoutes(
       exposeHeaders: ["WWW-Authenticate", "MCP-Protocol-Version"],
     }),
   );
-  app.post("/mcp", async (c) => {
-    const raw = await c.req.arrayBuffer();
-    if (raw.byteLength > 32768)
+  app.on(["POST", "GET"], "/mcp", async (c) => {
+    const get = c.req.method === "GET";
+    const raw = get ? null : await c.req.arrayBuffer();
+    if (raw && raw.byteLength > 32768)
       return c.json({ error: "Request too large" }, 413);
     let body;
     try {
-      body = JSON.parse(new TextDecoder().decode(raw));
+      body = raw && JSON.parse(new TextDecoder().decode(raw));
     } catch {
       return c.json(
         {
@@ -162,7 +178,6 @@ export function mcpRoutes(
     }
     if (Array.isArray(body))
       return c.json({ error: "Send one request at a time" }, 400);
-    let grant: Grant | undefined;
     const name = body?.method === "tools/call" ? body.params?.name : undefined;
     // Some clients start OAuth only after a 401 on initialize. Keep default
     // discovery public and never let a connection preference set a tool's scope.
@@ -174,43 +189,53 @@ export function mcpRoutes(
       : isTool(name)
         ? mcpTools[name].scope
         : null;
-    if (scope) {
-      const token = /^Bearer (\S+)$/i.exec(
-        c.req.header("Authorization") ?? "",
-      )?.[1];
-      const user = token && auth ? await auth.verify(token, resource) : null;
-      if (!user || !user.scopes.includes(scope)) {
-        const error = user
-          ? "insufficient_scope"
-          : token
-            ? "invalid_token"
-            : null;
-        // Offer the same bundle for startup, first tool use and upgrading a partial grant.
-        // The scope check above still enforces only the permission for this operation.
-        c.header(
-          "WWW-Authenticate",
-          `Bearer resource_metadata="${metadataUrl}", scope="${scopes.join(" ")}"` +
-            (error ? `, error="${error}"` : ""),
-        );
-        return c.json(
-          { error: error ?? "Sign in to EachID" },
-          user ? 403 : 401,
-        );
+    const handle = clerkInstrumentHandler(async (request, { authInfo }) => {
+      // This stateless server has no GET event stream. Challenge unauthenticated
+      // probes first, then tell authenticated callers which transport is supported.
+      if (get) return new Response(null, { status: 405, headers: { Allow: "POST, OPTIONS" } });
+      const userId = authInfo?.extra?.userId;
+      const grant = typeof userId === "string" && (!scope || authInfo?.scopes.includes(scope))
+        ? { userId, scope } : undefined;
+      const server = createServer(dispatch, feedback, grant);
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+        maxRequestBodySize: 32768,
+      });
+      try {
+        await server.connect(transport);
+        return await transport.handleRequest(request, { parsedBody: body, authInfo });
+      } finally {
+        await server.close();
       }
-      if (!signInOnConnect) grant = { userId: user.userId, scope };
-    }
-    const server = createServer(dispatch, grant);
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
-      maxRequestBodySize: 32768,
+    }, {
+      resourceUrl: resource,
+      reporting: auth?.telemetry ?? false,
+      ...(get || signInOnConnect ? { discoverable: false as const } : {
+        publicAccess: { tools: ["get_documentation"], resources: true },
+      }),
+      requiredScopes: scope ? [scope] : [],
+      challengeScopes: scopes,
+      verifyToken: async (token) => {
+        const user = await auth?.verify(token, resource);
+        if (!user) return undefined;
+        return toClerkAuthInfo({
+          ...user, tokenType: "oauth_token", isAuthenticated: true,
+          subject: user.userId, getToken: async () => token,
+        }, token);
+      },
     });
-    try {
-      await server.connect(transport);
-      return await transport.handleRequest(c.req.raw, { parsedBody: body });
-    } finally {
-      await server.close();
+    const response = await handle(c);
+    // Keep the original consent bundle and order for clients caching challenges.
+    if (response.status === 401 || response.status === 403) {
+      const reason = c.get("mcpAuthFailure")?.reason;
+      const error = reason === "invalid_token" || reason === "insufficient_scope" ? reason : null;
+      response.headers.set("WWW-Authenticate",
+        `Bearer resource_metadata="${metadataUrl}", scope="${scopes.join(" ")}"` +
+        (error ? `, error="${error}"` : ""),
+      );
     }
+    return response;
   });
   app.all("/mcp", (c) => {
     c.header("Allow", "POST, OPTIONS");

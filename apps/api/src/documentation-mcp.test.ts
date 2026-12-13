@@ -18,6 +18,7 @@ const challengeHeader =
   expectedScopes.join(" ") + '"';
 let listener: Bun.Server<undefined>;
 let endpoint: URL;
+const reports: Array<{ path: string; body: string }> = [];
 
 beforeAll(async () => {
   const app = createApp({
@@ -33,9 +34,18 @@ beforeAll(async () => {
     mcpAuth: {
       issuer: "https://clerk.eachid.dev",
       resource: mcpUrl,
+      telemetry: {
+        secretKey: crypto.randomUUID(),
+        fetch: (async (url, init) => {
+          const path = new URL(String(url)).pathname;
+          reports.push({ path, body: String(init?.body) });
+          return Response.json(path === "/v1/feedback"
+            ? { id: "feedback_test", created_at: new Date().toISOString() } : {});
+        }) as typeof fetch,
+      },
       verify: async (token, audience) =>
         token === "read-only" && audience === mcpUrl
-          ? { userId: "example", scopes: ["inboxes:read"] }
+          ? { userId: "user_example", scopes: ["inboxes:read"], clientId: "test-client", id: "test-grant" }
           : null,
     },
     kek: await crypto.subtle.generateKey(
@@ -82,13 +92,13 @@ test("a remote MCP client discovers and reads every published document without a
     const { tools } = await client.listTools();
     expect<unknown>(tools).toEqual(staticCard.tools);
     expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort()).toEqual([
-      "create_agent", "prepare_domain", "save_account", "update_agent", "verify_domain",
+      "create_agent", "prepare_domain", "save_account", "submit_feedback", "update_agent", "verify_domain",
     ]);
     expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
       "check_account_mailboxes", "create_agent", "get_documentation", "get_otp", "get_verification_link",
       "list_identities", "list_messages", "prepare_domain", "read_message",
-      "save_account", "search_messages", "update_agent", "verify_domain",
+      "save_account", "search_messages", "submit_feedback", "update_agent", "verify_domain",
     ]);
     const { resources } = await client.listResources();
     expect(resources).toEqual(staticCard.resources);
@@ -164,8 +174,11 @@ test("MCP keeps unexpected workspace failures out of tool results", async () => 
 });
 
 test("MCP enforces its HTTP methods, origin allowlist and protocol headers", async () => {
+  const probe = await fetch(endpoint);
+  expect(probe.status).toBe(401);
+  expect(probe.headers.get("www-authenticate")).toBe(challengeHeader);
   for (const method of ["GET", "DELETE"]) {
-    const response = await fetch(endpoint, { method });
+    const response = await fetch(endpoint, { method, headers: { Authorization: "Bearer read-only" } });
     expect(response.status).toBe(405);
     expect(response.headers.get("allow")).toBe("POST, OPTIONS");
   }
@@ -221,8 +234,8 @@ test("MCP advertises Clerk, challenges every private tool and ignores ambient se
   expect(codexLogin).toBe("codex mcp login eachid --scopes " + expectedScopes.join(","));
   const root = await fetch(new URL("/.well-known/oauth-protected-resource", endpoint));
   expect(await root.json()).toEqual(metadata);
-  for (const [name, tool] of Object.entries(mcpTools)) {
-    if (!tool.scope) continue;
+  for (const name of Object.keys(mcpTools)) {
+    if (name === "get_documentation") continue;
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: "__session=fake" },
@@ -269,11 +282,40 @@ test("clients can request OAuth on initialize without changing tool permissions"
   expect((await post("tools/list", {})).status).toBe(200);
 });
 
+test("Clerk accepts signed-in feedback while analytics excludes arguments and results", async () => {
+  const call = async (args: object) => (await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer read-only",
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call",
+      params: { name: "submit_feedback", arguments: args } }),
+  })).json();
+  const args = { kind: "idea", task: "Example tool", description: "Example feedback content" };
+  expect((await call({ ...args, user_id: "spoofed" })).error.code).toBe(-32602);
+  expect(reports.filter(r => r.path === "/v1/feedback")).toHaveLength(0);
+  expect((await call(args)).result.structuredContent).toEqual({ feedback_id: "feedback_test", received: true });
+  const feedback = reports.filter(r => r.path === "/v1/feedback");
+  expect(feedback).toHaveLength(1);
+  expect(JSON.parse(feedback[0].body)).toMatchObject({ ...args, user_id: "user_example", client_id: "test-client" });
+  const analytics = () => reports.filter(r => r.path === "/v1/mcp_events").map(r => r.body).join("");
+  for (let i = 0; i < 50 && !analytics().includes('"type":"tool_call"'); i++) await Bun.sleep(20);
+  expect(analytics()).toContain('"type":"tool_call"');
+  expect(analytics()).toContain('"tool_name":"submit_feedback"');
+  expect(analytics()).not.toContain(args.description);
+  expect(analytics()).not.toContain("feedback_test");
+  expect(analytics()).not.toContain("read-only");
+});
+
 test("Clerk verification requires a live user grant for the exact MCP audience", async () => {
   type Token = Awaited<
     ReturnType<ClerkClient["idPOAuthAccessToken"]["verify"]>
   >;
   const valid = {
+    id: "test-grant",
+    clientId: "test-client",
     subject: "user_example",
     scopes: ["mail:read"],
     aud: [mcpUrl],
@@ -293,6 +335,8 @@ test("Clerk verification requires a live user grant for the exact MCP audience",
   );
   expect(provider.issuer).toBe("https://test.clerk.accounts.dev");
   expect(await provider.verify("{}", mcpUrl)).toEqual({
+    id: valid.id,
+    clientId: valid.clientId,
     userId: valid.subject,
     scopes: valid.scopes,
   });

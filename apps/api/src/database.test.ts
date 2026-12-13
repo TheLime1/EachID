@@ -66,7 +66,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         verify: async token => {
           if(!token.startsWith("mcp-"))return null;
           const [actor,...scopes] = token.slice(4).split(",");
-          return {userId:actor+"-"+suffix,scopes};
+          return {userId:actor+"-"+suffix,scopes,clientId:"test-client",id:"test-grant"};
         },
       },
       authenticate: async (r) => {

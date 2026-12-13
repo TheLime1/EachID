@@ -33,10 +33,11 @@ export function clerkMcpAuth(
           grant.revoked ||
           grant.expired ||
           !grant.aud?.includes(audience) ||
-          !grant.subject.startsWith("user_")
+          !grant.subject.startsWith("user_") ||
+          !grant.clientId
         )
           return null;
-        return { userId: grant.subject, scopes: grant.scopes };
+        return { userId: grant.subject, scopes: grant.scopes, clientId: grant.clientId, id: grant.id };
       } catch {
         // Never echo a bearer or upstream authentication error to the MCP client.
         return null;

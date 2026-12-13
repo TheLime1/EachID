@@ -126,6 +126,20 @@ const tools = {
     scope: "domains:write",
     schema: z.strictObject({ id: z.uuid() }),
   },
+  submit_feedback: {
+    description: "Send feedback about EachID tools to the EachID team. Requires sign-in. Describe missing or broken behavior without including private messages, addresses, credentials or personal data.",
+    // Authenticated, with no workspace data access.
+    scope: null,
+    schema: z.strictObject({
+      kind: z.enum(["missing", "broken", "confusing", "idea"]),
+      task: z.string().trim().min(1).max(200),
+      description: z.string().trim().min(1).max(4000),
+      impact: z.enum(["blocked", "worked_around", "friction"]).optional(),
+      operation: z.string().trim().max(200).optional(),
+      error: z.string().trim().max(4000).optional(),
+      suggestion: z.string().trim().max(2000).optional(),
+    }),
+  },
 } as const satisfies Record<
   string,
   { scope: Scope | null; description: string; schema: z.ZodObject }
@@ -141,7 +155,7 @@ export const serverCard = {
   serverInfo: {
     name: "dev.eachid/workspace",
     title: "EachID",
-    version: "2.2.1",
+    version: "2.3.0",
   },
   description:
     "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and saving account logins.",
@@ -159,7 +173,7 @@ export const serverCard = {
       io: "input",
     });
     // The vault:save scope covers both a mailbox lookup and a write.
-    const readOnly = tool.scope === null || tool.scope.endsWith(":read") || name === "check_account_mailboxes";
+    const readOnly = name === "get_documentation" || tool.scope?.endsWith(":read") || name === "check_account_mailboxes";
     return {
       name,
       description: tool.description,
@@ -167,8 +181,8 @@ export const serverCard = {
       annotations: {
         readOnlyHint: readOnly,
         destructiveHint: name === "verify_domain" || name === "update_agent",
-        idempotentHint: name !== "verify_domain",
-        openWorldHint: tool.scope === "domains:write",
+        idempotentHint: name !== "verify_domain" && name !== "submit_feedback",
+        openWorldHint: tool.scope === "domains:write" || name === "submit_feedback",
       },
       ...(tool.scope ? { _meta: { "eachid.dev/scope": tool.scope } } : {}),
     };

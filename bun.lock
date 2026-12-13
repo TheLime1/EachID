@@ -20,6 +20,7 @@
       "dependencies": {
         "@a2a-js/sdk": "1.3.0",
         "@clerk/backend": "^3.36.2",
+        "@clerk/mcp-tools": "1.1.0",
         "@eachid/contracts": "workspace:*",
         "@modelcontextprotocol/sdk": "latest",
         "@opentelemetry/api": "^1.10.0",
@@ -158,6 +159,8 @@
     "@babel/types": ["@babel/types@7.29.17", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.17", "@babel/helper-validator-identifier": "^7.29.17" } }, "sha512-kzo3lZUbI0gARA4QvhmOTH/aws2SrZ880ECQRIjPPSrdfBM0bZCkj1U7UN2fB0GNeXayqCiLVXa2+1jAhn377Q=="],
 
     "@clerk/backend": ["@clerk/backend@3.36.2", "", { "dependencies": { "@clerk/shared": "^4.53.0", "standardwebhooks": "^1.0.0" } }, "sha512-U8HLvzyRc24ZjNKMBemdxthLptF2dvuYWsMh4GcWXvJ7AQ50jkeU2jsTrkm8bogACpyrQxNZGuAASk5J4mVPXg=="],
+
+    "@clerk/mcp-tools": ["@clerk/mcp-tools@1.1.0", "", { "dependencies": { "zod": "^4.2.0" }, "peerDependencies": { "@clerk/backend": "^3.19.0", "@clerk/express": "^2.1.70", "@clerk/nextjs": "^7.9.5", "@modelcontextprotocol/node": "^2.1.2", "@modelcontextprotocol/sdk": "^1.32.0", "@modelcontextprotocol/server": "^2.3.0", "@opentelemetry/api": "^1.9.0", "better-sqlite3": "^8.7.0", "express": "^5.0.0", "hono": "^4.0.0", "mcp-handler": "^2.0.0", "next": "^15.2.8 || ^15.3.8 || ^15.4.10 || ^15.5.9 || ^15.6.0-0 || ^16.0.10 || ^16.1.0-0", "pg": "^8.11.0", "redis": "^4.0.0" }, "optionalPeers": ["@clerk/backend", "@clerk/express", "@clerk/nextjs", "@modelcontextprotocol/node", "@modelcontextprotocol/sdk", "@modelcontextprotocol/server", "@opentelemetry/api", "better-sqlite3", "express", "hono", "mcp-handler", "next", "pg", "redis"] }, "sha512-0IuZP2OYDhSczFKigc3514t6hyWA8uJIuMwrFgT73pFLGCgfnazoUJ+CDI7P6zW3Krlg7+arFoXNJTZbz+aeyA=="],
 
     "@clerk/react": ["@clerk/react@6.20.1", "", { "dependencies": { "@clerk/shared": "^4.53.0" }, "peerDependencies": { "react": "^18.0.0 || ~19.0.3 || ~19.1.4 || ~19.2.3 || ~19.3.0-0", "react-dom": "^18.0.0 || ~19.0.3 || ~19.1.4 || ~19.2.3 || ~19.3.0-0" } }, "sha512-++G/32CH21hbFiKUxR3I+HXrWDlpxPWhcSB7bhf3mryLcJSxJHqjf7s6RlEeHKhbi0leEnq8mkWbty3PFK74uA=="],
 

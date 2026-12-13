@@ -16,7 +16,9 @@
       ],
       "env": [
         "VITE_CLERK_PUBLISHABLE_KEY",
-        "VITE_EACHID_API_URL"
+        "VITE_EACHID_API_URL",
+        "VITE_SENTRY_DSN",
+        "VITE_SENTRY_RELEASE"
       ]
     },
     "lint": {

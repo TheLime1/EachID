@@ -5,7 +5,7 @@ import { z } from "zod";
 import { signupVerification } from "./signup-verification";
 
 export type Dispatch = (userId: string, request: Request) => Promise<Response>;
-type PrivateTool = Exclude<ToolName, "get_documentation">;
+type PrivateTool = Exclude<ToolName, "get_documentation" | "submit_feedback">;
 
 class ToolInputError extends McpError {}
 

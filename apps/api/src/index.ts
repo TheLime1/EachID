@@ -43,7 +43,10 @@ const app = createApp({
     );
     return github?.username ?? null;
   },
-  mcpAuth: clerkMcpAuth(clerk.idPOAuthAccessToken, required("CLERK_PUBLISHABLE_KEY"), process.env.MCP_RESOURCE_URL),
+  mcpAuth: {
+    ...clerkMcpAuth(clerk.idPOAuthAccessToken, required("CLERK_PUBLISHABLE_KEY"), process.env.MCP_RESOURCE_URL),
+    telemetry: { secretKey: required("CLERK_SECRET_KEY") },
+  },
   origins,
   frontendOrigin: process.env.FRONTEND_ORIGIN?.replace(/\/$/, ""),
   kek: await importVaultKey(required("VAULT_KEK_BASE64")),

@@ -77,6 +77,10 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 | `domains:write` | prepare_domain, verify_domain |
 | `vault:save` | check_account_mailboxes, save_account |
 
+The MCP handler reports authenticated activity and authorization failures to Clerk MCP Analytics. Tool arguments and results are excluded. Signed-in clients can call `submit_feedback` to send a report to the EachID instance under Agents → Feedback. The report includes the submitted fields and verified user and client IDs. Keep mail, credentials, and personal details out of reports. Anonymous GET probes receive the OAuth challenge with the five scopes. Public documentation and discovery remain available over POST.
+
+The production web build reads the public `VITE_SENTRY_DSN` repository variable and uses the commit SHA as `VITE_SENTRY_RELEASE`. Browser monitoring reports unhandled errors with first-party bundle frames, stripping exception text and query strings. It does not enable replay or performance tracing. Omit the DSN to disable reporting.
+
 For an authorized signup, both verification tools take one message ID. They return only `otp` or `verificationLink` and never visit links. A null value includes a reason. This limits what the model receives in that call. The underlying `mail:read` permission still allows reading the full message.
 
 The issuer comes from `CLERK_PUBLISHABLE_KEY`. For local development use a separate Clerk instance and set `MCP_RESOURCE_URL=http://127.0.0.1:3100/mcp` to match the registered resource. Discovery is at `/.well-known/oauth-protected-resource/mcp`. The independent profile grant and REST session tokens cannot authorize MCP tools. Direct REST and SDK clients still use Clerk sessions.

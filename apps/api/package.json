@@ -8,6 +8,7 @@
   "dependencies": {
     "@a2a-js/sdk": "1.3.0",
     "@clerk/backend": "^3.36.2",
+    "@clerk/mcp-tools": "1.1.0",
     "@eachid/contracts": "workspace:*",
     "@modelcontextprotocol/sdk": "latest",
     "@opentelemetry/api": "^1.10.0",
