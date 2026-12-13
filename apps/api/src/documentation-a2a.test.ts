@@ -20,11 +20,15 @@ test("the official A2A client discovers the card and receives a direct documenta
   const client = await new ClientFactory().createFromAgentCard(card);
   for (const [question, answer] of [
     ["How do I verify a domain?", "# Verify a domain"],
-    ["How do I authenticate?", "# REST authentication"],
+    ["How do I authenticate?", "https://eachid.dev/auth.md"],
     ["How do I connect Codex via MCP?", "codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save"],
     ["OAuth failed with invalid_target", "oauth_resource"],
+    ["The redirect_uri parameter does not match", "codex --version"],
     ["MCP OAuth scopes", "https://eachid.dev/docs#codex-setup"],
     ["Show me the OpenAPI specification.", '"openapi":"3.1.0"'],
+    ["How do I create an account on a website?", "name: eachid-accounts"],
+    ["How do I connect my existing account?", "name: eachid-accounts"],
+    ["How do I verify a signup?", "get_verification_link"],
     ["Overview", "# EachID developer guide"],
     ["How do I create an agent with an inbox?", "POST /v1/agents"],
     ["What is the weather?", "Available EachID documentation topics"],

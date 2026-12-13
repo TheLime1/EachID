@@ -73,12 +73,28 @@ test("guide navigation, Markdown and setup prompts stay in sync", async ({
   await expect(copy).toBeDisabled();
   await input.fill("Mail.Example.com");
   await copy.click();
-  expect(await clipboard()).toContain(codexLogin);
+  expect(await clipboard()).toContain("https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md");
+  expect(await clipboard()).not.toContain("codex mcp login");
   expect(await clipboard()).toMatch(
     /mail.example.com[\s\S]*prepare_domain[\s\S]*MX[\s\S]*verify_domain/,
   );
   await page.locator("#python").evaluate((el) => el.scrollIntoView());
   await expect(rail.locator("[aria-current=location]")).toHaveText("Python");
+});
+
+test("account prompts cover creation, verification and existing accounts", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/docs#website-accounts");
+  const picker = page.getByRole("tablist", { name: "Website accounts" });
+  for (const [label, task] of [["Create", "create an account"], ["Resume", "finish my signup"], ["Sign in", "existing account"], ["Link", "link my work calendar"]]) {
+    await picker.getByRole("tab", { name: label, exact: true }).click();
+    await page.getByRole("button", { name: "Copy " + label + " example", exact: true }).click();
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    expect(prompt).toContain("EachID Accounts");
+    expect(prompt).toContain(task);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
 test("mobile outline and public playground work without credentials", async ({

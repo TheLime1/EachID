@@ -13,16 +13,20 @@ test("published skill digest matches the downloadable artifact", async ({
   const index = await request.get("/.well-known/agent-skills/index.json");
   expect(index.ok()).toBe(true);
   const { skills } = await index.json();
-  expect(skills.map((item: { name: string }) => item.name)).toEqual(["eachid"]);
-  const skill = skills.find((item: { name: string }) => item.name === "eachid");
-  const artifact = await request.get(skill.url);
-  expect(artifact.ok()).toBe(true);
-  expect(skill.digest).toBe(
-    "sha256:" +
-      createHash("sha256")
-        .update(await artifact.body())
-        .digest("hex"),
-  );
+  expect(skills.map((item: { name: string }) => item.name)).toEqual(["eachid", "eachid-accounts"]);
+  const card = await (await request.get("/.well-known/mcp/server-card.json")).json();
+  const combined = await (await request.get("/llms-full.txt")).text();
+  for (const skill of skills) {
+    const artifact = await request.get(skill.url);
+    expect(artifact.ok()).toBe(true);
+    expect(skill.digest).toBe("sha256:" + createHash("sha256").update(await artifact.body()).digest("hex"));
+    const text = await artifact.text();
+    expect(text).toContain("name: " + skill.name);
+    expect(text).toContain("description: " + skill.description);
+    expect(containsInternalDetails(text)).toBe(false);
+    expect(combined).toContain(text.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, "").trim());
+    expect(card.resources).toContainEqual(expect.objectContaining({ uri: "https://eachid.dev" + skill.url }));
+  }
 });
 
 test("public guides and discovery downloads contain only customer material", async ({
@@ -103,12 +107,12 @@ test("one copy action connects agents to the same server advertised by the skill
   ).toHaveText("Paste into your agent");
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toContain(card.transport.endpoint);
-  const download = prompt.match(/download the EachID skill from (https:\/\/[^\s]+)/i)?.[1];
+  const download = prompt.match(/https:\/\/\S+\/SKILL\.md/)?.[0];
   expect(download).toBe("https://eachid.dev" + skillPath);
   const downloaded = await request.get(new URL(download!).pathname);
   expect(await downloaded.text()).toBe(skill);
-  expect(prompt).toContain(codexLogin);
-  expect(prompt.indexOf(codexLogin)).toBeLessThan(prompt.indexOf("list_identities"));
+  expect(prompt).toContain("list_identities");
+  expect(prompt).not.toContain("codex mcp login");
   await page.goto("/docs");
   await page.getByRole("button", { name: "Copy skill" }).click();
   await expect(page.getByText("Skill copied")).toBeVisible();

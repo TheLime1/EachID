@@ -1553,7 +1553,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "Read one message. If truncated is true, only part of the text is available. Older messages may only have plain text.",
+        "description": "Read one message. If truncated is true, only part of the text is available. HTML is available only when the message has a stored HTML alternative.",
         "parameters": [
           {
             "name": "format",
@@ -1599,7 +1599,7 @@
     "/v1/vault": {
       "get": {
         "summary": "List saved accounts",
-        "description": "Returns metadata without usernames or passwords. Earlier standalone secrets have a null identityId.",
+        "description": "Returns metadata without usernames or passwords. A null identityId identifies a standalone secret.",
         "responses": {
           "200": {
             "description": "Success",
@@ -1713,7 +1713,7 @@
       ],
       "get": {
         "summary": "Reveal a saved login",
-        "description": "Returns decrypted credentials for one account or the value of an earlier standalone secret.",
+        "description": "Returns decrypted credentials for one account or the value of a standalone secret.",
         "responses": {
           "200": {
             "description": "Success",

@@ -3,19 +3,19 @@ agent:
   endpoint: "https://eachid.dev/.well-known/search?q={query}"
   method: GET
   documentation: https://eachid.dev/developer.md
-  instructions: Download the EachID skill from https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md during setup. Install it if supported or use it for this session. Use https://api.eachid.dev/mcp for public docs and authorized workspace tools.
+  instructions: Use https://api.eachid.dev/mcp for public documentation and authorized workspace tools. Follow https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md for setup.
 ---
 # EachID
 
-## About EachID
-
-Set up a dedicated domain or subdomain in **Domains**. Verify both TXT records and both MX records once. Create addresses in **Agents** without adding forwarding rules.
-
-One assistant can manage many mailboxes. Reuse an address across different services or create a separate mailbox when needed. [Vault](https://eachid.dev/docs#vault) stores one login per service per mailbox.
+EachID gives your assistants receive-only mailboxes on a domain you control. Verify the domain once, then create addresses in **Agents**. [Vault](https://eachid.dev/docs#vault) stores one login per service per mailbox.
 
 ## Start as an agent
 
-Download the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and install it if supported. Otherwise load it for this session. Reuse one [hosted MCP server](https://api.eachid.dev/mcp). For public help, call `get_documentation` with `{"topic":"overview"}`. For private workspace setup, follow [Codex setup](https://eachid.dev/docs#codex-setup) or [other clients](https://eachid.dev/docs#harness-setup). Review the five workspace permissions together, then verify the inbox count. MCP cannot delete workspace data. Independent [agent profiles](https://eachid.dev/auth.md) have no workspace access.
+For public help, call `get_documentation` with `{"topic":"overview"}` on the [MCP server](https://api.eachid.dev/mcp).
+
+For workspace access, use the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Follow the instructions for [Codex](https://eachid.dev/docs#codex-setup) or [other clients](https://eachid.dev/docs#harness-setup), let the user review permissions and verify access with the inbox count.
+
+For browser signup, email verification or account linking, use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md). See the [example prompts](https://eachid.dev/docs#website-accounts).
 
 ## Discover the API
 

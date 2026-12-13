@@ -71,7 +71,9 @@ test("a remote MCP client discovers and reads every published document without a
   const transport = new StreamableHTTPClientTransport(endpoint);
   try {
     await client.connect(transport);
-    expect(client.getInstructions()).toContain("without asking for separate permission");
+    const instructions = client.getInstructions();
+    expect(instructions).toContain("get_documentation");
+    expect(instructions).toContain("list_identities");
     expect(transport.sessionId).toBeUndefined();
     expect(client.getServerVersion()).toEqual(staticCard.serverInfo);
     expect(client.getServerCapabilities()).toMatchObject(
@@ -91,23 +93,26 @@ test("a remote MCP client discovers and reads every published document without a
     const { resources } = await client.listResources();
     expect(resources).toEqual(staticCard.resources);
     expect(resources.map(({ name }) => name).sort()).toEqual([
-      "authentication", "domains", "openapi", "overview", "server-card", "skill",
+      "accounts", "authentication", "domains", "openapi", "overview", "server-card", "skill",
     ]);
     const tool = staticCard.tools[0];
     for (const topic of mcpTools.get_documentation.schema.shape.topic.options) {
       const resource = resources.find(({ name }) => name === topic)!;
       const result = await client.readResource({ uri: resource.uri });
       const text = textContent(result);
-      if (topic === "overview" || topic === "skill") {
-        expect(text).toContain("without asking for separate permission");
-        expect(text).toContain("sign out everywhere");
-      }
+      if (topic === "overview") expect(text).toContain(instructions!);
       expect(text.length).toBeGreaterThan(80);
       expect(containsInternalDetails(text)).toBe(false);
       if (topic === "skill") {
         expect(text.replaceAll("\r\n", "\n")).toContain(codexConfig);
         expect(text.match(/^codex mcp .*$/gm)).toEqual([codexLogin]);
         expect(text).not.toMatch(/--oauth-resource|oauth_resource\s*=/);
+        expect(text).toContain(resources.find(({ name }) => name === "accounts")!.uri);
+      }
+      if (topic === "accounts") {
+        expect(text).toBe(await Bun.file(new URL("../../../skills/eachid-accounts/SKILL.md", import.meta.url)).text());
+        for (const name of ["search_messages", "get_otp", "get_verification_link", "save_account"])
+          expect(text).toContain(name);
       }
       if (topic === "openapi")
         expect(JSON.parse(text).info.title).toBe("EachID workspace API");

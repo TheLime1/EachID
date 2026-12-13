@@ -20,6 +20,17 @@
       ]
     },
     {
+      "identifier": "urn:air:eachid.dev:skills:eachid-accounts",
+      "displayName": "EachID Accounts",
+      "type": "application/agent-skills+md",
+      "url": "https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md",
+      "description": "Create, verify and connect website accounts in the browser using an EachID inbox.",
+      "representativeQueries": [
+        "How do I create an account and verify the email?",
+        "How can I link an existing account?"
+      ]
+    },
+    {
       "identifier": "urn:air:eachid.dev:api:workspace",
       "displayName": "EachID API reference",
       "type": "application/vnd.oai.openapi+json",

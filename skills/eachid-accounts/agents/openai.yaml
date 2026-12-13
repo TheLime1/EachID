@@ -1,0 +1,4 @@
+interface:
+  display_name: "EachID Accounts"
+  short_description: "Create, verify and connect accounts in the browser"
+  default_prompt: "Use $eachid-accounts to create an account on the site I have open and verify it with my EachID inbox."

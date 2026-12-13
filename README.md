@@ -16,7 +16,7 @@ The frontend uses TanStack Start and React, with prerendered pages at `/`, `/wor
 1. Sign in to your workspace. Open **Domains** and add the exact hostname that will follow `@` in your inbox addresses. EachID issues a TXT challenge for that hostname.
 2. Publish the ownership TXT, routing TXT and both MX records at the authoritative DNS provider. Changing MX affects all incoming mail for that hostname. Use a dedicated subdomain for agents if existing mail must stay separate.
 3. Select **Verify DNS** and check both ownership and routing. Create inboxes without further DNS changes.
-4. Send a test message from another mailbox and open **Inbox**. The Worker accepts up to 8 MiB of MIME and forwards text plus a bounded HTML alternative. The API sanitizes HTML and encrypts the body. The reader displays the From header with a fallback for older deliveries. Only the envelope recipient selects the inbox. Attachments are excluded.
+4. Send a test message from another mailbox and open **Inbox**. The Worker accepts up to 8 MiB of MIME and forwards text plus a bounded HTML alternative. The API sanitizes HTML and encrypts the body. The reader displays the From header when available. Only the envelope recipient selects the inbox. Attachments are excluded.
 
 Forward Email uses a public DNS substitution rule to carry the domain route key and recipient in the envelope. Enable Cloudflare Email Routing subaddressing and route the base recipient `agent@inbox.eachid.dev` to the `eachid-email` Worker. No mailbox-specific provider records are required.
 
@@ -49,19 +49,19 @@ Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` o
 
 ## Developer clients
 
-Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research","email":"research@example.com"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Existing organization records keep their ownership. Legacy API callers can opt into their active Clerk organization with `X-EachID-Workspace: organization`.
+Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research","email":"research@example.com"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Personal and organization records have separate owners. API callers can select their active Clerk organization with `X-EachID-Workspace: organization`.
 
 Agents can register a standalone profile without browser sign-in. The [authentication guide](https://eachid.dev/auth.md) documents registration, the OAuth client credentials grant, profile access and account closure. Agent profiles are separate from developer-owned inboxes.
 
 ## Connect an agent
 
-Follow the [Codex setup](https://eachid.dev/docs#codex-setup) to merge the client settings and let Codex discover the resource. For a new connection or to upgrade an older grant, run `codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save` before calling private tools. Discovery and OAuth challenges request all five non-delete scopes together. The server still checks each tool's scope and accepts narrower grants for authorized operations.
+Choose **Copy agent setup** on [EachID](https://eachid.dev/) and paste the prompt into your assistant. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) connects the client to `https://api.eachid.dev/mcp` over Streamable HTTP. Public documentation is available through `get_documentation`.
 
-To check the first authorization URL, set `CODEX_BIN` to the native Codex 0.173.0-alpha.4.1 executable and run `node tests/codex-oauth.mjs` with Node 24. CI uses local discovery. Add `--live-discovery` to check public metadata after deployment. Both modes use a temporary configuration and stop before consent.
+Use [EachID Accounts](skills/eachid-accounts/SKILL.md) for website signup, email verification, sign-in and linking accounts. Install it as `eachid-accounts` or call `get_documentation` with topic `accounts`. The assistant uses the browser for website actions and EachID for authorized mailbox and Vault operations. See [example prompts](https://eachid.dev/docs#website-accounts).
 
-Click **Copy agent setup** on [EachID](https://eachid.dev/) and paste the prompt into an MCP client. The [skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) points to a single hosted Streamable HTTP server at `https://api.eachid.dev/mcp`. Read public guides with `get_documentation`. Users approve private workspace access through Clerk OAuth. The [server card](https://api.eachid.dev/.well-known/mcp/server-card.json) publishes the tool schemas.
+For manual configuration, follow [Codex setup](https://eachid.dev/docs#codex-setup) or the [client guide](https://eachid.dev/docs#harness-setup). Review the five workspace permissions in the browser and verify access with `list_identities`. Each tool checks its own scope. The [server card](https://api.eachid.dev/.well-known/mcp/server-card.json) publishes the schemas.
 
-For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and Client ID Metadata Documents (CIMD). Prefer published identities such as the [Codex client identity](https://chatgpt.com/oauth/codex/client.json). Production also publishes dynamic client registration for older clients under OAuth applications → Settings. This opens public client registration and forces consent for all OAuth flows. Allow the five custom OAuth scopes for dynamic clients. Keep S256 and exact audience checks enabled. See [harness setup](https://eachid.dev/docs#harness-setup) for clients that need a challenge on initialization.
+For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and Client ID Metadata Documents (CIMD). Prefer published identities such as the [Codex client identity](https://chatgpt.com/oauth/codex/client.json). Production also publishes dynamic client registration for clients without CIMD under OAuth applications → Settings. This opens public client registration and forces consent for all OAuth flows. Allow the five custom OAuth scopes for dynamic clients. Keep S256 and exact audience checks enabled. See [harness setup](https://eachid.dev/docs#harness-setup) for clients that need a challenge on initialization.
 
 | Scope | Tools |
 | --- | --- |
@@ -96,9 +96,11 @@ The documentation agent fetches the public blog index using the [IETF draft](htt
 
 Each vault value and inbound plain-text body has an independent random AES-256-GCM data key. Native Web Crypto encrypts the value and wraps its data key with `VAULT_KEK_BASE64`, using separate random nonces. Authenticated data binds the ciphertext to the workspace, record ID, record type and key purpose. PostgreSQL contains the ciphertext, wrapped key and nonces. Labels, message subjects, address metadata and timestamps remain readable for listings.
 
-Set the production wrapping key as a sealed Railway variable and retain a recovery copy in your organization's secret manager. A database restore needs the original wrapping key to decrypt existing rows. Replacing the variable alone makes those rows unreadable. For planned rotation, pause writes, back up the database, and use an offline rewrapping migration that has both keys. Verify reads of vault entries and mail bodies with the new key before resuming writes or retiring the old key. This release has no automated rewrapping command. Clerk manages user passwords.
+Set the production wrapping key as a sealed Railway variable and retain a recovery copy in your organization's secret manager. A database restore needs the original wrapping key to decrypt existing rows. Replacing the variable alone makes those rows unreadable. Key rotation requires a manual migration. Pause writes, back up the database and rewrap the data keys offline with both wrapping keys. Verify reads of vault entries and mail bodies with the new key before resuming writes or retiring the old key. Clerk manages user passwords.
 
 ## Deployment and tests
+
+To check that Codex generates one authorization request with the registered callback, set `CODEX_BIN` to the native Codex executable and run `node tests/codex-oauth.mjs` with Node 24. CI uses local discovery. Add `--live-discovery` to check public metadata. Both modes use a temporary configuration and stop before consent.
 
 The `main` pipeline runs GitHub Actions checks before production deployment. Cloudflare serves the frontend assets and runs the inbound Email Worker. Railway hosts the Hono API and PostgreSQL. The API pre-deploy command is `bun run --cwd apps/api migrate`, the start command is `bun run --cwd apps/api start`, and the health check is `/health`. The migration runner serializes concurrent deploys with a PostgreSQL advisory lock.
 

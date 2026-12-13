@@ -11,9 +11,9 @@ Connect your AI agent to EachID, create a receive-only inbox on your domain and 
 
 ## Connect via MCP
 
-**Copy agent setup** tells your assistant to download the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and install it if the client supports skills. It can reuse an existing installation or load the instructions for the current session.
+Choose **Copy agent setup** and paste the prompt into your assistant. It uses the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) to connect your workspace and report how many inboxes you have.
 
-Use one hosted [MCP server](https://api.eachid.dev/.well-known/mcp/server-card.json) for public docs and personal workspace tools. Reuse an existing connection to this URL. Public documentation requires no sign-in.
+For manual setup, use the [hosted MCP server](https://api.eachid.dev/.well-known/mcp/server-card.json) below. Public guides are available immediately. Workspace tools require your approval.
 
 ```text Streamable HTTP
 https://api.eachid.dev/mcp
@@ -23,7 +23,7 @@ Choose [Codex setup](#codex-setup) or [another harness](#harness-setup). You can
 
 ### Codex setup
 
-**1. Merge the connection settings.** Open your active [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference), usually `~/.codex/config.toml`. Update existing EachID tables in place or add them once. Remove any `oauth_resource` override from the EachID entry. Preserve unrelated settings. If the connection already has the permissions you want, skip to the inbox count.
+**1. Configure EachID.** Use a current Codex CLI. Add these settings to your active [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference), usually `~/.codex/config.toml`. Update the EachID entry in place if it exists. Codex discovers the [OAuth resource](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp) and chooses the local callback port.
 
 ```toml Codex
 [mcp_servers.eachid]
@@ -34,19 +34,15 @@ client_id = "https://chatgpt.com/oauth/codex/client.json"
 callback_url = "http://127.0.0.1/callback"
 ```
 
-**2. Approve workspace access together.** Run this command for the first sign-in or to upgrade an earlier read-only connection. Let Codex discover the resource from [EachID’s OAuth metadata](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp). The server-add command can start sign-in before you select permissions.
+**2. Sign in.** Run this command in your terminal and review the [five permissions](#agent-permissions) in the browser. If your connection already has the access you need, go straight to step 3.
 
 ```bash Codex login
 codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save
 ```
 
-Review the [five permissions](#agent-permissions) before approving. They let Codex list, create and update inboxes, read mail across the workspace, connect and verify domains, and save new logins. MCP cannot delete workspace data or retrieve saved passwords.
+**3. Verify access.** Ask Codex to call `list_identities` and report only the inbox count. A count of zero confirms access to an empty workspace.
 
-**3. Check the inbox count.** Reload the client if needed, then ask Codex to call `list_identities` and report only the count. Zero is a successful result. This tests inbox listing without opening mail or changing data.
-
-**If you see `invalid_target`**, remove `oauth_resource` from `[mcp_servers.eachid]` in the active configuration and repeat step 2. The authorization request should include the MCP URL exactly once as `resource`. Keep authorization URLs and tokens out of chat.
-
-See the [Codex walkthrough](https://eachid.dev/blog/connect-codex-to-eachid) for task-specific permissions.
+[Sign-in help](#sign-in-help) · [Codex walkthrough](https://eachid.dev/blog/connect-codex-to-eachid)
 
 ### Harness setup
 
@@ -134,13 +130,11 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 }
 ```
 
-**Connected but no sign-in prompt?** Public tools work before sign-in. If your client only starts OAuth during connection, select **Sign in on connect** and reconnect. The optional `EachID-Require-Auth: true` header requests the five workspace permissions together at startup. Review the client name and permissions before approving. Registration alone gives no workspace access.
-
-**Another harness?** Use the same URL with Streamable HTTP and OAuth with PKCE. For a client that only launches local processes, the **Local stdio bridge** example runs [mcp-remote](https://github.com/punkpeye/mcp-remote) on your computer. The bridge handles tokens locally. If a task board delegates work to a separate agent, configure the agent that runs the task.
+**Sign in on connect** adds `EachID-Require-Auth: true` for clients that start OAuth during initialization. **Local stdio bridge** runs [mcp-remote](https://github.com/punkpeye/mcp-remote) and handles tokens on your computer. Configure the client that runs the task.
 
 ### Agent permissions
 
-[OAuth discovery](https://api.eachid.dev/.well-known/oauth-protected-resource/mcp) offers all five permissions in one sign-in. Once approved, the same connection can use all the tools below. Earlier grants keep their original permissions. If your agent can list inboxes but needs approval to create one, reconnect with all five selected. You can keep a narrower grant if you prefer.
+Review the client name and requested permissions before approving. A new connection requests these five permissions together. You can keep a narrower grant and authorize more tools as needed. MCP cannot delete workspace data or retrieve saved passwords.
 
 | Permission | Tools |
 | --- | --- |
@@ -151,6 +145,17 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 | `mail:read` | `list_messages`, `search_messages`, `read_message`, `get_otp`, `get_verification_link` |
 
 > The `mail:read` scope covers the entire workspace. Selecting an inbox filters results but does not limit the agent’s permissions.
+
+### Sign-in help
+
+| Symptom | Check |
+| --- | --- |
+| `redirect_uri` mismatch | Check `codex --version` in the terminal running the login. Use a current CLI and the exact `callback_url` from [Codex setup](https://eachid.dev/docs#codex-setup). |
+| `invalid_target` | Let Codex discover the resource. Remove any `oauth_resource` override from the EachID entry. |
+| Multiple sign-in tabs | Cancel pending attempts and start one login from the terminal. |
+| Only public tools work | Check the approved workspace and scopes, then reload the connection. For clients that require a startup challenge, use **Sign in on connect**. |
+
+Keep authorization URLs, codes and tokens private.
 
 ## Domains and inboxes
 
@@ -239,21 +244,43 @@ GET /v1/messages/{id}?format=html
 
 The API returns up to 200 headers per page, newest first. Search matches the agent, address, sender or subject. If `truncated` is true, only part of the body is available.
 
-The inbox shows the sender’s name and From address when available. Sender details are unverified. Switch between **Formatted** and **Text** for messages with a saved HTML alternative. EachID blocks remote images and active content. Older messages and oversized alternatives may have only text.
+The inbox shows the sender’s name and From address when available. Sender details are unverified. Switch between **Formatted** and **Text** for messages with a saved HTML alternative. EachID blocks remote images and active content. Messages without a stored HTML alternative open as text.
 
 The API and MCP return text by default. Request `format=html` to include filtered HTML in the API response when available. Render it in an isolated sandbox. Text is limited to 262,144 UTF-16 code units and incoming HTML to 524,288. Attachments are excluded.
 
 Owners and administrators can permanently remove one message with the trash icon or `DELETE /v1/messages/{id}`. This keeps the mailbox connected. MCP has no delete permission.
 
+### Website accounts
+
+Use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md) with a browser-enabled assistant. Install it as `eachid-accounts` or load it through `get_documentation` with topic `accounts`. Open the service and choose a prompt below.
+
+```text Create | Generate missing credentials and verify the signup.
+Use EachID Accounts to create an account on the open site with my EachID mailbox.
+Choose an available username and generate a secure password if required.
+Complete email verification and save the accepted login in EachID Vault.
+```
+```text Resume | Continue a pending signup in its current browser session.
+Use EachID Accounts to finish my signup on the open site.
+Check my EachID inbox for the requested code or link and confirm verification.
+```
+```text Sign in | Use an existing account.
+Use EachID Accounts to sign me in on the open site with my existing account.
+Let me enter my password privately if needed.
+```
+```text Link | Connect a provider through the destination app.
+Use EachID Accounts to link my work calendar to the open app.
+Let me review access and confirm which account the app connected.
+```
+
+You can reserve a field for yourself by saying “Wait for my username” or “I’ll enter my password.” The assistant uses the site’s sign-in method for existing accounts. It pauses for private steps such as passkeys or device approval.
+
 ### Verify a signup
 
-**Before signup.** When you ask a browser agent to create a new account, it should first check whether you’re signed in to that service. For example, if you’re signed in to Steam, the agent should sign out of Steam in that browser without asking again, confirm sign-out and start the new signup. Other services and devices stay signed in. Skip this step when resuming a signup or verifying an email.
+For a new account, your assistant starts on the service’s signup page. If you’re signed in, it signs out of that service in the current browser only and confirms sign-out. A signup in progress continues in the same session.
 
-**Username and password.** For a new account, your agent chooses any missing credentials the site requires. It uses your mailbox for email logins. For a separate username, it checks availability on the site and tries another name if taken, unless you specified an exact match. It keeps the same mailbox.
+Your assistant uses your chosen mailbox and credentials. It can check available usernames and generate a unique random password for a new account. Use protected inputs or enter the password privately. After signup, you can approve saving the accepted login in [Vault](#vault).
 
-For password-based signups, the agent generates a unique random password when you haven’t supplied one securely. After successful signup, it can save the accepted login in Vault with your approval. If the client cannot protect passwords, enter and save yours privately. This never changes an existing account’s password.
-
-For a signup the user approved, match the service, recipient and time using `search_messages`. Pass the selected message ID to the tool you need.
+To verify an authorized signup, use `search_messages` to match the service, recipient and time. Pass the matching message ID to the appropriate tool.
 
 ```json get_otp
 {"id":"<message UUID>"}
@@ -351,7 +378,7 @@ DELETE /v1/vault/{id}
 }
 ```
 
-The list contains IDs, service labels, mailbox IDs and creation dates. Only a single-entry request returns the decrypted login. A duplicate returns `409`. Earlier standalone secrets remain available with a null mailbox ID. Removal only deletes the saved entry. Remove linked logins before deleting a mailbox.
+The list contains IDs, service labels, mailbox IDs and creation dates. Only a single-entry request returns the decrypted login. A duplicate returns `409`. A null mailbox ID identifies a standalone secret. Removal only deletes the saved entry. Remove linked logins before deleting a mailbox.
 
 > Keep passwords out of prompts, logs and browser storage. Saving a login in EachID does not register or modify an account on another website.
 
@@ -378,7 +405,7 @@ A separate agent profile can read or close its own registration. Its `agent:prof
 
 ## Public agent tools
 
-Call `get_documentation` with topic `overview`, `authentication`, `domains`, `openapi` or `skill`. The [A2A card](https://eachid.dev/.well-known/agent-card.json) describes the public documentation agent.
+Call `get_documentation` with topic `overview`, `authentication`, `domains`, `openapi`, `skill` or `accounts`. The [A2A card](https://eachid.dev/.well-known/agent-card.json) describes the public documentation agent.
 
 - **Search.** Send `GET /.well-known/search?q=verify+domain` or use HTTP `QUERY` with a plain text question or JSON body. For JSON results, request [documentation search](https://eachid.dev/docs/search?q=verify+domain) with `Accept: application/json`. Never include credentials or personal data in searches.
 - **Markdown.** Request `Accept: text/markdown` on public pages. The `x-markdown-tokens` header estimates token count. See the [agent index](https://eachid.dev/llms.txt) or [combined guides](https://eachid.dev/llms-full.txt).

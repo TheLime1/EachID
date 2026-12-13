@@ -1,4 +1,4 @@
-// Run with Node 24 and CODEX_BIN pointing to the native Codex 0.173.0-alpha.4.1 binary.
+// Run with Node 24 and CODEX_BIN pointing to the native Codex CLI binary.
 // Default: local discovery. --live-discovery: fetch public EachID/issuer metadata only.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -42,6 +42,8 @@ const fixture = createServer((req, res) => {
       response_types_supported: ["code"],
       code_challenge_methods_supported: ["S256"],
       client_id_metadata_document_supported: true,
+      // Codex only reuses the registered callback when the issuer supports RFC 9207.
+      authorization_response_iss_parameter_supported: true,
       scopes_supported,
     }));
   } else {
@@ -75,10 +77,13 @@ try {
   proc.stdout.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
   proc.stderr.resume();
   await once(proc, "close");
-  // Keep the first URL even if a later scope-free retry looks successful.
-  const first = output.match(/^https?:\/\/\S+\?\S+$/m)?.[0];
-  assert.ok(first, "Missing authorization URL. Check the Codex version and discovery metadata.");
-  const params = new URL(first).searchParams;
+  const requests = output.match(/^https?:\/\/\S+\?\S+$/gm) ?? [];
+  assert.equal(requests.length, 1, "Expected one sign-in request. Check the Codex version and discovery metadata.");
+  const params = new URL(requests[0]).searchParams;
+  const redirects = params.getAll("redirect_uri");
+  assert.equal(redirects.length, 1);
+  // The loopback port varies, but a server ID after /callback breaks the published client.
+  assert.match(redirects[0], /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/callback$/);
   assert.deepEqual(params.getAll("resource"), [target]);
   const requested = params.getAll("scope");
   assert.equal(requested.length, 1);

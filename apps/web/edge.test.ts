@@ -64,6 +64,7 @@ test("public search returns relevant documentation", async () => {
 test("the local index finds exact tools and REST operations without a network or workspace lookup", async () => {
   for (const [query, expected] of [
     ["get_otp", "get_otp"],
+    ["EachID Accounts", "EachID Accounts"],
     ["GET /v1/messages", "GET /v1/messages"],
   ]) {
     const response = await worker.fetch(
@@ -147,6 +148,7 @@ test("public HTML and agent guides agree with the crawler preferences", async ()
     "/",
     "/docs/api",
     "/.well-known/agent-skills/eachid/SKILL.md",
+    "/.well-known/agent-skills/eachid-accounts/SKILL.md",
     "/llms.txt",
   ]) {
     const response = await worker.fetch(

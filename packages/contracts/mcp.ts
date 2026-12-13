@@ -29,7 +29,7 @@ const page = {
 const tools = {
   get_documentation: {
     description:
-      "Read a public guide, the setup skill or the REST API specification without signing in.",
+      "Read a public guide, the workspace skill (skill), the browser account skill (accounts) or the REST API specification.",
     scope: null,
     schema: z.strictObject({
       topic: z.enum([
@@ -38,6 +38,7 @@ const tools = {
         "domains",
         "openapi",
         "skill",
+        "accounts",
       ]),
     }),
   },
@@ -184,6 +185,11 @@ export const serverCard = {
       mimeType: "application/json",
     },
     { name: "skill", uri: skillUrl, mimeType: "text/markdown" },
+    {
+      name: "accounts",
+      uri: "https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md",
+      mimeType: "text/markdown",
+    },
     {
       name: "server-card",
       uri: "mcp://server-card.json",

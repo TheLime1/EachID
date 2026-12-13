@@ -4,11 +4,13 @@
 
 ## Start here
 
-- [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md): Connect one hosted MCP server, approve workspace access, and verify the connection.
-- [Codex setup](https://eachid.dev/docs#codex-setup): Merge the settings, review all five workspace permissions together and verify the inbox count.
-- [Developer guide](https://eachid.dev/developer.md): Connect other clients, create inboxes, find messages, verify signups, and configure a domain.
-- [Authentication](https://eachid.dev/auth.md): OAuth protects workspace tools. Independent client credentials grant profile access only.
-- [Pricing](https://eachid.dev/pricing.md): Workspace plans and domain setup.
+- [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) — Connect one hosted MCP server, approve workspace access, and verify the connection.
+- [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md) — Create, verify, sign in to or link website accounts in a browser.
+- [Codex setup](https://eachid.dev/docs#codex-setup) — Configure the server, sign in and verify the inbox count.
+- [Developer guide](https://eachid.dev/developer.md) — Connect other clients, create inboxes, find messages, verify signups, and configure a domain.
+- [Authentication](https://eachid.dev/auth.md) — OAuth protects workspace tools. Independent client credentials grant profile access only.
+- [Pricing](https://eachid.dev/pricing.md) — Workspace plans and domain setup.
+- [Sign-in help](https://eachid.dev/docs#sign-in-help) — Check your client settings and workspace permissions.
 
 ## Guides and comparisons
 
@@ -17,12 +19,12 @@
 
 ## Interfaces
 
-- [MCP server card](https://api.eachid.dev/.well-known/mcp/server-card.json): Tool names, input schemas, scopes and the Streamable HTTP endpoint at https://api.eachid.dev/mcp.
-- [OpenAPI](https://eachid.dev/openapi.json): REST operations and schemas.
-- [Search](https://eachid.dev/.well-known/search?q=inboxes): Replace the q parameter with a public documentation question. Never include private email, credentials or tokens.
-- [A2A card](https://eachid.dev/.well-known/agent-card.json): Public documentation agent.
+- [MCP server card](https://api.eachid.dev/.well-known/mcp/server-card.json) — Tool names, input schemas, scopes and the Streamable HTTP endpoint at https://api.eachid.dev/mcp.
+- [OpenAPI](https://eachid.dev/openapi.json) — REST operations and schemas.
+- [Search](https://eachid.dev/.well-known/search?q=inboxes) — Replace the q parameter with a public documentation question. Never include private email, credentials or tokens.
+- [A2A card](https://eachid.dev/.well-known/agent-card.json) — Public documentation agent.
 
 ## Optional
 
-- [Combined reference](https://eachid.dev/llms-full.txt): Read the public guides and skill together.
-- [Sitemap](https://eachid.dev/sitemap.xml): Public pages.
+- [Combined reference](https://eachid.dev/llms-full.txt) — Read the public guides and skill together.
+- [Sitemap](https://eachid.dev/sitemap.xml) — Public pages.

@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
 import skill from "../../../../skills/eachid/SKILL.md?raw";
 
-export const connectionPrompt =
-  "Download the EachID skill from https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and install it as eachid if this client supports skills. Reuse a current installation and preserve local edits. If installation is unavailable, load the skill for this session. Confirm how the skill was loaded. Follow the skill and the client instructions at https://eachid.dev/developer.md. Reuse one MCP connection to https://api.eachid.dev/mcp. For a new Codex connection or an upgrade from read-only access, merge the settings without a resource override and use codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save as the first sign-in. For a new connection, let me review all five permissions together to manage inboxes, read workspace mail, connect domains and save logins. Never request deletion access. Verify by calling list_identities and report only the count.";
+export const connectionPrompt = [
+  "Use the EachID skill from https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and follow its setup for this client. Reuse my installed skill or install it if supported. Otherwise load it for this session.",
+  "Use my connection to https://api.eachid.dev/mcp if available. For a new connection, let me review the five permissions together for managing inboxes, reading workspace mail, connecting domains and saving logins.",
+].join("\n\n");
 
-const prompt =
-  "Connect my personal EachID workspace. " + connectionPrompt +
-  " Do not read email or change workspace data during setup.";
+const prompt = [
+  "Connect my personal EachID workspace.",
+  connectionPrompt,
+  "Call list_identities and report only the inbox count. Do not read messages or change workspace data.",
+].join("\n\n");
 
 export function AgentSetup({
   className = "secondary",

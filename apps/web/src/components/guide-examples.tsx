@@ -74,15 +74,11 @@ export function DomainPrompt() {
     (domain.length > 253 ||
       !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain));
   const prompt = [
-    "Help me connect " +
-      (domain || "my existing email domain") +
-      " to EachID. Confirm the exact hostname and desired address with me first.",
+    "Help me connect " + (domain || "my email domain") + " to EachID. Confirm the hostname with me.",
     connectionPrompt,
-    "Use the existing grant for domain setup. Never ask for passwords or tokens.",
-    "Use prepare_domain and show me the ownership TXT, routing TXT, both MX records and the current mail servers. Explain that Forward Email processes all mail for this hostname. Suggest a dedicated subdomain if needed. Get approval before replacing mail routing. Preserve unrelated records and nameservers.",
-    "Skip records with present true. Stop on conflicts or unavailable lookups. Let me approve Set up with Cloudflare in EachID Domains if offered. On Namecheap guide me through Advanced DNS, Host Records for TXT and Mail Settings → Custom MX for both servers at priority 0.",
-    "After propagation, use verify_domain and confirm both verifiedAt and routingVerifiedAt. If either is missing, stop and explain what to check. Keep the records published.",
-    "Only if I confirm the agent name and address, use create_agent with a fresh UUID idempotencyKey. Reuse it on retries. No further routing changes are needed. Ask me to test delivery. Do not read my email.",
+    "Use prepare_domain to show me the current mail servers, both TXT records and both MX records. Explain how routing affects existing mail and get my approval before making DNS changes.",
+    "Guide me through adding the missing records with my provider. Use verify_domain to confirm ownership and routing. Tell me what remains if either check is pending.",
+    "Create an inbox only after I confirm the agent name and address. Do not read my email.",
   ].join("\n\n");
   return (
     <div className="guide-task">
@@ -91,7 +87,7 @@ export function DomainPrompt() {
         Connect with your AI assistant
       </strong>
       <p>
-        Copy a setup prompt for your assistant. You’ll review the DNS record
+        Copy a setup prompt for your assistant. You’ll review the DNS records
         before anything changes.
       </p>
       <div className="guide-fields">

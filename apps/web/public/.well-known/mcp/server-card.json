@@ -23,7 +23,7 @@
   "tools": [
     {
       "name": "get_documentation",
-      "description": "Read a public guide, the setup skill or the REST API specification without signing in.",
+      "description": "Read a public guide, the workspace skill (skill), the browser account skill (accounts) or the REST API specification.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -34,7 +34,8 @@
               "authentication",
               "domains",
               "openapi",
-              "skill"
+              "skill",
+              "accounts"
             ]
           }
         },
@@ -473,6 +474,11 @@
     {
       "name": "skill",
       "uri": "https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md",
+      "mimeType": "text/markdown"
+    },
+    {
+      "name": "accounts",
+      "uri": "https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md",
       "mimeType": "text/markdown"
     },
     {

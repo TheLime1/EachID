@@ -5,6 +5,7 @@ import guide from "./public/developer.md" with { type: "text" };
 import auth from "./public/auth.md" with { type: "text" };
 import pricing from "./public/pricing.md" with { type: "text" };
 import skill from "../../skills/eachid/SKILL.md" with { type: "text" };
+import accounts from "../../skills/eachid-accounts/SKILL.md" with { type: "text" };
 import card from "./public/.well-known/mcp/server-card.json";
 import api from "./public/openapi.json";
 
@@ -44,6 +45,11 @@ const documents = [
     "EachID skill",
     "/.well-known/agent-skills/eachid/SKILL.md",
     skill,
+  ),
+  ...sections(
+    "EachID Accounts",
+    "/.well-known/agent-skills/eachid-accounts/SKILL.md",
+    accounts,
   ),
   ...posts.map((post) => ({
     title: post.title,

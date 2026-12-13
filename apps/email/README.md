@@ -1,6 +1,6 @@
 # Inbound email
 
-The Worker preserves recognizable HTTPS signup links from HTML buttons in the encrypted plain-text body. When a multipart message has a plain-text alternative, it keeps that text and fills in missing verification links from the HTML. It never requests those URLs. Older messages can only provide links that were stored at delivery.
+The Worker preserves recognizable HTTPS signup links from HTML buttons in the encrypted plain-text body. When a multipart message has a plain-text alternative, it keeps that text and fills in missing verification links from the HTML. Link extraction uses the content stored at delivery and makes no outbound requests.
 
 The Worker forwards the SMTP envelope, decoded sender and subject, up to 262,144 UTF-16 code units of text, and a complete HTML alternative up to 524,288 units over HTTPS. Larger HTML falls back to text. The API filters markup, removes remote resources and encrypts the body. Sender headers are untrusted display data. The envelope recipient controls delivery. Attachments are excluded. Incoming MIME is limited to 8 MiB.
 
