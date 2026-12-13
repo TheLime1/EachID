@@ -39,9 +39,9 @@ import { AgentTag, ColorMenu } from "../components/agent-tag";
 import workspaceCss from "../workspace.css?url";
 
 const sections = {
+  Overview: LayoutDashboard,
   Messages: Inbox,
   Agents: Bot,
-  Overview: LayoutDashboard,
   Domains: Globe2,
   Vault: KeyRound,
 };
