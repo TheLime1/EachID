@@ -35,6 +35,14 @@ const clerk = createClerkClient({
 const db = drizzle(postgres(required("DATABASE_URL"), { max: 8 }), { schema });
 const app = createApp({
   db,
+  githubUsername: async (userId) => {
+    const user = await clerk.users.getUser(userId);
+    const github = user.externalAccounts.find(account =>
+      (account.provider === "oauth_github" || account.provider === "github") &&
+      account.verification?.status === "verified",
+    );
+    return github?.username ?? null;
+  },
   mcpAuth: clerkMcpAuth(clerk.idPOAuthAccessToken, required("CLERK_PUBLISHABLE_KEY"), process.env.MCP_RESOURCE_URL),
   origins,
   frontendOrigin: process.env.FRONTEND_ORIGIN?.replace(/\/$/, ""),

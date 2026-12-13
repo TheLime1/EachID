@@ -225,7 +225,7 @@
     },
     {
       "name": "create_agent",
-      "description": "Create a mailbox on a domain with verified ownership and mail routing. Use up to 41 letters, digits, dots, underscores or hyphens before @. Reuse the UUID on retries. New addresses route automatically.",
+      "description": "Create a mailbox using the workspace's assigned GitHub prefix on eachid.email or a verified custom domain. Use letters, digits, dots, underscores or hyphens. Reuse the UUID on retries.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -239,7 +239,7 @@
             "maxLength": 254,
             "format": "email",
             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
-            "description": "New inbox address on a verified domain you control"
+            "description": "Full address using your assigned GitHub prefix (username.mailbox@eachid.email) or a verified custom domain"
           },
           "color": {
             "type": "string",

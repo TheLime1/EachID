@@ -71,6 +71,13 @@
       "when": 1797118221245,
       "tag": "0009_mail_reader",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797162273168,
+      "tag": "0010_shared_inboxes",
+      "breakpoints": true
     }
   ]
 }

@@ -309,6 +309,11 @@ html:has(.ws-shell) {
   background: var(--bg);
   font-size: 14px;
 }
+.ws-address-preview {
+  color: var(--green);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
 .ws-card .workspace-form .custom-domain-option {
   display: flex;
   gap: 8px;

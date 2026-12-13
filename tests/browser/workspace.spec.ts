@@ -73,13 +73,13 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
-  await expect(page.getByText("Your own domain")).toBeVisible();
+  await expect(page.getByText("Your own domain", { exact: true })).toBeVisible();
   await expect(page.getByText("To be announced")).toBeVisible();
   await expect(page.getByRole("link", { name: "Read the setup guide" })).toHaveAttribute("href", "/docs");
   await page.getByText("Do I need my own domain?").click();
-  await expect(page.getByText(/Every new agent needs/)).toBeVisible();
+  await expect(page.getByText(/lime1.gaming@eachid\.email/)).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/Every new agent needs/)).toBeHidden();
+  await expect(page.getByText(/lime1.gaming@eachid\.email/)).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );

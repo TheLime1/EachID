@@ -18,7 +18,7 @@ export const documents: ReadonlyMap<string, string> = new Map<string, string>([
     "# EachID developer guide",
     "Connect to https://api.eachid.dev/mcp for public guides and authorized workspace tools. Choose your client at https://eachid.dev/docs#workspace-mcp.",
     workspaceInstructions,
-    "Use list_identities to find a mailbox. To create one on a verified domain, open Agents or call create_agent with a name, email address and fresh UUID as idempotencyKey. REST clients use POST /v1/agents with the UUID in the Idempotency-Key header. Reuse the same key and inputs for retries.",
+    "Use list_identities to find a mailbox. To create one with your assigned GitHub prefix on eachid.email or a verified custom domain, open Agents or call create_agent with a name, email address and fresh UUID as idempotencyKey. REST clients use POST /v1/agents with the UUID in the Idempotency-Key header. Reuse the same key and inputs for retries.",
     "For an authorized signup, use search_messages to find the expected message. Pass its ID to get_otp or get_verification_link. Check the HTTPS origin before opening a link.",
     "See https://eachid.dev/docs for examples and https://eachid.dev/openapi.json for the REST API.",
   ].join("\n\n")],

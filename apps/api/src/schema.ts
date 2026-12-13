@@ -36,6 +36,12 @@ export const workspaces = pgTable("workspaces", {
   check("workspaces_one_owner", sql`num_nonnulls(${t.clerkUserId}, ${t.clerkOrganizationId}) = 1`),
 ]);
 
+// A GitHub rename must never transfer a mailbox namespace to another workspace.
+export const inboxPrefixes = pgTable("inbox_prefixes", {
+  workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id),
+  prefix: text().notNull().unique(),
+});
+
 // Allocations survive inbox deletion so an old address can never belong to a new inbox.
 export const agentAllocations = pgTable("agent_allocations", {
   id: uuid().primaryKey().defaultRandom(),
@@ -112,7 +118,8 @@ export const identities = pgTable(
     unique().on(t.domainId, t.email),
     unique().on(t.workspaceId, t.id),
     index("identities_email").on(t.email),
-    check("identities_managed_address", sql`${t.domainId} is not null or ${t.email} = 'agent+' || ${t.id}::text || '@inbox.eachid.dev'`),
+    uniqueIndex("identities_managed_email").on(t.email).where(sql`${t.domainId} is null`),
+    check("identities_managed_address", sql`${t.domainId} is not null or ${t.email} = 'agent+' || ${t.id}::text || '@inbox.eachid.dev' or ${t.email} ~ '^[a-z0-9_-]+[.][a-z0-9._-]+@eachid[.]email$'`),
   ],
 );
 

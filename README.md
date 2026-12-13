@@ -1,6 +1,6 @@
 # EachID
 
-Each Clerk user has a personal developer workspace. Connect a domain you control, then open **Agents** and choose a mailbox on a verified domain. New agents require a full email address in both REST and MCP. The developer can open each inbox, read incoming messages, manage custom domains and access their encrypted vault.
+Each Clerk user has a personal developer workspace. Connect GitHub and choose a mailbox in **Agents**, or use a verified custom domain. New agents require a full email address in both REST and MCP. The developer can open each inbox, read incoming messages, manage custom domains and access their encrypted vault.
 
 | Service | Address |
 | --- | --- |
@@ -10,6 +10,12 @@ Each Clerk user has a personal developer workspace. Connect a domain you control
 | Railway API | [Database readiness check](https://web-production-54430a4d.up.railway.app/health) · [Custom hostname](https://api.eachid.dev/health) |
 
 The frontend uses TanStack Start and React, with prerendered pages at `/`, `/workspace` and `/docs`. The Hono API runs on Bun and stores workspace data in Railway PostgreSQL through Drizzle. Clerk manages developer sign-in and session tokens.
+
+## Shared inboxes on eachid.email
+
+Opening a personal workspace calls `GET /v1/inbox-prefix`. The API reserves the verified GitHub username from Clerk once per workspace, independently of inbox creation. Entering `gaming` as GitHub user `lime1` creates `lime1.gaming@eachid.email`. Never reassign an existing prefix after a rename.
+
+Enable Cloudflare Email Routing at the apex of `eachid.email` and send the catch-all to `eachid-email`. The Worker passes the SMTP envelope recipient to the API, which rejects unallocated addresses. No per-user DNS or forwarding rules are needed.
 
 ## Use your own inbox domain
 

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { accountService } from "@eachid/contracts";
+import { accountService, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { workspaceRequest } from "@eachid/sdk";
@@ -17,6 +17,7 @@ type EditorProps = {
   api: string;
   getToken: TokenProvider;
   domain?: string;
+  prefix?: string;
   verifiedDomains?: string[];
   onSaved: () => Promise<void>;
 };
@@ -28,13 +29,19 @@ export function WorkspaceEditor({
   api,
   getToken,
   domain,
+  prefix,
   verifiedDomains,
   onSaved,
 }: EditorProps) {
   const Icon = formIcons[view];
   const [formVersion, setFormVersion] = useState(0);
-  const canCreate = !!verifiedDomains?.length;
-  const initialDomain = domain && verifiedDomains?.includes(domain) ? domain : verifiedDomains?.[0];
+  const hosts = prefix ? [sharedDomain, ...(verifiedDomains ?? [])] : verifiedDomains ?? [];
+  const canCreate = hosts.length > 0;
+  const [host, setHost] = useState(domain && hosts.includes(domain) ? domain : hosts[0]);
+  const [mailbox, setMailbox] = useState("");
+  const fixedPrefix = host === sharedDomain ? prefix : undefined;
+  const addressFor = (value: string) =>
+    (fixedPrefix ? fixedPrefix + "." : "") + value.trim().toLowerCase() + "@" + host;
   const createAttempt = useRef<{
     name: string;
     color: string;
@@ -64,7 +71,7 @@ export function WorkspaceEditor({
         Vault: "/v1/vault",
       }[view];
       if (view === "Agents") {
-        const email = String(values.localPart).trim().toLowerCase() + "@" + values.domain;
+        const email = addressFor(mailbox);
         const name = String(values.name ?? "").trim();
         const color = String(values.color);
         if (
@@ -84,6 +91,7 @@ export function WorkspaceEditor({
           createAttempt.current.key,
         );
         createAttempt.current = null;
+        setMailbox("");
         setNotice(identity.email + " is ready to receive mail. No additional DNS changes are needed.");
       } else {
         if (view === "Vault") {
@@ -131,7 +139,7 @@ export function WorkspaceEditor({
       </div>
       {view === "Agents" && !canCreate && verifiedDomains && (
         <>
-          <p>Verify ownership and mail routing once in Domains before creating an inbox.</p>
+          <p>Connect GitHub in your account settings for a free @eachid.email address, or verify your own domain.</p>
           <Link className="primary" to="/workspace" search={{ view: "Domains" }}>
             Set up a domain
           </Link>
@@ -169,17 +177,21 @@ export function WorkspaceEditor({
               </label>
               <ColorPicker />
               <label>
-                Mailbox name
-                <input name="localPart" required maxLength={41} placeholder="research"
-                  autoCapitalize="none" autoComplete="off" spellCheck={false}
-                  pattern="[a-zA-Z0-9._\-]+" title="Use letters, digits, dots, underscores or hyphens" />
-              </label>
-              <label>
                 Domain
-                <select name="domain" required defaultValue={initialDomain}>
-                  {verifiedDomains?.map((host) => <option key={host} value={host}>@{host}</option>)}
+                <select name="domain" required value={host} onChange={event => setHost(event.target.value)}>
+                  {hosts.map((name) => <option key={name} value={name}>@{name}</option>)}
                 </select>
               </label>
+              <label>
+                Mailbox name
+                <input name="localPart" required maxLength={mailboxMaxLength(fixedPrefix)} placeholder="research"
+                  value={mailbox} onChange={event => setMailbox(event.target.value)}
+                  autoCapitalize="none" autoComplete="off" spellCheck={false}
+                  pattern="[a-zA-Z0-9_\-]+([.][a-zA-Z0-9_\-]+)*" title="Use letters, digits, underscores or hyphens, with optional dots between words" />
+              </label>
+              <output className="ws-address-preview" aria-label="Inbox address">
+                {addressFor(mailbox || "research")}
+              </output>
             </>
           )}
           {view === "Vault" && <LoginFields entries={entries} mailboxes={mailboxes}/>}

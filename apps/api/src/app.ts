@@ -5,7 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { accountInput, accountService, inboxColors } from "@eachid/contracts";
+import { accountInput, accountService, inboxColors, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
 import { decryptValue, encryptValue } from "./crypto";
 import { safeMailHtml } from "./mail-content";
 import { domainRoutes, managedDomain } from "./domains";
@@ -17,6 +17,7 @@ import {
   domains,
   agentAllocations,
   identities,
+  inboxPrefixes,
   messages,
   vaultEntries,
   workspaces,
@@ -31,6 +32,7 @@ export type Session = {
 type Dependencies = {
   db: Database;
   authenticate: (request: Request) => Promise<Session | null>;
+  githubUsername?: (userId: string) => Promise<string | null>;
   mcpAuth?: McpAuth;
   origins: string[];
   frontendOrigin?: string;
@@ -127,6 +129,7 @@ const messageMetadata = {
 export function createApp({
   db,
   authenticate,
+  githubUsername,
   mcpAuth,
   origins,
   frontendOrigin,
@@ -243,6 +246,24 @@ export function createApp({
   });
   workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri, kek));
 
+  async function inboxPrefix(c: Context<WorkspaceEnv>) {
+    if (!c.get("isPersonal")) return null;
+    const workspaceId = c.get("workspaceId");
+    const lookup = async () => (await db.select().from(inboxPrefixes)
+      .where(eq(inboxPrefixes.workspaceId, workspaceId)))[0]?.prefix;
+    const existing = await lookup();
+    if (existing) return existing;
+    const prefix = (await githubUsername?.(c.env.session.userId))?.toLowerCase();
+    if (!prefix || !/^[a-z0-9_-]{1,39}$/.test(prefix)) return null;
+    // Simultaneous first visits can race. Never reassign a previous owner's prefix.
+    await db.insert(inboxPrefixes).values({ workspaceId, prefix }).onConflictDoNothing();
+    const assigned = await lookup();
+    if (!assigned) throw new HTTPException(409, { message: "This GitHub prefix is already reserved" });
+    return assigned;
+  }
+
+  workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c) }));
+
   workspaceApi.post("/v1/agents", async (c) => {
     if (!c.get("isPersonal")) return c.json({ error: "Use your personal workspace" }, 403);
     const { name, color = "lime", email } = await readJson(
@@ -276,17 +297,28 @@ export function createApp({
     const [local, host] = data.email.split("@");
     if (host === managedDomain)
       return c.json({ error: "Choose a verified domain in your workspace" }, 422);
-    // "agent+" + 16 hex characters + "-" leaves 41 octets in the SMTP local part.
-    if (!/^[a-z0-9._-]{1,41}$/.test(local))
+    const shared = host === sharedDomain;
+    if (shared) {
+      const prefix = await inboxPrefix(c);
+      if (!prefix || !local.startsWith(prefix + "."))
+        return c.json({ error: "Use your assigned GitHub prefix on eachid.email" }, 422);
+      const mailbox = local.slice(prefix.length + 1);
+      if (mailbox.length > mailboxMaxLength(prefix) || !/^[a-z0-9_-]+(?:[.][a-z0-9_-]+)*$/.test(mailbox))
+        return c.json({ error: "Invalid eachid.email mailbox name" }, 422);
+    } else if (!/^[a-z0-9._-]{1,41}$/.test(local))
       return c.json({ error: "Use up to 41 letters, digits, dots, underscores or hyphens for the mailbox name" }, 422);
 
     const result = await db.transaction(async (tx) => {
-      // Hold verification stable until the mailbox is committed.
-      const [domain] = await tx.select({ id: domains.id, ready: domains.routingVerifiedAt }).from(domains)
-        .where(and(eq(domains.workspaceId, workspaceId), eq(domains.name, host), isNotNull(domains.verifiedAt)))
-        .for("update");
-      if (!domain) throw new HTTPException(422, { message: "Verify this domain in your workspace first" });
-      if (!domain.ready) throw new HTTPException(422, { message: "Verify the domain mail records before creating an inbox" });
+      let domainId: string | null = null;
+      if (!shared) {
+        // Hold verification stable until the mailbox is committed.
+        const [domain] = await tx.select({ id: domains.id, ready: domains.routingVerifiedAt }).from(domains)
+          .where(and(eq(domains.workspaceId, workspaceId), eq(domains.name, host), isNotNull(domains.verifiedAt)))
+          .for("update");
+        if (!domain) throw new HTTPException(422, { message: "Verify this domain in your workspace first" });
+        if (!domain.ready) throw new HTTPException(422, { message: "Verify the domain mail records before creating an inbox" });
+        domainId = domain.id;
+      }
 
       let id: string | undefined;
       let created = true;
@@ -314,8 +346,8 @@ export function createApp({
           throw new HTTPException(409, { message: "Idempotency-Key was used for a different agent request" });
       } else {
         [row] = await tx.insert(identities)
-          .values({ ...data, id, workspaceId, domainId: domain.id })
-          .onConflictDoNothing({ target: [identities.domainId, identities.email] })
+          .values({ ...data, id, workspaceId, domainId })
+          .onConflictDoNothing()
           .returning(identityView);
         if (!row) throw new HTTPException(409, { message: "Address already in use" });
       }
@@ -441,12 +473,13 @@ export function createApp({
     const html = safeMailHtml(data.html);
     // Hold both rows until commit so inbox deletion or domain revocation cannot race acceptance.
     const status = await db.transaction(async (tx) => {
-      const [managed] = data.recipient.endsWith("@" + managedDomain) ? await tx
+      const [local, host] = data.recipient.split("@");
+      const [managed] = host === managedDomain || host === sharedDomain ? await tx
         .select({ id: identities.id, workspaceId: identities.workspaceId })
         .from(identities)
         .where(and(eq(identities.email, data.recipient), isNull(identities.domainId)))
         .for("share") : [];
-      const [local, host] = data.recipient.split("@");
+      if (host === sharedDomain && !managed) return 404;
       const route = host === managedDomain ? /^agent\+([a-f0-9]{16})-([a-z0-9._-]{1,41})$/.exec(local) : null;
       if (host === managedDomain && !managed && !route) return 404;
       const recipient = route

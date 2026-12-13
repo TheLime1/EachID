@@ -159,7 +159,7 @@ Keep authorization URLs, codes and tokens private.
 
 ## Domains and inboxes
 
-Every new agent needs an address on a verified domain. Connect a domain or subdomain you control. Multiple agents can share one domain.
+With a connected GitHub account, skip DNS setup and go straight to **Agents**. For a custom address, connect a domain or subdomain you control. Multiple agents can share one domain.
 
 ### Verify a domain
 
@@ -208,7 +208,9 @@ POST /v1/domains/{id}/verify
 
 One assistant can manage many mailboxes. Check `list_identities` before creating a new address. Reuse a suitable mailbox across different services when that fits your privacy needs. See [Vault](https://eachid.dev/docs#vault) to check existing links.
 
-In **Agents**, choose a friendly name, tag color, mailbox name and verified domain. For MCP use `create_agent` with `name`, `email` and a fresh UUID as `idempotencyKey`. Reuse that key and the same details on retries.
+In **Agents**, choose a name, tag color and domain. On **@eachid.email**, enter just the mailbox name. If your GitHub username is `lime1`, typing `gaming` gives you `lime1.gaming@eachid.email`. The prefix stays with your workspace if you rename your GitHub account. Signing in alone creates no inbox.
+
+REST clients can read the assigned prefix with `GET /v1/inbox-prefix`. For MCP use `create_agent` with `name`, the full `email` and a fresh UUID as `idempotencyKey`. Reuse that key and the same details on retries.
 
 ```http HTTP
 POST /v1/agents HTTP/1.1
@@ -228,7 +230,7 @@ Content-Type: application/json
 }
 ```
 
-Mailbox names can contain up to 41 letters, digits, dots, underscores or hyphens. New addresses share the domain’s mail routing automatically. Send a test from another email account and confirm it appears in the right inbox.
+Use letters, digits, dots, underscores or hyphens. The limit before @ is 64 characters on eachid.email (including the prefix and dot) and 41 on custom domains. Send a test from another email account and confirm it appears in the right inbox.
 
 ### Receive mail
 

@@ -1263,8 +1263,8 @@
         ]
       },
       "post": {
-        "summary": "Create an inbox on a verified domain",
-        "description": "Creates an inbox identity on a verified domain of the selected workspace. Addresses are normalized to lowercase.",
+        "summary": "Create an inbox on eachid.email or a verified custom domain",
+        "description": "Use the assigned GitHub prefix for personal eachid.email inboxes. Addresses are normalized to lowercase.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1312,7 +1312,7 @@
             "$ref": "#/components/responses/UnsupportedContent"
           },
           "422": {
-            "description": "The email domain has not been verified by the selected workspace.",
+            "description": "The prefix or domain is unavailable to the selected workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1787,10 +1787,35 @@
         ]
       }
     },
+    "/v1/inbox-prefix": {
+      "get": {
+        "summary": "Get your assigned eachid.email prefix",
+        "description": "Reserves the lowercase verified GitHub username on first use. Returns null without a linked GitHub account or outside a personal workspace. This does not create an inbox.",
+        "tags": ["Agents"],
+        "responses": {
+          "200": {
+            "description": "Workspace prefix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["prefix"],
+                  "properties": {
+                    "prefix": { "type": ["string", "null"], "example": "lime1" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/InvalidSession" },
+          "409": { "description": "The GitHub prefix is reserved by another workspace." }
+        }
+      }
+    },
     "/v1/agents": {
       "post": {
         "summary": "Create a personal agent and its inbox",
-        "description": "Create an agent on a domain with verified ownership and mail routing. Use up to 41 letters, digits, dots, underscores or hyphens before @. Reuse the same Idempotency-Key on retries.",
+        "description": "Use your assigned username.mailbox@eachid.email address (64 characters before @ including the prefix) or a verified custom domain (41 characters before @). Reuse the same Idempotency-Key on retries.",
         "tags": [
           "Agents"
         ],
@@ -1877,7 +1902,7 @@
             "description": "The agent created with this key has been retired."
           },
           "422": {
-            "description": "Use a domain verified in your workspace."
+            "description": "Use your assigned prefix or a domain verified in your workspace."
           }
         }
       }
@@ -1894,7 +1919,7 @@
     },
     {
       "name": "Identities",
-      "description": "List and manage inboxes. Each address must use a domain verified in your workspace."
+      "description": "List and manage inboxes on eachid.email or a verified custom domain."
     },
     {
       "name": "Messages",

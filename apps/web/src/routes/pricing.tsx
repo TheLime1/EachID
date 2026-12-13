@@ -57,7 +57,7 @@ const offerings = [
 const questions = [
   [
     "Do I need my own domain?",
-    "Yes. Every new agent needs an address on a verified domain. You can use the same domain for multiple agents.",
+    "No. Connect GitHub and choose a mailbox name to get an address like lime1.gaming@eachid.email. You can also connect your own domain.",
   ],
   [
     "Can I keep my current mail provider?",

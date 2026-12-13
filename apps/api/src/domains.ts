@@ -3,6 +3,7 @@ import { domainToASCII } from "node:url";
 import { and, asc, count, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { sharedDomain } from "@eachid/contracts";
 import { domains, identities } from "./schema";
 import { cloudflareApproval, finishApproval } from "./cloudflare-dns";
 import type { AppEnv, Database } from "./types";
@@ -10,6 +11,7 @@ import type { AppEnv, Database } from "./types";
 const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const challengePrefix = "_eachid.";
 export const managedDomain = "inbox.eachid.dev";
+const reserved = (name: string) => name === managedDomain || name === sharedDomain || name.endsWith("." + sharedDomain);
 
 export function normalizeDomain(input: string): string | null {
   const value = input.trim().replace(/\.$/, "");
@@ -237,7 +239,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
       // slip between the check and removal. Never cascade into mail.
       const [row] = await tx.select().from(domains).where(owned).for("update");
       if (!row) return "missing";
-      if (row.name === managedDomain) return "managed";
+      if (reserved(row.name)) return "managed";
       const [used] = await tx.select({ id: identities.id }).from(identities)
         .where(eq(identities.domainId, row.id)).limit(1);
       if (used) return "used";
@@ -256,7 +258,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
       .safeParse(await c.req.json().catch(() => null));
     const name = body.success && normalizeDomain(body.data.name);
     if (!name) return c.json({ error: "Provide a valid domain name" }, 400);
-    if (name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 422);
+    if (reserved(name)) return c.json({ error: "Reserved managed inbox domain" }, 422);
     const workspaceId = c.get("workspaceId");
     const [created] = await db.insert(domains).values({
       workspaceId, name, challenge: randomBytes(32).toString("base64url"),
@@ -275,7 +277,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     const owned = and(eq(domains.workspaceId, c.get("workspaceId")), eq(domains.id, id.data));
     const [row] = await db.select().from(domains).where(owned);
     if (!row) return c.json({ error: "Domain not found" }, 404);
-    if (row.name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 422);
+    if (reserved(row.name)) return c.json({ error: "Reserved managed inbox domain" }, 422);
     let proven: boolean;
     let mailReady = false;
     try {
@@ -321,7 +323,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     if (!id.success || !["start", "finish"].includes(step)) return c.json({ error: "Invalid DNS request" }, 400);
     const row = await workspaceDomain(c.get("workspaceId"), id.data);
     if (!row) return c.json({ error: "Domain not found" }, 404);
-    if (row.name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 409);
+    if (reserved(row.name)) return c.json({ error: "Reserved managed inbox domain" }, 409);
     const setup = await domainSetup(row, false, resolve);
     if (!setup.zone || setup.provider.name !== "Cloudflare")
       return c.json({ error: "Could not confirm Cloudflare as your DNS provider. Check the records below." }, 409);
@@ -349,7 +351,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     const row = await workspaceDomain(c.get("workspaceId"), id.data);
     if (!row) return c.json({ error: "Domain not found" }, 404);
     if (row.verifiedAt) return c.json({ error: "Domain already verified" }, 409);
-    if (row.name === managedDomain) return c.json({ error: "Reserved managed inbox domain" }, 422);
+    if (reserved(row.name)) return c.json({ error: "Reserved managed inbox domain" }, 422);
     if (!entri) return c.json({ error: "Automatic DNS setup unavailable. Use the manual TXT record." }, 503);
     const { zone, record } = await domainSetup(row, true, resolve);
     if (!zone || !record.host) return c.json({ error: "DNS zone unknown. Use the manual TXT record." }, 409);

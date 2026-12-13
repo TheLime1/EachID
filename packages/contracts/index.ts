@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const sharedDomain = "eachid.email";
+// Shared inboxes arrive directly. Custom mailboxes need space for a forwarding key.
+export const mailboxMaxLength = (prefix?: string) => prefix ? 64 - prefix.length - 1 : 41;
+
 // A URL identifies a service by host, never by a path, query or fragment.
 // Service names are opaque. Do not guess a domain from a brand name.
 export function accountService(input: string) {

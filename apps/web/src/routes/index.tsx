@@ -111,7 +111,7 @@ function Home() {
               <br /> every agent.
             </h1>
             <p>
-              Give your AI agent mailboxes on your domain. Manage every login
+              Give your AI agent mailboxes on eachid.email or your domain. Manage every login
               and incoming email in one workspace.
             </p>
             <a

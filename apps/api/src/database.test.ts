@@ -26,6 +26,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
   const db = drizzle(sql, { schema });
   let app: ReturnType<typeof createApp>;
   let vaultKey: CryptoKey;
+  const github = new Map<string, string>();
   const request = (
     path: string,
     token: string,
@@ -54,6 +55,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     vaultKey = await importVaultKey(Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"));
     app = createApp({
       db,
+      githubUsername: async userId => github.get(userId) ?? null,
       origins: ["https://eachid.example"],
       frontendOrigin: "https://eachid.example",
       kek: vaultKey,
@@ -71,7 +73,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         const token = r.headers.get("Authorization")?.slice(7);
         if (token === "member") return { userId: "member-" + suffix, orgId: owner, orgRole: "org:member" };
         if (token === "no-org") return { userId: "owner-" + suffix, orgId: null, orgRole: null };
-        if (token === "owner" || token === "other")
+        if (token === "owner" || token === "other" || token === "lime" || token === "alex")
           return {
             userId: token + "-" + suffix,
             orgId: token === "owner" ? owner : other,
@@ -85,7 +87,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
   afterAll(async () => {
     try {
       const ownWorkspace = or(inArray(workspaces.clerkOrganizationId, [owner, other]),
-        inArray(workspaces.clerkUserId, ["owner-" + suffix, "member-" + suffix, "other-" + suffix]));
+        inArray(workspaces.clerkUserId, ["owner-" + suffix, "member-" + suffix, "other-" + suffix, "lime-" + suffix, "alex-" + suffix]));
       const ids = db
         .select({ id: workspaces.id })
         .from(workspaces)
@@ -94,6 +96,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         .delete(vaultEntries)
         .where(inArray(vaultEntries.workspaceId, ids));
       await db.delete(identities).where(inArray(identities.workspaceId, ids));
+      await db.delete(schema.inboxPrefixes).where(inArray(schema.inboxPrefixes.workspaceId, ids));
       await db.delete(schema.agentAllocations).where(inArray(schema.agentAllocations.workspaceId, ids));
       await db.delete(domains).where(inArray(domains.workspaceId, ids));
       await db
@@ -102,6 +105,42 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     } finally {
       await sql.end();
     }
+  });
+
+  test("GitHub reserves a stable prefix, with isolated inboxes and exact delivery", async () => {
+    const prefix = (user: string) => request("/v1/inbox-prefix", user, "GET", undefined, {});
+    const create = (user: string, email: string, key = crypto.randomUUID()) =>
+      request("/v1/agents", user, "POST", { name: "Gaming", email }, { "Idempotency-Key": key });
+    expect(await (await prefix("lime")).json()).toEqual({ prefix: null });
+    github.set("lime-" + suffix, "Lime1");
+    for (const result of await Promise.all([prefix("lime"), prefix("lime")]))
+      expect(await result.json()).toEqual({ prefix: "lime1" });
+    expect(await (await request("/v1/identities", "lime", "GET", undefined, {})).json()).toEqual([]);
+    github.set("lime-" + suffix, "Renamed");
+    github.set("alex-" + suffix, "lime1");
+    expect((await prefix("alex")).status).toBe(409);
+    expect(await (await prefix("lime")).json()).toEqual({ prefix: "lime1" });
+    github.set("alex-" + suffix, "Alex");
+    const email = "lime1.gaming@eachid.email";
+    expect((await create("alex", email)).status).toBe(422);
+    expect((await create("lime", "lime10.gaming@eachid.email")).status).toBe(422);
+    expect((await create("lime", "lime1." + "a".repeat(59) + "@eachid.email")).status).toBe(422);
+    expect((await request("/v1/domains", "lime", "POST", { name: "EachID.Email." }, {})).status).toBe(422);
+    expect((await request("/v1/identities", "alex", "POST", { email, name:"Test", agent:"Test" }, {})).status).toBe(422);
+    const key = crypto.randomUUID();
+    expect((await create("lime", email.toUpperCase(), key)).status).toBe(201);
+    expect((await create("lime", email, key)).status).toBe(200);
+    expect((await create("lime", email)).status).toBe(409);
+    expect((await create("alex", "alex.gaming@eachid.email")).status).toBe(201);
+    const deliver = (recipient: string) => request("/internal/email", ingestSecret, "POST", {
+      recipient, sender: "test@example.com", deliveryId: "a".repeat(64), subject: "Hello",
+      text: "Test", receivedAt: new Date().toISOString(), truncated: false,
+    });
+    expect((await deliver("lime1.unknown@eachid.email")).status).toBe(404);
+    expect((await deliver(email)).status).toBe(201);
+    const mail = async (user: string) => (await request("/v1/messages", user, "GET", undefined, {})).json();
+    expect(await mail("lime")).toMatchObject([{ recipient: email }]);
+    expect(await mail("alex")).toEqual([]);
   });
 
   test("concurrent API replicas recover one persistent encrypted site signing key", async () => {

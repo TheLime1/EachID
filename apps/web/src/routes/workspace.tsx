@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
-import { ClerkProvider, SignIn, UserButton, useAuth } from "@clerk/react";
+import { ClerkProvider, SignIn, UserButton, useAuth, useUser } from "@clerk/react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -86,8 +86,8 @@ const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 
 const sectionDescriptions = {
   Overview: "See your agents, domains and latest mail at a glance.",
-  Agents: "Create and manage named mailboxes on your domains.",
-  Domains: "Verify your domains to start creating mailboxes.",
+  Agents: "Create inboxes with your GitHub username or a verified domain.",
+  Domains: "Connect a custom domain for your mailboxes.",
   Vault: "Save one login per service for each mailbox.",
 };
 const collectionTitles = {
@@ -182,6 +182,13 @@ function WorkspaceLayout() {
   const { getToken } = useAuth();
   const { view, inbox, domain } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const { user } = useUser();
+  const prefix = useQuery({
+    queryKey: ["inbox-prefix", user?.externalAccounts.map(account => account.id)],
+    enabled: !!user,
+    queryFn: () => workspaceRequest<{ prefix: string | null }>(api, getToken, "/v1/inbox-prefix"),
+    staleTime: Infinity,
+  });
   const inboxes = useQuery({
     queryKey: ["inboxes"],
     queryFn: () =>
@@ -241,7 +248,7 @@ function WorkspaceLayout() {
             }
           />
         ) : (
-          <Panel key={[view, domain].join(":")} view={view} inboxes={inboxes} />
+          <Panel key={[view, domain].join(":")} view={view} inboxes={inboxes} prefix={prefix} />
         )}
       </div>
     </div>
@@ -258,9 +265,11 @@ function errorText(error: unknown) {
 function Panel({
   view,
   inboxes,
+  prefix,
 }: {
   view: Exclude<Section, "Messages">;
   inboxes: UseQueryResult<Identity[]>;
+  prefix: UseQueryResult<{ prefix: string | null }>;
 }) {
   const client = useQueryClient();
   const { domain } = Route.useSearch();
@@ -288,7 +297,7 @@ function Panel({
     Vault: vault,
   };
   const current =
-    view === "Overview" ? [domains, inboxes, messages] : view === "Agents" ? [domains, inboxes] : view === "Vault" ? [inboxes, vault] : [queries[view]];
+    view === "Overview" ? [domains, inboxes, messages] : view === "Agents" ? [domains, inboxes, prefix] : view === "Vault" ? [inboxes, vault] : [queries[view]];
   const pending = current.some((q) => q.isLoading),
     error = current.find((q) => q.error)?.error;
   const values = view === "Overview" ? undefined : queries[view].data;
@@ -340,8 +349,9 @@ function Panel({
       {!pending && view !== "Overview" && (view !== "Vault" || (inboxes.data && vault.data)) && (
         <div className="ws-sections">
           <WorkspaceEditor
-            key={view}
+            key={view === "Agents" ? view + (prefix.data?.prefix ?? "") : view}
             view={view}
+            prefix={prefix.data?.prefix ?? undefined}
             mailboxes={inboxes.data ?? []}
             entries={vault.data ?? []}
             api={api}

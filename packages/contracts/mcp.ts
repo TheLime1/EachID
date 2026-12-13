@@ -83,11 +83,11 @@ const tools = {
   },
   create_agent: {
     description:
-      "Create a mailbox on a domain with verified ownership and mail routing. Use up to 41 letters, digits, dots, underscores or hyphens before @. Reuse the UUID on retries. New addresses route automatically.",
+      "Create a mailbox using the workspace's assigned GitHub prefix on eachid.email or a verified custom domain. Use letters, digits, dots, underscores or hyphens. Reuse the UUID on retries.",
     scope: "inboxes:write",
     schema: z.strictObject({
       name,
-      email: z.email().max(254).describe("New inbox address on a verified domain you control"),
+      email: z.email().max(254).describe("Full address using your assigned GitHub prefix (username.mailbox@eachid.email) or a verified custom domain"),
       color: color.optional(),
       idempotencyKey: z.uuid(),
     }),

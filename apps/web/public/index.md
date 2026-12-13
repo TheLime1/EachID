@@ -7,7 +7,7 @@ agent:
 ---
 # EachID
 
-EachID gives your assistants receive-only mailboxes on a domain you control. Verify the domain once, then create addresses in **Agents**. [Vault](https://eachid.dev/docs#vault) stores one login per service per mailbox.
+Create receive-only mailboxes in **Agents** using your GitHub username on eachid.email or a verified custom domain. [Vault](https://eachid.dev/docs#vault) stores one login per service per mailbox.
 
 ## Start as an agent
 
