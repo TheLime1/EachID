@@ -116,6 +116,14 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     for (const result of await Promise.all([prefix("lime"), prefix("lime")]))
       expect(await result.json()).toEqual({ prefix: "lime1" });
     expect(await (await request("/v1/identities", "lime", "GET", undefined, {})).json()).toEqual([]);
+    for (const method of ["PATCH", "DELETE"]) {
+      const response = await request("/v1/inbox-prefix", "lime", method, { prefix: "changed" }, {});
+      expect(response.status).toBe(404);
+    }
+    for (const name of ["first.example.test", "second.example.test"]) {
+      expect((await request("/v1/domains", "lime", "POST", { name }, {})).status).toBe(201);
+    }
+    expect(await (await request("/v1/domains", "lime", "GET", undefined, {})).json()).toHaveLength(2);
     github.set("lime-" + suffix, "Renamed");
     github.set("alex-" + suffix, "lime1");
     expect((await prefix("alex")).status).toBe(409);

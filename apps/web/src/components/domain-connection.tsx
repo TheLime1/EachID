@@ -13,10 +13,38 @@ import {
   Globe2,
   Inbox,
   LoaderCircle,
+  LockKeyhole,
   RefreshCw,
   Trash2,
 } from "lucide-react";
 import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
+import { sharedDomain } from "@eachid/contracts";
+
+// This is an address template, never a customer-owned DNS connection.
+export function IncludedDomain({ prefix, mailboxCount }: { prefix: string; mailboxCount?: number }) {
+  return (
+    <article className="domain-row" aria-label="Included EachID domain">
+      <div className="domain-heading">
+        <span className="domain-globe"><Globe2 size={21} /></span>
+        <div className="domain-label">
+          <h3>{prefix}.<span className="domain-placeholder">name</span>@{sharedDomain}</h3>
+          <div className="domain-status">
+            <span className="dns-ok"><CircleCheck size={13} /> Mail configured</span>
+            <span><LockKeyhole size={13} /> Fixed GitHub prefix</span>
+            {mailboxCount !== undefined && (
+              <span>{mailboxCount} {mailboxCount === 1 ? "mailbox" : "mailboxes"}</span>
+            )}
+          </div>
+        </div>
+        <div className="domain-controls">
+          <Link className="secondary" to="/workspace" search={{ view: "Agents", domain: sharedDomain }}>
+            <Inbox size={15} /> Create inbox
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
 
 export type Domain = {
   id: string;

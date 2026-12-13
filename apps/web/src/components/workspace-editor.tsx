@@ -133,7 +133,7 @@ export function WorkspaceEditor({
             ? "Create an agent"
             : view === "Vault"
               ? "Save a login"
-              : "Connect your domain"}
+              : "Add a custom domain"}
         </h2>
         <Icon size={20} />
       </div>
@@ -184,10 +184,13 @@ export function WorkspaceEditor({
               </label>
               <label>
                 Mailbox name
-                <input name="localPart" required maxLength={mailboxMaxLength(fixedPrefix)} placeholder="research"
-                  value={mailbox} onChange={event => setMailbox(event.target.value)}
-                  autoCapitalize="none" autoComplete="off" spellCheck={false}
-                  pattern="[a-zA-Z0-9_\-]+([.][a-zA-Z0-9_\-]+)*" title="Use letters, digits, underscores or hyphens, with optional dots between words" />
+                <span className={fixedPrefix ? "ws-prefixed-name" : undefined}>
+                  {fixedPrefix && <span aria-hidden="true">{fixedPrefix}.</span>}
+                  <input name="localPart" required maxLength={mailboxMaxLength(fixedPrefix)} placeholder="research"
+                    value={mailbox} onChange={event => setMailbox(event.target.value)}
+                    autoCapitalize="none" autoComplete="off" spellCheck={false}
+                    pattern="[a-zA-Z0-9_\-]+([.][a-zA-Z0-9_\-]+)*" title="Use letters, digits, underscores or hyphens, with optional dots between words" />
+                </span>
               </label>
               <output className="ws-address-preview" aria-label="Inbox address">
                 {addressFor(mailbox || "research")}

@@ -23,10 +23,11 @@ import {
   Bot,
 } from "lucide-react";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
+import { sharedDomain } from "@eachid/contracts";
 import { AgentSetup } from "../components/agent-setup";
 import { Brand } from "../components/brand";
 
-import { DomainConnection } from "../components/domain-connection";
+import { DomainConnection, IncludedDomain } from "../components/domain-connection";
 import type { Domain } from "../components/domain-connection";
 import { VaultList, type AccountEntry } from "../components/vault";
 import { WorkspaceEditor } from "../components/workspace-editor";
@@ -87,7 +88,7 @@ const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 const sectionDescriptions = {
   Overview: "See your agents, domains and latest mail at a glance.",
   Agents: "Create inboxes with your GitHub username or a verified domain.",
-  Domains: "Connect a custom domain for your mailboxes.",
+  Domains: "Use your GitHub prefix on eachid.email or connect your own domains.",
   Vault: "Save one login per service for each mailbox.",
 };
 const collectionTitles = {
@@ -296,11 +297,18 @@ function Panel({
     Agents: inboxes,
     Vault: vault,
   };
-  const current =
-    view === "Overview" ? [domains, inboxes, messages] : view === "Agents" ? [domains, inboxes, prefix] : view === "Vault" ? [inboxes, vault] : [queries[view]];
+  const current = {
+    Overview: [domains, inboxes, messages, prefix],
+    Agents: [domains, inboxes, prefix],
+    Domains: [domains, prefix],
+    Vault: [inboxes, vault],
+  }[view];
   const pending = current.some((q) => q.isLoading),
     error = current.find((q) => q.error)?.error;
   const values = view === "Overview" ? undefined : queries[view].data;
+  const includedPrefix = prefix.data?.prefix;
+  const domainCount = (domains.data?.length ?? 0) + (includedPrefix ? 1 : 0);
+  const recordCount = view === "Domains" ? domainCount : values?.length;
   const Icon = sections[view];
   return (
     <main className={view === "Domains" ? "ws-panel ws-domains" : "ws-panel"}>
@@ -341,7 +349,7 @@ function Panel({
       )}
       {view === "Overview" && domains.data && inboxes.data && messages.data && (
         <WorkspaceOverview
-          domains={domains.data}
+          domainCount={domainCount}
           agents={inboxes.data}
           messages={messages.data}
         />
@@ -367,16 +375,16 @@ function Panel({
           <section className="ws-card ws-collection">
             <div className="ws-card-heading">
               <h2>{collectionTitles[view]}</h2>
-              {values && (
+              {recordCount !== undefined && (
                 <span
                   className="ws-count"
-                  aria-label={values.length + " records"}
+                  aria-label={recordCount + " records"}
                 >
-                  {values.length}
+                  {recordCount}
                 </span>
               )}
             </div>
-            {values && values.length === 0 && (
+            {values && recordCount === 0 && (
               <div className="ws-empty">
                 <Icon size={24} />
                 <p>
@@ -387,6 +395,12 @@ function Panel({
               </div>
             )}
             <div className="records">
+              {view === "Domains" && includedPrefix && (
+                <IncludedDomain
+                  prefix={includedPrefix}
+                  mailboxCount={inboxes.data?.filter(inbox => inbox.email.endsWith("@" + sharedDomain)).length}
+                />
+              )}
               {view === "Domains" &&
                 domains.data?.map((d) => (
                   <DomainConnection

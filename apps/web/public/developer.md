@@ -159,7 +159,7 @@ Keep authorization URLs, codes and tokens private.
 
 ## Domains and inboxes
 
-With a connected GitHub account, skip DNS setup and go straight to **Agents**. For a custom address, connect a domain or subdomain you control. Multiple agents can share one domain.
+With GitHub connected, **Your domains** shows your permanent address format, such as `lime1.name@eachid.email`. Select **Create inbox** and choose the part after the dot. Your GitHub prefix is read-only. You can also add multiple domains or subdomains you control.
 
 ### Verify a domain
 

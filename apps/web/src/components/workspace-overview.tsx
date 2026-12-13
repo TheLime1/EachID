@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, Globe2, Inbox, Mail } from "lucide-react";
-import type { Domain } from "./domain-connection";
 import type { InboxColor } from "@eachid/contracts";
 import { AgentTag } from "./agent-tag";
 
@@ -22,11 +21,11 @@ export type Message = {
 };
 
 export function WorkspaceOverview({
-  domains,
+  domainCount,
   agents,
   messages,
 }: {
-  domains: Array<Domain>;
+  domainCount: number;
   agents: Array<Identity>;
   messages: Array<Message>;
 }) {
@@ -37,7 +36,7 @@ export function WorkspaceOverview({
       count: agents.length,
       Icon: Inbox,
     },
-    { view: "Domains", label: "Domains", count: domains.length, Icon: Globe2 },
+    { view: "Domains", label: "Domains", count: domainCount, Icon: Globe2 },
     {
       view: "Messages",
       label: "Recent messages",
