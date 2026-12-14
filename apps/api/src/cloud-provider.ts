@@ -63,6 +63,19 @@ export type CloudConfig = {
   testOrigins: string[];
 };
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+// Only fixed, non-sensitive diagnostics may leave the provider boundary.
+export class ProviderError extends Error {}
+const allocation = z.object({
+  id: z.uuid(),
+  cdpUrl: z.unknown().optional(),
+  cdp_url: z.unknown().optional(),
+});
+function endpoint(session: z.infer<typeof allocation>) {
+  const value = session.cdpUrl ?? session.cdp_url;
+  if (typeof value !== "string" || !URL.canParse(value)) return;
+  const url = new URL(value);
+  if (url.protocol === "wss:" || url.protocol === "https:") return value;
+}
 export function providers(config: CloudConfig, send: Fetch = fetch) {
   const base = "https://api.browser-use.com/api/v4/browsers";
   async function browser(path: string, method = "GET", body?: unknown) {
@@ -76,10 +89,28 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(12000),
     });
-    if (!res.ok) throw Error("Browser service unavailable");
+    if (!res.ok) throw new ProviderError("Browser service HTTP " + res.status);
     return res.json();
   }
+  async function find(job: string, phase: Phase) {
+    const params = new URLSearchParams();
+    params.append("metadata", "job=" + job);
+    params.append("metadata", "phase=" + phase);
+    const result = z
+      .object({
+        items: z.array(
+          allocation.extend({
+            metadata: z.object({ job: z.string(), phase: z.string() }),
+          }),
+        ),
+      })
+      .parse(await browser("?" + params));
+    return result.items.find(
+      (s) => s.metadata.job === job && s.metadata.phase === phase,
+    );
+  }
   return {
+    find,
     async viewer(id: string) {
       const result = z
         .object({ status: z.literal("active"), liveUrl: z.url() })
@@ -89,9 +120,9 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       return result.liveUrl;
     },
     async start(id: string, phase: Phase, test: boolean) {
-      return z
-        .object({ id: z.uuid(), cdpUrl: z.string().startsWith("wss://") })
-        .parse(
+      // Never repeat the billable POST. A lost response can still mean a live browser.
+      try {
+        return allocation.parse(
           await browser("", "POST", {
             timeout: 6,
             proxyCountryCode: config.proxyCountry,
@@ -100,6 +131,24 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
             metadata: { job: id, phase },
           }),
         );
+      } catch (error) {
+        const found = await find(id, phase).catch(() => undefined);
+        if (found) return found;
+        throw error;
+      }
+    },
+    async connection(session: z.infer<typeof allocation>) {
+      // Browser Use permits a null CDP URL during provisioning.
+      let current = session;
+      for (let i = 0; i < 6; i++) {
+        const url = endpoint(current);
+        if (url) return url;
+        if (i === 5) break;
+        await Bun.sleep(500 * (i + 1));
+        current = allocation.parse(await browser("/" + session.id));
+        if (current.id !== session.id) break;
+      }
+      throw new ProviderError("Browser connection endpoint unavailable");
     },
     async stop(id: string, phase: Phase): Promise<SessionCost> {
       // A closed CDP connection alone leaves a billable browser running.
@@ -152,7 +201,26 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
           },
         }),
       });
-      if (!res.ok) throw Error("Model unavailable");
+      if (!res.ok) {
+        const problem = (await res.json().catch(() => null)) as {
+          error?: { code?: string };
+        } | null;
+        const code = problem?.error?.code;
+        const safe = [
+          "model_not_found",
+          "insufficient_quota",
+          "rate_limit_exceeded",
+          "invalid_api_key",
+          "unsupported_parameter",
+          "invalid_json_schema",
+          "unsupported_value",
+        ];
+        throw new ProviderError(
+          "Model HTTP " +
+            res.status +
+            (code && safe.includes(code) ? " · " + code : ""),
+        );
+      }
       const result = (await res.json()) as {
         usage: unknown;
         output?: Array<{ type: string; content?: Array<{ text?: string }> }>;

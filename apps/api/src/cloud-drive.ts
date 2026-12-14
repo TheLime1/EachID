@@ -149,7 +149,9 @@ export async function drive(
   for (const initial of bench ? (["signup", "signin"] as const) : [job.phase]) {
     await d.check();
     await d.session(initial, async (url) => {
-      const browser = await connect(url);
+      const browser = await connect(url).catch(() => {
+        throw new Pause("Browser connection failed");
+      });
       const close = () => {
         void browser.close().catch(() => {});
       };
@@ -204,10 +206,14 @@ export async function drive(
             { origin, id: job.id, grant, email: job.email, phase: initial },
           );
         }
-        await page.goto(bench ? target + "?id=" + job.id : target, {
-          waitUntil: "domcontentloaded",
-          timeout: 20000,
-        });
+        await page
+          .goto(bench ? target + "?id=" + job.id : target, {
+            waitUntil: "domcontentloaded",
+            timeout: 20000,
+          })
+          .catch(() => {
+            throw new Pause("Browser navigation failed");
+          });
         let phase: Phase = initial;
         const submitted = new Set<Phase>();
         for (let step = 0; step < 24; step++) {

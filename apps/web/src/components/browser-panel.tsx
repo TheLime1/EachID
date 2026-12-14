@@ -54,6 +54,16 @@ function Report({ job }: { job: BrowserRun }) {
             {job.meter.sessions.reduce((n, s) => n + s.mb, 0).toFixed(3)} MB ·{" "}
             {job.meter.calls.length} model calls · {job.meter.version}
           </p>
+          {job.meter.calls.length > 0 && (
+            <p>
+              {job.meter.calls.reduce((n, c) => n + c.input, 0)} input tokens (
+              {job.meter.calls.reduce((n, c) => n + c.cached, 0)} cached,{" "}
+              {job.meter.calls.reduce((n, c) => n + c.writes, 0)} cache writes)
+              {" · "}
+              {job.meter.calls.reduce((n, c) => n + c.output, 0)} output tokens
+              ({job.meter.calls.reduce((n, c) => n + c.reasoning, 0)} reasoning)
+            </p>
+          )}
           {job.meter.sessions.map((s, i) => {
             const group =
               job.task !== "benchmark"

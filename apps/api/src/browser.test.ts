@@ -103,6 +103,20 @@ test("only normalized actions reach the model, with standalone browser billing",
   expect(calls[2].body).toEqual({ action: "stop" });
   expect(calls[3].method).toBe("GET");
 });
+test("a delayed endpoint reuses the same allocation and accepts HTTPS discovery", async () => {
+  const id = uuid();
+  const methods: string[] = [];
+  const p = providers(config, async (_url, init) => {
+    methods.push(init.method!);
+    return Response.json({
+      id,
+      cdpUrl: init.method === "POST" ? null : "https://example.invalid/cdp",
+    });
+  });
+  const allocated = await p.start(uuid(), "signup", true);
+  expect(await p.connection(allocated)).toBe("https://example.invalid/cdp");
+  expect(methods).toEqual(["POST", "GET"]);
+});
 const url = process.env.TEST_DATABASE_URL;
 describe.skipIf(!url)("isolated browser jobs", () => {
   const client = postgres(url ?? "", { max: 5 }),
@@ -490,6 +504,54 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     await agent.processJob((await agent.claim())!);
     expect((await post(path)).status).toBe("cancelled");
     expect(closed).toBe(1);
+  });
+  test("a lost allocation is reconciled by job metadata without another POST", async () => {
+    const job = await make("cloud");
+    await start(job);
+    const id = uuid();
+    let visible = false,
+      creates = 0,
+      stops = 0;
+    const mock = providers(config, async (url, init) => {
+      if (init.method === "POST") {
+        creates++;
+        throw Error("response lost");
+      }
+      if (url.includes("?")) {
+        expect(new URL(url).searchParams.getAll("metadata")).toEqual([
+          "job=" + job.id,
+          "phase=signup",
+        ]);
+        return Response.json({
+          items: visible
+            ? [
+                { id: uuid(), metadata: { job: uuid(), phase: "signup" } },
+                { id, metadata: { job: job.id, phase: "signup" } },
+              ]
+            : [],
+        });
+      }
+      expect(url.endsWith(id)).toBe(true);
+      if (init.method === "PATCH") stops++;
+      return Response.json({
+        status: "stopped",
+        browserCost: "0.001",
+        proxyCost: "0",
+        proxyUsedMb: "0",
+      });
+    });
+    const w = worker(db, kek, config, mock);
+    await w.processJob((await w.claim())!);
+    visible = true;
+    await w.recover();
+    await w.recover();
+    const result = await post("browser/" + job.id);
+    expect(result.status).toBe("failed");
+    expect(summarize([result])).toMatchObject({
+      pending: false,
+      wasted: 0.001,
+    });
+    expect([creates, stops]).toEqual([1, 1]);
   });
   test("leases bound concurrency, failures close sessions and interrupted jobs never resubmit", async () => {
     const a = await make("cloud"),

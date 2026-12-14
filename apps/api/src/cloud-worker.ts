@@ -3,7 +3,12 @@ import type { Database } from "./types";
 import { browserJobs as jobs, workspaces } from "./schema";
 import { clearSecrets, expireJobs, type Job } from "./browser";
 import { drive, Pause, type Driver } from "./cloud-drive";
-import { providers, pending, type CloudConfig } from "./cloud-provider";
+import {
+  providers,
+  pending,
+  ProviderError,
+  type CloudConfig,
+} from "./cloud-provider";
 
 export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
   const {
@@ -161,7 +166,9 @@ export function worker(
       try {
         await saveMeter();
         await check();
-        return await run(remote.cdpUrl);
+        const url = await provider.connection(remote);
+        await check();
+        return await run(url);
       } finally {
         job.meter.sessions[i] = await provider
           .stop(remote.id, phase)
@@ -189,7 +196,7 @@ export function worker(
     } catch (e) {
       status = "failed";
       reason =
-        e instanceof Pause
+        e instanceof Pause || e instanceof ProviderError
           ? e.message
           : signal.signal.aborted
             ? "Session ended or timed out"
@@ -238,6 +245,38 @@ export function worker(
       .update(jobs)
       .set({ lease: null, leaseUntil: null })
       .where(lt(jobs.leaseUntil, new Date()));
+    // Recover the allocation even when the create response never reached us.
+    // Scope lookup to the owner, the job UUID and the missing phase. No replay.
+    const lost = await db
+      .select({ job: jobs })
+      .from(jobs)
+      .innerJoin(workspaces, eq(jobs.workspaceId, workspaces.id))
+      .where(
+        and(
+          eq(workspaces.clerkUserId, config.owner),
+          eq(jobs.mode, "cloud"),
+          inArray(jobs.status, ["cancelled", "failed"]),
+          sql`${jobs.lease} is null and ${jobs.endedAt} > now() - interval '24 hours'`,
+          sql`(${jobs.meter}->>'incomplete' = 'true' or ${jobs.reason} = 'Interrupted worker')`,
+        ),
+      )
+      .orderBy(sql`${jobs.endedAt} desc`)
+      .limit(20);
+    for (const { job } of lost) {
+      if (job.phase !== "signup" && job.phase !== "signin") continue;
+      if (job.meter.sessions.some((s) => s.phase === job.phase)) continue;
+      const found = await provider
+        .find(job.id, job.phase)
+        .catch(() => undefined);
+      if (!found || job.sessions.includes(found.id)) continue;
+      job.sessions.push(found.id);
+      job.meter.sessions.push(pending(job.phase));
+      delete job.meter.incomplete;
+      await db
+        .update(jobs)
+        .set({ sessions: job.sessions, meter: job.meter })
+        .where(and(eq(jobs.id, job.id), sql`${jobs.lease} is null`));
+    }
     const rows = await db
       .select()
       .from(jobs)
