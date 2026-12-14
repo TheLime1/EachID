@@ -51,7 +51,7 @@ const offerings = [
       "EachID inboxes and email verification",
       "Encrypted Vault for approved logins",
       "Stealth browsers and residential proxies",
-      "Supported CAPTCHA handling on authorized tests",
+      "CAPTCHA handling",
     ],
     link: "/benchmark",
     action: "Explore the benchmark",
