@@ -109,8 +109,27 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       (s) => s.metadata.job === job && s.metadata.phase === phase,
     );
   }
+  async function charges(
+    id: string,
+    phase: Phase,
+    delayed = false,
+  ): Promise<SessionCost> {
+    const result = settled.safeParse(await browser("/" + id));
+    if (!result.success) return pending(phase);
+    // Stopped sessions can show zero proxy traffic until metering catches up.
+    return {
+      phase,
+      browser: result.data.browserCost,
+      proxy: result.data.proxyCost,
+      mb: result.data.proxyUsedMb,
+      stopped: true,
+      pending: !delayed,
+      reconciled: delayed,
+    };
+  }
   return {
     find,
+    charges,
     async viewer(id: string) {
       const result = z
         .object({ status: z.literal("active"), liveUrl: z.url() })
@@ -157,15 +176,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       } catch {
         /* Already stopped or unavailable. Recheck below. */
       }
-      const result = settled.safeParse(await browser("/" + id));
-      if (!result.success) return pending(phase);
-      return {
-        phase,
-        browser: result.data.browserCost,
-        proxy: result.data.proxyCost,
-        mb: result.data.proxyUsedMb,
-        pending: false,
-      };
+      return charges(id, phase);
     },
     async decide(
       phase: Phase,

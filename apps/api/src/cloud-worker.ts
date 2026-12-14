@@ -284,16 +284,30 @@ export function worker(
         and(
           eq(jobs.mode, "cloud"),
           inArray(jobs.status, ["cancelled", "paused", "success", "failed"]),
-          sql`${jobs.lease} is null and ${jobs.meter}->'sessions' @> '[{"pending":true}]'::jsonb`,
+          sql`${jobs.lease} is null and exists (
+            select 1 from jsonb_array_elements(${jobs.meter}->'sessions') as s
+            where (s->>'pending' = 'true' and s->>'stopped' is distinct from 'true')
+              or (s->>'reconciled' is distinct from 'true' and ${jobs.endedAt} < now() - interval '45 seconds')
+          )`,
         ),
       )
       .limit(10);
     for (const job of rows) {
       for (const [i, s] of job.meter.sessions.entries()) {
-        if (s.pending)
+        if (s.pending && !s.stopped)
           job.meter.sessions[i] = await provider
             .stop(job.sessions[i], s.phase)
             .catch(() => s);
+        else if (
+          !s.reconciled &&
+          job.endedAt &&
+          Date.now() - job.endedAt.getTime() >= 45000
+        ) {
+          const bill = await provider
+            .charges(job.sessions[i], s.phase, true)
+            .catch(() => undefined);
+          if (bill?.reconciled) job.meter.sessions[i] = bill;
+        }
       }
       await db
         .update(jobs)

@@ -98,7 +98,8 @@ test("only normalized actions reach the model, with standalone browser billing",
   expect(await p.stop(session.id, "signup")).toMatchObject({
     browser: 0.001,
     proxy: 0.003,
-    pending: false,
+    stopped: true,
+    pending: true,
   });
   expect(calls[2].body).toEqual({ action: "stop" });
   expect(calls[3].method).toBe("GET");
@@ -543,6 +544,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     await start(job);
     const id = uuid();
     let visible = false,
+      metered = false,
       creates = 0,
       stops = 0;
     const mock = providers(config, async (url, init) => {
@@ -569,20 +571,26 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       return Response.json({
         status: "stopped",
         browserCost: "0.001",
-        proxyCost: "0",
-        proxyUsedMb: "0",
+        proxyCost: metered ? "0.002" : "0",
+        proxyUsedMb: metered ? "0.4" : "0",
       });
     });
     const w = worker(db, kek, config, mock);
     await w.processJob((await w.claim())!);
     visible = true;
     await w.recover();
+    expect(summarize([await post("browser/" + job.id)]).pending).toBe(true);
+    metered = true;
+    await db
+      .update(jobs)
+      .set({ endedAt: new Date(Date.now() - 60000) })
+      .where(eq(jobs.id, job.id));
     await w.recover();
     const result = await post("browser/" + job.id);
     expect(result.status).toBe("failed");
     expect(summarize([result])).toMatchObject({
       pending: false,
-      wasted: 0.001,
+      wasted: 0.003,
     });
     expect([creates, stops]).toEqual([1, 1]);
   });

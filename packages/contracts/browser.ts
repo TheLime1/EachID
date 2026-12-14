@@ -41,6 +41,8 @@ export type SessionCost = {
   mb: number;
   phase: Phase;
   pending: boolean;
+  stopped?: boolean;
+  reconciled?: boolean;
 };
 export type Meter = {
   version: string;
