@@ -37,7 +37,9 @@ test("public navigation avoids sign-in and the explicit sign-in link leads to Cl
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await expect(nav.getByRole("link")).toHaveText(["Platform", "Pricing", "Docs"]);
-  await expect(page.getByRole("heading", {level: 1})).toHaveText("An identity for each agent.");
+  const headline = "An identity for each agent";
+  await expect(page.getByRole("heading", { level: 1, name: headline, exact: true })).toHaveText(headline);
+  await expect(page.locator(".hero-copy > p")).toHaveText("Inboxes and secure logins for AI agents");
   await nav.getByRole("link", { name: "Platform" }).click();
   await expect(page.locator("#platform")).toBeInViewport();
   await page.getByRole("contentinfo").getByRole("link", { name: "Domains" }).click();
