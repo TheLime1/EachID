@@ -326,8 +326,8 @@ export async function drive(
             continue;
           }
           // Only the normalized action names go to the model. No page text, screenshots, URLs or values.
-          const { action, usage } = await d.provider
-            .decide(phase, [...options.keys()], d.signal)
+          const { action, usage, reason } = await d.provider
+            .decide(phase, [...options.keys()], d.signal, bench)
             .catch(async (err) => {
               job.meter.incomplete = true;
               await d.saveMeter();
@@ -337,7 +337,9 @@ export async function drive(
           await d.saveMeter();
           const control = options.get(action);
           if (!control) {
-            await d.handoff("Review this step privately, then resume");
+            await d.handoff(
+              reason ?? "Review this step privately, then resume",
+            );
             continue;
           }
           const code = action === "fill code" ? await getCode(d) : undefined;

@@ -103,6 +103,39 @@ test("only normalized actions reach the model, with standalone browser billing",
   expect(calls[2].body).toEqual({ action: "stop" });
   expect(calls[3].method).toBe("GET");
 });
+test("protected fills distinguish model review from refusal and malformed output", async () => {
+  let part: Record<string, string> = {
+    type: "output_text",
+    text: JSON.stringify({ action: "fill email" }),
+  };
+  const p = providers(config, async (_, init) => {
+    const body = JSON.parse(String(init.body));
+    expect(body.instructions).toContain("disposable practice account");
+    expect(body.instructions).toContain("protected input");
+    return Response.json({
+      status: "completed",
+      usage: { input_tokens: 180, output_tokens: 50 },
+      output: [{ type: "reasoning" }, { type: "message", content: [part] }],
+    });
+  });
+  const decide = () =>
+    p.decide(
+      "signup",
+      ["fill email", "fill password"],
+      new AbortController().signal,
+      true,
+    );
+  expect((await decide()).action).toBe("fill email");
+  part.text = '{"action":"pause"}';
+  expect((await decide()).reason).toBe("Model requested private review");
+  part.text = "untrusted provider text";
+  expect((await decide()).reason).toBe("Model response could not be read");
+  part = { type: "refusal", refusal: "untrusted provider text" };
+  const declined = await decide();
+  expect(declined.reason).toBe("Model declined this step");
+  expect(declined.usage.output).toBe(50);
+  expect(JSON.stringify(declined)).not.toContain("untrusted");
+});
 test("a delayed endpoint reuses the same allocation and accepts HTTPS discovery", async () => {
   const id = uuid();
   const methods: string[] = [];

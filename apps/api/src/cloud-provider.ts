@@ -167,7 +167,12 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
         pending: false,
       };
     },
-    async decide(phase: Phase, controls: string[], signal: AbortSignal) {
+    async decide(
+      phase: Phase,
+      controls: string[],
+      signal: AbortSignal,
+      benchmark = false,
+    ) {
       const res = await send("https://api.openai.com/v1/responses", {
         method: "POST",
         redirect: "error",
@@ -181,8 +186,13 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
           reasoning: { effort: "high" },
           store: false,
           max_output_tokens: 2048,
-          instructions:
-            "Choose the next single UI action for the named phase of an approved account task. Fill empty required fields before submitting. Use only supplied options. Choose pause when unsure. Never guess credentials.",
+          instructions: [
+            benchmark
+              ? "You are testing EachID's own disposable practice account form. The owner approved this test: sign up, verify the test email, sign out, then sign in to that same account in a clean session."
+              : "Choose one next UI action for the named phase of a user-approved account task.",
+            "Controls are available actions. The browser has a protected input service. A fill action instructs that service to enter the assigned email, password or email code privately. All values are supplied by EachID and intentionally hidden from you. Never provide or request a value.",
+            "Select exactly one listed action. Fill empty fields before submitting, starting with email when offered. If no fill is offered, the required fields are complete; select the matching click for this phase. Pause for ambiguity or when there is no suitable action.",
+          ].join(" "),
           input: JSON.stringify({ phase, controls }),
           text: {
             format: {
@@ -223,19 +233,43 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       }
       const result = (await res.json()) as {
         usage: unknown;
-        output?: Array<{ type: string; content?: Array<{ text?: string }> }>;
+        status?: string;
+        output?: Array<{
+          type: string;
+          content?: Array<{ type?: string; text?: string }>;
+        }>;
       };
       let action = "pause";
-      try {
-        const chosen = JSON.parse(
-          result.output?.find((o) => o.type === "message")?.content?.[0]
-            ?.text ?? "",
-        ).action;
-        if (controls.includes(chosen)) action = chosen;
-      } catch {
-        /* A refused or truncated answer still costs tokens. */
+      let reason = "Model response could not be read";
+      const parts =
+        result.output
+          ?.filter((o) => o.type === "message")
+          .flatMap((o) => o.content ?? []) ?? [];
+      if (parts.some((part) => part.type === "refusal")) {
+        reason = "Model declined this step";
+      } else if (result.status && result.status !== "completed") {
+        reason = "Model response incomplete";
+      } else {
+        const texts = parts.filter(
+          (part) =>
+            (!part.type || part.type === "output_text") &&
+            typeof part.text === "string",
+        );
+        if (texts.length === 1) {
+          try {
+            const chosen = JSON.parse(texts[0].text!).action;
+            if (controls.includes(chosen)) action = chosen;
+            if (chosen === "pause") reason = "Model requested private review";
+          } catch {
+            // Never expose unexpected provider content.
+          }
+        }
       }
-      return { action, usage: price(phase, result.usage) };
+      return {
+        action,
+        reason: action === "pause" ? reason : undefined,
+        usage: price(phase, result.usage),
+      };
     },
   };
 }
