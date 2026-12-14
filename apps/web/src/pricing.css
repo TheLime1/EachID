@@ -25,9 +25,10 @@
   background:
     repeating-linear-gradient(
       133deg,
-      #baff1a4a 0,
-      #c1ff1a10 1.5px,
-      transparent 18px,
+      transparent 0,
+      #baff1a40 1.25px,
+      #c1ff1a10 2.5px,
+      transparent 19px,
       transparent 27px
     ),
     radial-gradient(ellipse at center, #94d90015, transparent 65%);
@@ -44,9 +45,6 @@
 .price-intro h1 {
   font: 600 clamp(53px, 6.2vw, 80px) / 1 var(--display);
   letter-spacing: -0.062em;
-}
-.price-intro h1 span {
-  color: var(--lime);
 }
 .price-intro p {
   margin: 20px auto 0;

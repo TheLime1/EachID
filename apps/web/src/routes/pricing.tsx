@@ -253,10 +253,8 @@ function Pricing() {
       <SiteHeader current="Pricing" />
       <main className="pricing-page">
         <div className="price-intro">
-          <h1>
-            Pricing<span>.</span>
-          </h1>
-          <p>Choose where your agent runs.</p>
+          <h1>Pricing</h1>
+          <p>Choose where your agent runs</p>
         </div>
         <div className="price-grid">
           {offerings.map(
