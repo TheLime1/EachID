@@ -75,8 +75,22 @@
   font-family: var(--display);
   font-weight: 600;
   font-size: clamp(48px, 6vw, 70px);
-  line-height: 1;
+  line-height: 1.09;
   letter-spacing: -0.055em;
+  max-width: 6.6em;
+  text-wrap: balance;
+}
+.hero-copy h1 span {
+  position: relative;
+}
+.hero-copy h1 span::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.015em 0.095em 0.03em;
+  height: max(4px, 0.095em);
+  background: var(--lime);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 6'%3E%3Cpath d='M-12 3q6 -4 12 0t12 0t12 0t12 0' stroke='black' stroke-width='1.45' fill='none'/%3E%3C/svg%3E") left center / auto 100% repeat-x;
+  opacity: 0.92;
 }
 .hero-copy p {
   position: relative;

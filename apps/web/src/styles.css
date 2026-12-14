@@ -292,10 +292,6 @@ code {
 .public-site {
   min-height: 100svh;
 }
-.public-site .site-footer {
-  width: var(--width);
-  margin: auto;
-}
 .public-site :where(h2[id], #api-reference) {
   scroll-margin-top: 32px;
 }
@@ -412,7 +408,9 @@ code {
   transform: translateY(1px);
 }
 
-.site-footer {
+.footer-links {
+  width: var(--width);
+  margin: auto;
   border-top: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
@@ -426,6 +424,21 @@ code {
 .site-footer .brand::before {
   width: 26px;
   height: 26px;
+}
+.footer-wordmark {
+  display: block;
+  width: min(96%, 1640px);
+  margin: clamp(12px, 3vw, 54px) auto 0;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+  font: 700 410px/1 var(--display);
+  letter-spacing: -0.07em;
+  fill: var(--ink);
+  mask-image: linear-gradient(#0004, #0000000c);
+}
+.footer-wordmark tspan {
+  fill: var(--lime);
 }
 
 .docs-page .primary {
@@ -442,16 +455,25 @@ code {
 .docs-page .secondary:hover {
   background: #ffffff10;
 }
-@media (max-width: 710px) {
-  .site-footer {
-    align-items: start;
+@media (max-width: 850px) {
+  .footer-links {
     flex-wrap: wrap;
+    gap: 12px;
+    padding-block: 20px;
   }
   .site-footer nav {
     width: 100%;
     order: 2;
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 0 18px;
+  }
+}
+@media (max-width: 470px) {
+  .site-footer nav {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    justify-content: space-between;
+    column-gap: 8px;
   }
 }
 @media (max-width: 380px) {

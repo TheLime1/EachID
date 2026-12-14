@@ -9,7 +9,7 @@ export const Route = createFileRoute("/blog")({
   }),
   component: () => (
     <div className="public-site journal">
-      <SiteHeader current="Blog" />
+      <SiteHeader />
       <main className="site-width">
         <Outlet />
       </main>

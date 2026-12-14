@@ -356,13 +356,14 @@
   }
 }
 .signup-demo[data-playing="false"] :is(.demo-pulse, .demo-typing),
-.signup-demo[data-started="false"] .demo-pulse,
 .signup-demo[data-playing="false"] .demo-arch::after {
   animation-play-state: paused;
 }
-.signup-demo[data-done="true"] .demo-arch::after,
-.signup-demo[data-done="true"] .demo-pulse {
-  animation: none;
+@media (prefers-reduced-motion: reduce) {
+  .signup-demo .demo-arch::after,
+  .signup-demo .demo-map .demo-pulse {
+    animation: none;
+  }
 }
 .demo-tools {
   margin-top: 14px;

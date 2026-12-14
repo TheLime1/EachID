@@ -70,3 +70,24 @@ test("signup playback can pause, resume and replay", async ({ page }) => {
   await demo.getByRole("button", { name: "Replay demo" }).click();
   await expect(demo).toHaveAttribute("data-started", "false");
 });
+
+test("the saved login stays visible while the connection and scan keep running", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/#platform");
+  const demo = page.getByRole("region", { name: "Account setup demo" });
+  await expect(demo).toHaveAttribute("data-playing", "true");
+  const beams = demo.locator(".demo-pulse");
+  await expect(beams).toHaveCount(2);
+  await expect(beams.first()).toHaveCSS("animation-play-state", "running");
+  await expect(demo.getByRole("status")).toContainText("Steam login saved", { timeout: 18000 });
+  for (const beam of await beams.all()) {
+    await expect(beam).toHaveCSS("animation-name", "demo-beam");
+    await expect(beam).toHaveCSS("animation-play-state", "running");
+  }
+  await expect(demo.locator(".demo-arch")).toHaveCSS("animation-name", "demo-scan", { pseudo: "after" });
+  await demo.getByRole("button", { name: "Pause demo" }).click();
+  await expect(beams.first()).toHaveCSS("animation-play-state", "paused");
+  await demo.getByRole("button", { name: "Play demo", exact: true }).click();
+  await expect(beams.first()).toHaveCSS("animation-play-state", "running");
+  await expect(demo.getByRole("status")).toContainText("Steam login saved");
+});

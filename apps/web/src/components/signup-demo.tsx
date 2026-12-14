@@ -140,7 +140,7 @@ export function SignupDemo() {
     [target + " login saved", "studio@northwind.example"],
   ];
   const done = stage === complete;
-  const playing = visible && !paused && !editing && !done && !reduced;
+  const playing = visible && !paused && !editing && !reduced;
 
   useEffect(() => {
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -150,13 +150,10 @@ export function SignupDemo() {
     };
     let onScreen = false;
     const update = () => setVisible(onScreen && !document.hidden);
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        onScreen = entry.intersectionRatio >= 0.25;
-        update();
-      },
-      { threshold: 0.25 },
-    );
+    const observer = new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+      update();
+    });
     sync();
     observer.observe(panel.current!);
     document.addEventListener("visibilitychange", update);
@@ -169,13 +166,14 @@ export function SignupDemo() {
   }, []);
 
   useEffect(() => {
-    if (!playing) return;
+    // Hold the saved login on screen while the connection keeps pulsing.
+    if (!playing || done) return;
     const timer = window.setTimeout(
       () => setStage(stage + 1),
       stage === 0 ? 2100 : 1650,
     );
     return () => clearTimeout(timer);
-  }, [playing, stage, run]);
+  }, [playing, done, stage, run]);
 
   function start(service: string, text = example(service), type = true) {
     setPrompt(text);
@@ -212,7 +210,7 @@ export function SignupDemo() {
       <div className="demo-top">
         <h2>Account setup demo</h2>
         <div>
-          {!reduced && !done && !editing && (
+          {!reduced && !editing && (
             <button
               type="button"
               aria-label={paused ? "Play demo" : "Pause demo"}

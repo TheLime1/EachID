@@ -16,7 +16,7 @@ export function DashboardLink() {
 export function SiteHeader({
   current,
 }: {
-  current?: "Developers" | "Blog" | "Pricing" | "Benchmark";
+  current?: "Developers" | "Pricing";
 }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -51,19 +51,11 @@ export function SiteHeader({
         </button>
         <div id="site-links" data-open={open} onClick={() => setOpen(false)}>
           <a href="/#platform">Platform</a>
-          <a href="/#domains">Domains</a>
-          <a href="/benchmark" aria-current={current === "Benchmark" ? "page" : undefined}>Benchmark</a>
           <a
             href="/pricing"
             aria-current={current === "Pricing" ? "page" : undefined}
           >
             Pricing
-          </a>
-          <a
-            href="/blog"
-            aria-current={current === "Blog" ? "page" : undefined}
-          >
-            Blog
           </a>
           <a href="/docs" aria-current={docs ? "page" : undefined}>
             Docs
@@ -77,16 +69,23 @@ export function SiteHeader({
 
 export function SiteFooter() {
   return (
-    <footer className="site-footer site-width">
-      <Brand />
-      <nav aria-label="Footer navigation">
-        <a href="/#domains">Domains</a>
-        <a href="/docs">Documentation</a>
-        <a href="/blog">Blog</a>
-        <a href="/benchmark">Benchmark</a>
-        <a href="/pricing">Pricing</a>
-      </nav>
-      <DashboardLink />
+    <footer className="site-footer">
+      <div className="footer-links">
+        <Brand />
+        <nav aria-label="Footer navigation">
+          <a href="/#domains">Domains</a>
+          <a href="/docs">Documentation</a>
+          <a href="/blog">Blog</a>
+          <a href="/benchmark">Benchmark</a>
+          <a href="/pricing">Pricing</a>
+        </nav>
+        <DashboardLink />
+      </div>
+      <svg className="footer-wordmark" viewBox="0 0 1200 193" aria-hidden="true">
+        <text x="-9" y="297" textLength="1167" lengthAdjust="spacingAndGlyphs">
+          Each<tspan>ID</tspan>
+        </text>
+      </svg>
     </footer>
   );
 }

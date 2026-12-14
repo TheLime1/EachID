@@ -106,14 +106,10 @@ function Home() {
         <section className="home-hero">
           <div className="hero-copy">
             <HeroFingerprint />
-            <h1>
-              An identity for
-              <br /> every agent.
+            <h1 aria-label="An identity for each agent.">
+              An <span>id</span>entity for <span>each</span> agent.
             </h1>
-            <p>
-              Give your AI agent mailboxes on eachid.email or your domain. Manage every login
-              and incoming email in one workspace.
-            </p>
+            <p>Inboxes and secure logins for AI agents.</p>
             <a
               className="hero-clients"
               href="/docs#workspace-mcp"

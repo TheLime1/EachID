@@ -99,7 +99,7 @@ function Benchmark() {
   const active = id !== undefined;
   return (
     <div className="public-site bm-site">
-      <SiteHeader current="Benchmark" />
+      <SiteHeader />
       <main className="bm-wrap">
         <section className="bm-hero">
           <div>
