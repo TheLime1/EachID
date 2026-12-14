@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import openapi from "../../web/public/openapi.json";
 
 export const workspaceInstructions = [
-  "For authorized new inboxes use provision_inboxes. Local agents can work in parallel. Choose an icon appropriate for the service. Cloud runs one task per user at a time after approval through the returned review link. Additional approvals queue automatically.",
+  "For authorized new inboxes use provision_inboxes. Choose an icon appropriate for the service. Give parallel Local agents separate inboxes.",
+  "Default to Local for website tasks and use the user's browser directly. Only Local benchmarks use request_browser_task with mode local. Use mode cloud only when the user requests EachID Cloud. Share the private review link for approval. Track queued tasks by ID. Ask before changing modes.",
   "For setup, use the EachID skill from get_documentation with topic skill. Reuse an installed copy, install it if supported or load it for this session.",
   "Use the user's approved permissions. For a new connection, present the five workspace permissions together and verify access with list_identities. Report only the inbox count.",
   "Use submit_feedback to report EachID tool problems when authorized. Never include private messages, account details, credentials or verification codes.",

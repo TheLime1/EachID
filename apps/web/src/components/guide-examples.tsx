@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Tabs } from "radix-ui";
-import { Globe2, KeyRound, Play, Unplug } from "lucide-react";
+import { Globe2, KeyRound, Unplug } from "lucide-react";
 import type { Sample } from "../../compile-guide";
 import { connectionPrompt, CopyButton } from "./agent-setup";
 import { withIntegrationMarks } from "./integration-name";
@@ -111,82 +111,6 @@ export function DomainPrompt() {
           Enter a hostname without an email address, protocol or path.
         </small>
       )}
-    </div>
-  );
-}
-
-export function Playground() {
-  const [loading, setLoading] = useState(false);
-  const [response, setResponse] = useState<{ status: string; body: string }>();
-  const path = "/.well-known/mcp/server-card.json";
-  const url = "https://api.eachid.dev" + path;
-  const command = "curl '" + url + "'";
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    if (loading) return;
-    setLoading(true);
-    setResponse(undefined);
-    const start = performance.now();
-    try {
-      const res = await fetch(url, {
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(16000),
-      });
-      const body = await res.json().catch(() => null);
-      setResponse({
-        status:
-          res.status + " · " + Math.round(performance.now() - start) + " ms",
-        body: body
-          ? JSON.stringify(body, null, 2)
-          : res.status === 429
-            ? "Too many requests. Wait a minute before retrying."
-            : "No JSON response.",
-      });
-    } catch {
-      setResponse({
-        status: "Request failed",
-        body: "Check your connection and try again.",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }
-  return (
-    <div className="guide-code playground">
-      <div className="code-bar">
-        <strong>GET</strong>
-        {path}
-      </div>
-      <form onSubmit={send}>
-        <button className="primary" disabled={loading}>
-          <Play size={15} />
-          {loading ? "Sending…" : "Send request"}
-        </button>
-      </form>
-      <div className="code-bar">
-        cURL
-        <CopyButton
-          label="Copy cURL example"
-          className="snippet-copy"
-          value={command}
-        />
-      </div>
-      <pre tabIndex={0}>{command}</pre>
-      <div role="status">
-        {response && (
-          <div className="code-bar">
-            Response <strong>{response.status}</strong>
-            <CopyButton
-              className="snippet-copy"
-              label="Copy response"
-              value={response.body}
-            />
-          </div>
-        )}
-      </div>
-      {response && <pre tabIndex={0}>{response.body}</pre>}
     </div>
   );
 }

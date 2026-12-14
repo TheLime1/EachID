@@ -1,12 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowUpRight, BookOpen, Globe2, Link2, Play } from "lucide-react";
+import { ArrowUpRight, BookOpen, Globe2, Link2, Monitor } from "lucide-react";
 import sections from "virtual:eachid-guide";
 import { AgentSetup, CopyButton } from "../components/agent-setup";
-import {
-  DomainPrompt,
-  Examples,
-  Playground,
-} from "../components/guide-examples";
+import { DomainPrompt, Examples } from "../components/guide-examples";
 import { GuideOutline } from "../components/guide-outline";
 import { withIntegrationMarks } from "../components/integration-name";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
@@ -18,7 +14,7 @@ export const Route = createFileRoute("/docs")({
     const head = publicHead(
       "/docs",
       "Agent Email API and MCP Developer Guide · EachID",
-      "Connect an AI agent to EachID with MCP, create inboxes, verify custom domains and search incoming mail with the REST API.",
+      "Connect your agent to EachID, choose a Local or Cloud browser, create inboxes and verify signups. Includes MCP prompts and REST API examples.",
       "/developer.md",
     );
     return {
@@ -127,8 +123,6 @@ function Docs() {
                       )}
                       {id === "verify-a-domain" && !i && <DomainPrompt />}
                     </div>
-                  ) : id === "playground" ? (
-                    <Playground key={i} />
                   ) : (
                     <Examples key={i} samples={block.samples} title={title} />
                   ),
@@ -143,9 +137,9 @@ function Docs() {
                     <a href="/docs/api" className="secondary">
                       API reference <ArrowUpRight size={16} />
                     </a>
-                    <a href="#playground">
-                      <Play size={14} />
-                      Playground
+                    <a href="#local-or-cloud">
+                      <Monitor size={15} />
+                      Local or Cloud
                     </a>
                     <a href="#verify-a-domain">
                       <Globe2 size={15} />

@@ -63,6 +63,8 @@ For automatic allocation call `provision_inboxes` with service, count and a fres
 
 ## Website accounts
 
+Default to Local for website tasks. Use the user's browser directly. Only Local benchmarks use `request_browser_task` with `mode: "local"`. Use `mode: "cloud"` only when the user asks for EachID Cloud. Send the private review link to the owner and wait for approval. A subscription alone never selects Cloud. Ask before switching modes if the requested browser is unavailable.
+
 For a requested signup, email verification, sign-in or connection between services, use the [EachID Accounts skill](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md). Prefer the installed `eachid-accounts` skill or load it with `get_documentation` and `{"topic":"accounts"}`. Continue the pending browser flow when resuming.
 
 ## Save a login

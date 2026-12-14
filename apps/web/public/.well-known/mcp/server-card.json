@@ -336,7 +336,7 @@
     },
     {
       "name": "request_browser_task",
-      "description": "Request one benchmark exercise or propose an authorized Cloud signup or signin for one mailbox and public HTTPS site. Cloud requires separate owner approval using the returned private review link. Cloud runs one task per user at a time. Track queued tasks by ID without submitting them again. Never supply credentials.",
+      "description": "For ordinary Local sites use the user's browser directly. Mode local is only for task benchmark. Use mode cloud only on explicit request for benchmark, signup or signin. Supply a public HTTPS website for signup or signin. Omit website for benchmarks. Share the returned Cloud review URL privately with the owner for approval. Track queued tasks by ID without resubmitting. Never supply credentials.",
       "inputSchema": {
         "type": "object",
         "properties": {

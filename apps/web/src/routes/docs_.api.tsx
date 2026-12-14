@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { createFileRoute, useHydrated } from "@tanstack/react-router";
-import { ArrowLeft, Play } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Brand } from "../components/brand";
 import { DashboardLink } from "../components/site-chrome";
 import { publicHead } from "../seo";
@@ -51,10 +51,6 @@ function Api() {
         <a href="/docs">
           <ArrowLeft size={14} />
           Guide
-        </a>
-        <a href="/docs#playground">
-          <Play size={14} />
-          Playground
         </a>
         <DashboardLink />
       </header>

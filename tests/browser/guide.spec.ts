@@ -97,29 +97,30 @@ test("account prompts cover creation, verification and existing accounts", async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
-test("mobile outline and public playground work without credentials", async ({
-  page,
-}) => {
+test("mobile guide explains browser choice and copies a private connection check", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 360, height: 760 });
-  let count = 0;
-  await page.route("https://api.eachid.dev/.well-known/mcp/server-card.json", async (route) => {
-    count++;
-    expect(route.request().headers().authorization).toBeUndefined();
-    await route.fulfill({ json: { serverInfo: { name: "EachID" } } });
-  });
   await page.goto("/docs");
-  await page.getByRole("button", { name: "Developer guide" }).click();
+  await expect(page.getByText("Playground")).toHaveCount(0);
+  await expect(page.locator('a[href*="agent-card.json"], a[href*="server-card.json"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Copy Connection check example" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("list_identities with page 1");
+  await page.getByRole("button", { name: /^On this page,/ }).click();
   const nav = page.getByRole("navigation", { name: "On this page" });
-  await nav.getByRole("link", { name: "Playground" }).click();
+  await nav.getByRole("link", { name: "Local or Cloud" }).click();
   await expect(nav).toBeHidden();
-  await expect(page.locator("#playground")).toBeInViewport();
-  expect(count).toBe(0);
-  await page.getByRole("button", { name: "Send request" }).click();
-  await expect(page.locator(".playground")).toContainText('"name": "EachID"');
-  expect(count).toBe(1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    360,
-  );
+  await expect(page.locator("#local-or-cloud")).toBeInViewport();
+  await expect(page.locator("#local-or-cloud + div")).toContainText("default to Local");
+  for (const label of ["Cloud signup", "Cloud sign-in"]) {
+    await page.getByRole("tab", { name: label, exact: true }).click();
+    await page.getByRole("button", { name: "Copy " + label + " example" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("private review link");
+  }
+  await page.getByRole("button", { name: "Copy Sign-in JSON example" }).click();
+  expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toMatchObject({
+    mode: "cloud", task: "signin", website: "https://example.com/login",
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test("API reference links directly to operations with examples and Markdown", async ({
@@ -147,6 +148,7 @@ test("API reference links directly to operations with examples and Markdown", as
   await expect(page.getByRole("button", { name: "Test Request" })).toHaveCount(
     0,
   );
-  await page.getByRole("link", { name: "Playground" }).click();
-  await expect(page.locator("#playground")).toBeInViewport();
+  await expect(page.getByRole("link", { name: "Playground" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Guide", exact: true }).click();
+  await expect(page.locator("#developer-guide")).toBeVisible();
 });

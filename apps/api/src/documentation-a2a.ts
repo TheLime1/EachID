@@ -33,6 +33,7 @@ const topics = [
   [/\b(openapi|schema|api reference)\b/i, "openapi"],
   [/\b(domain\w*|dns|txt)\b/i, "domains"],
   [/\b(invalid_target|redirect_uri)\b/i, "sign-in-help"],
+  [/\b(eachid cloud|local (?:or|vs\.?|and) cloud|(?:local|cloud) (?:browser|task|benchmark|sign[ -]?in|sign[ -]?up)|request_browser_task)\b/i, "accounts"],
   [/\b(codex|mcp setup|connect\w* (?:to )?mcp)\b/i, "skill"],
   [/\b(eachid-accounts|sign[ -]?up|otp|verification link|(?:create|connect|link|verify) (?:an? |my |the )?(?:existing |new )?account|sign in to (?:my |an? )?existing account)\b/i, "accounts"],
   [/\b(oauth|auth\w*|sign[ -]?in|clerk|token\w*)\b/i, "authentication"],

@@ -10,8 +10,9 @@ export const connectionPrompt = [
 const prompt = [
   "Connect my personal EachID workspace.",
   connectionPrompt,
-  "For future authorized browser tasks use EachID Accounts. Use provision_inboxes when new inboxes are needed and assign distinct inboxes to parallel Local agents. Cloud runs one task per user at a time. Track queued tasks by ID. Choose an icon for each mailbox based on its purpose. Use the private approval link for Cloud tasks and report results back to me.",
-  "Call list_identities and report only the inbox count. Do not read messages or change workspace data.",
+  "For future website tasks, use EachID Accounts. Default to Local and control my browser directly. Only use EachID Cloud when I request it. Send me the private approval link and track the same task ID. Ask before switching browsers.",
+  "Use provision_inboxes when new inboxes are needed. Give parallel Local agents separate inboxes and choose icons by purpose.",
+  "For this setup, call list_identities with page 1 and report only the inbox count from total. Do not read messages, start browser tasks or change workspace data.",
 ].join("\n\n");
 
 export function AgentSetup({

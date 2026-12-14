@@ -15,7 +15,7 @@ For public help, call `get_documentation` with `{"topic":"overview"}` on the [MC
 
 For workspace access, use the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Follow the instructions for [Codex](https://eachid.dev/docs#codex-setup) or [other clients](https://eachid.dev/docs#harness-setup), let the user review permissions and verify access with the inbox count.
 
-For browser signup, email verification or account linking, use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md). See the [example prompts](https://eachid.dev/docs#website-accounts).
+For signup, verification or account linking, use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md). Default to the user's Local browser. Request EachID Cloud only when asked and share the private approval link. [Choose a browser](https://eachid.dev/docs#local-or-cloud) or [copy a prompt](https://eachid.dev/docs#website-accounts).
 
 ## Discover the API
 

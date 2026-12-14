@@ -358,6 +358,15 @@
   color: #e2e4df;
   background: transparent !important;
 }
+#workspace-mcp ~ * pre,
+#website-accounts ~ * pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#website-accounts ~ * .guide-clients button {
+  justify-content: center;
+  padding-inline: 6px;
+}
 .guide-code pre:focus-visible,
 .guide-code [role="tabpanel"]:focus-visible {
   outline-offset: -3px;
@@ -378,11 +387,26 @@
   font-size: 15px;
   line-height: 1.65;
 }
-.playground .code-bar {
-  overflow-wrap: anywhere;
+#local-or-cloud + div ul {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 12px;
 }
-.playground form {
-  padding: 18px;
+#local-or-cloud + div li {
+  padding: 18px 20px;
+  background: #101214;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+#local-or-cloud + div li::before {
+  content: none;
+}
+#local-or-cloud + div li strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--lime);
+  font: 600 19px/1.2 var(--display);
 }
 .guide-fields input {
   flex: 1;

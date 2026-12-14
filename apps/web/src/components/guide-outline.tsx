@@ -146,6 +146,7 @@ function Outline() {
       <button
         ref={toggle}
         className="guide-toggle"
+        aria-label={"On this page, " + sections[index].title}
         aria-expanded={open}
         aria-controls="guide-links"
         onClick={() => setOpen(!open)}
