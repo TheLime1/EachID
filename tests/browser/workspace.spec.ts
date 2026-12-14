@@ -15,8 +15,20 @@ test("public navigation avoids sign-in and the explicit sign-in link leads to Cl
   page,
 }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(
-    "EachID · AI Agent Inboxes, Custom Domains and MCP",
+  const title = "EachID · Email Inboxes and Secure Logins for AI Agents";
+  await expect(page).toHaveTitle(title);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", title);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    "Give each AI agent its own receive-only inbox. Agents can retrieve verification codes, complete signups, and save logins in an encrypted vault.",
+  );
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
+    "content",
+    "Give each AI agent its own inbox to receive verification codes, complete signups, and save logins in an encrypted vault.",
+  );
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+    "content",
+    "https://eachid.dev/images/blog/eachid.jpg",
   );
   await expect(
     page.getByRole("banner").getByRole("link", { name: "EachID home" }),

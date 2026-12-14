@@ -22,8 +22,15 @@ import landingCss from "../landing.css?url";
 
 export const Route = createFileRoute("/")({
   head: () => {
-    const head = publicHead("/", "EachID · AI Agent Inboxes, Custom Domains and MCP",
-      "Give AI agents persistent, receive-only email addresses. Manage inboxes, custom domains and credentials in one workspace and connect through a hosted MCP server.", "/index.md");
+    const head = publicHead(
+      "/",
+      "EachID · Email Inboxes and Secure Logins for AI Agents",
+      {
+        search: "Give each AI agent its own receive-only inbox. Agents can retrieve verification codes, complete signups, and save logins in an encrypted vault.",
+        social: "Give each AI agent its own inbox to receive verification codes, complete signups, and save logins in an encrypted vault.",
+      },
+      "/index.md",
+    );
     return {
       links: [...head.links, { rel: "stylesheet", href: landingCss }],
       meta: [...head.meta, { name: "theme-color", content: "#070809" }],

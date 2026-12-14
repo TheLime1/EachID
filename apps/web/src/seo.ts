@@ -17,11 +17,14 @@ export const structuredData = (schema: Record<string, unknown>) => ({
 export function publicHead(
   path: string,
   title: string,
-  description: string,
+  description: string | { search: string; social: string },
   md: string,
   article?: { slug: string; date: string },
 ) {
   const canonical = origin + path;
+  const { search, social } = typeof description === "string"
+    ? { search: description, social: description }
+    : description;
   const image = origin + "/images/blog/" + (article?.slug ?? "eachid") + ".jpg";
   return {
     links: [
@@ -36,13 +39,13 @@ export function publicHead(
     ],
     meta: [
       { title },
-      { name: "description", content: description },
+      { name: "description", content: search },
       { name: "robots", content: "max-image-preview:large" },
       { property: "og:site_name", content: "EachID" },
       { property: "og:type", content: article ? "article" : "website" },
       { property: "og:url", content: canonical },
       { property: "og:title", content: title },
-      { property: "og:description", content: description },
+      { property: "og:description", content: social },
       { property: "og:image", content: image },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
