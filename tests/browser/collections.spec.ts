@@ -183,7 +183,8 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   });
   const minimal = {
     arrow: "none",
-    color: "rgb(166, 220, 49)",
+    // Chromium builds differ in whether a queried thumb reports its hover state.
+    color: expect.stringMatching(/^rgb\((166, 220, 49|192, 255, 24)\)$/),
     width: "8px",
     native: "auto",
   };
