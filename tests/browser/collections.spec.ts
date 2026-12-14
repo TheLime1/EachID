@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   page,
 }) => {
@@ -27,6 +27,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     icon: "gamepad",
   }));
   let read = false;
+  const exportsRequested: string[] = [];
   const msg = {
     id: "first",
     sender: "sender@example.test",
@@ -64,6 +65,17 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     if (path === "/v1/messages/first") {
       read = true;
       return json({ ...msg, text: "Message opened" });
+    }
+    if (path === "/v1/vault/export") {
+      expect(req.method()).toBe("POST");
+      expect(url.search).toBe("");
+      const body = req.postDataJSON();
+      expect(body.confirmPlaintext).toBe(true);
+      exportsRequested.push(body.format);
+      return route.fulfill({
+        contentType: body.format === "csv" ? "text/csv" : "text/plain",
+        body: "fixture-download-" + body.format,
+      });
     }
     const size = Number(url.searchParams.get("size")),
       n = Number(url.searchParams.get("page"));
@@ -140,6 +152,36 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     .getByRole("searchbox", { name: "Search accounts" })
     .fill("agent1249");
   await expect(page.locator(".vault-row")).toHaveCount(1);
+  const exportButton = page.getByRole("button", { name: "Export all" });
+  await exportButton.click();
+  const dialog = page.getByRole("dialog", { name: "Export all Vault entries" });
+  await expect(dialog.getByText(/all pages/)).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Download CSV" }),
+  ).toBeDisabled();
+  await capture("vault-export");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(exportsRequested).toEqual([]);
+  for (const format of ["csv", "txt"]) {
+    await exportButton.click();
+    if (format === "txt")
+      await dialog.getByRole("radio", { name: "Text (.txt)" }).check();
+    const submit = dialog.getByRole("button", {
+      name: "Download " + format.toUpperCase(),
+    });
+    await expect(submit).toBeDisabled();
+    await dialog.getByRole("checkbox").check();
+    const waiting = page.waitForEvent("download");
+    await submit.click();
+    const file = await waiting;
+    expect(file.suggestedFilename()).toBe("eachid-vault." + format);
+    expect(readFileSync(await file.path(), "utf8")).toBe(
+      "fixture-download-" + format,
+    );
+    await file.delete();
+    await expect(page.getByText(/fixture-download/)).toHaveCount(0);
+  }
+  expect(exportsRequested).toEqual(["csv", "txt"]);
   await page.getByRole("button", { name: "New login" }).click();
   await page.getByLabel("App name or website").fill("Demo");
   await page.getByRole("button", { name: "Mailbox" }).click();
@@ -161,6 +203,12 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       page.getByRole("heading", { name: view, exact: true }),
     ).toBeVisible();
     await capture("mobile-" + view);
+    if (view === "Vault") {
+      await exportButton.click();
+      await expect(dialog.getByRole("checkbox")).toBeInViewport();
+      await capture("mobile-vault-export");
+      await page.keyboard.press("Escape");
+    }
     expect(
       await page.evaluate(
         () =>

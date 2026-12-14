@@ -47,6 +47,7 @@ import {
 } from "../components/domain-connection";
 import type { Domain } from "../components/domain-connection";
 import { VaultList, type AccountEntry } from "../components/vault";
+import { VaultExport } from "../components/vault-export";
 import { WorkspaceEditor } from "../components/workspace-editor";
 import { WorkspaceGate as Gate } from "../components/workspace-gate";
 import { WorkspaceOverview } from "../components/workspace-overview";
@@ -375,6 +376,12 @@ function Panel({
         )}
         {(view === "Agents" || view === "Vault") && (
           <div className="ws-heading-actions">
+            {view === "Vault" && (
+              <VaultExport
+                api={api}
+                disabled={!vault.data || (!vault.total && !vault.search.trim())}
+              />
+            )}
             {view === "Agents" && (
               <button
                 className="secondary"

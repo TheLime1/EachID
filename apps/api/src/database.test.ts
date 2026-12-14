@@ -78,6 +78,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
             userId: token + "-" + suffix,
             orgId: token === "owner" ? owner : other,
             orgRole: "org:admin",
+            recentlyVerified: true,
           };
         return null;
       },
@@ -105,6 +106,63 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     } finally {
       await sql.end();
     }
+  });
+
+  test("plaintext Vault download requires a recent admin session and includes every page", async () => {
+    const path = "/v1/vault/export";
+    const csv = { format: "csv", confirmPlaintext: true };
+    const run = (body: object, token = "alex") => request(path, token, "POST", body, {});
+    expect((await run(csv, "mcp-alex,vault:save")).status).toBe(401);
+    expect((await request(path, "member", "POST", csv)).status).toBe(403);
+    const stale = await run(csv, "no-org");
+    expect(stale.status).toBe(403);
+    expect((await stale.json()).clerk_error.reason).toBe("reverification-error");
+    expect((await run({ format: "csv" })).status).toBe(400);
+    expect((await run({ ...csv, format: "html" })).status).toBe(400);
+    expect((await run({ ...csv, workspaceId: owner })).status).toBe(400);
+    expect((await run(csv)).status).toBe(204);
+    const [workspace] = await db.select().from(workspaces)
+      .where(eq(workspaces.clerkUserId, "alex-" + suffix));
+    const identityId = crypto.randomUUID();
+    const email = "agent+" + identityId + "@inbox.eachid.dev";
+    await db.insert(identities).values({ id: identityId, workspaceId: workspace.id, email, agent: "QA", name: "QA" });
+    const save = (service: string, username?: string) =>
+      request("/v1/vault", "alex", "POST", {
+        identityId, service, username, password: '+ö,"test"\r\n秘密 ',
+      }, {});
+    expect((await save("https://www.example.org/account")).status).toBe(201);
+    expect((await save("Example App", "name,with,commas")).status).toBe(201);
+    const entries = await Promise.all(Array.from({ length: 103 }, async (_, i) => {
+      const id = crypto.randomUUID();
+      return { id, workspaceId: workspace.id, label: "Legacy " + i,
+        ...await encryptValue(vaultKey, workspace.id, id, "fixture-" + i, "vault") };
+    }));
+    await db.insert(vaultEntries).values(entries);
+    const file = await run(csv);
+    expect(file.status).toBe(200);
+    expect(file.headers.get("Content-Type")).toContain("text/csv");
+    expect(file.headers.get("Content-Disposition")).toContain('attachment; filename="eachid-vault.csv"');
+    expect(file.headers.get("Cache-Control")).toContain("no-store");
+    expect(file.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const contents = await file.text();
+    expect(contents).toStartWith("website,username,password\r\n");
+    expect(contents).toContain(`"https://example.org","${email}","+ö,""test""\r\n秘密 "\r\n`);
+    expect(contents).toContain('"Example App","name,with,commas",');
+    for (let i=0;i<103;i++)
+      expect(contents).toContain(`"Legacy ${i}","","fixture-${i}"\r\n`);
+    expect((await run(csv, "other")).status).toBe(204);
+    const txt = await run({ ...csv, format: "txt" });
+    expect(txt.headers.get("Content-Type")).toContain("text/plain");
+    expect(txt.headers.get("Content-Disposition")).toContain('eachid-vault.txt');
+    const body = await txt.text();
+    expect(body).toContain(`Website: https://example.org\r\nUsername: ${email}\r\nPassword: +ö,"test"\r\n秘密 `);
+    expect(body.match(/Website: /g)).toHaveLength(105);
+    await db.update(vaultEntries).set({ ciphertext: "bad" }).where(eq(vaultEntries.id, entries[101].id));
+    const failed = await run(csv);
+    expect(failed.status).toBe(500);
+    expect(await failed.text()).not.toContain("fixture-");
+    await db.delete(vaultEntries).where(eq(vaultEntries.workspaceId, workspace.id));
+    await db.delete(identities).where(eq(identities.id, identityId));
   });
 
   test("GitHub reserves a stable prefix, with isolated inboxes and exact delivery", async () => {

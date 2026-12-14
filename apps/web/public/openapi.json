@@ -1966,6 +1966,43 @@
         ]
       }
     },
+    "/v1/vault/export": {
+      "post": {
+        "tags": ["Vault"],
+        "summary": "Download the entire Vault as an unencrypted file",
+        "description": "Requires a recently verified workspace administrator session and explicit plaintext confirmation. Includes all pages and standalone secrets. Unavailable to MCP clients. Import CSV as text to preserve credential values.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["format", "confirmPlaintext"],
+                "properties": {
+                  "format": { "type": "string", "enum": ["csv", "txt"] },
+                  "confirmPlaintext": { "type": "boolean", "const": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "UTF-8 attachment with website, username or email, and password.",
+            "content": {
+              "text/csv": { "schema": { "type": "string" } },
+              "text/plain": { "schema": { "type": "string" } }
+            }
+          },
+          "204": { "description": "Empty Vault" },
+          "400": { "description": "Invalid format or missing confirmation" },
+          "401": { "$ref": "#/components/responses/InvalidSession" },
+          "403": { "description": "Workspace administrator permission or recent identity verification required" },
+          "500": { "$ref": "#/components/responses/ServiceError" }
+        }
+      }
+    },
     "/v1/vault/{id}": {
       "parameters": [
         {

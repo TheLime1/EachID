@@ -25,6 +25,7 @@ const result = await Bun.build({
           contents: `
       export const useAuth=()=>({isLoaded:true,isSignedIn:true,userId:"fixture",getToken:async()=>"fixture"});
       export const useUser=()=>({user:{externalAccounts:[]}});
+      export const useReverification=fn=>fn;
       export const ClerkProvider=({children})=>children;
       export const SignIn=()=>null,UserButton=()=>null;
     `,

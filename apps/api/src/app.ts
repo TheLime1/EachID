@@ -1,4 +1,6 @@
 import { allocate, preferences } from "./provision";
+import { reverificationError } from "@clerk/backend/internal";
+import { exportVault, openEntry } from "./vault-export";
 import { provision } from "@eachid/contracts/browser";
 import { browserRoutes, exercise } from "./browser";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -29,6 +31,7 @@ import type { AppEnv, Database } from "./types";
 
 export type Session = {
   userId: string;
+  recentlyVerified?: boolean;
   orgId: string | null | undefined;
   orgRole: string | null | undefined;
 };
@@ -689,6 +692,22 @@ export function createApp({
     if (!record) return c.json({ error: "This mailbox already has an account for this service" },409);
     return c.json(record, 201);
   });
+  workspaceApi.post("/v1/vault/export", async (c) => {
+    if (c.env.mcp || !c.get("isAdmin"))
+      return c.json({ error: "Workspace administrator session required" }, 403);
+    const { format } = await readJson(c.req.raw, z.strictObject({
+      format: z.enum(["csv", "txt"]), confirmPlaintext: z.literal(true),
+    }));
+    if (!c.env.session.recentlyVerified)
+      return c.json(reverificationError("strict"), 403);
+    const file = await exportVault(db, kek, c.get("workspaceId"), format);
+    if (!file) return c.body(null, 204);
+    c.header("Content-Type", file.type);
+    c.header("Content-Disposition", `attachment; filename="eachid-vault.${format}"`);
+    c.header("Cache-Control", "private, no-store");
+    c.header("X-Content-Type-Options", "nosniff");
+    return c.body(file.stream());
+  });
   workspaceApi.get("/v1/vault/:id", async (c) => {
     if (!c.get("isAdmin"))
       return c.json({ error: "Organization administrator required" }, 403);
@@ -702,13 +721,7 @@ export function createApp({
         ),
       );
     if (!row) return c.json({ error: "Entry not found" }, 404);
-    const value = await decryptValue(kek, row, "vault");
-    if (!row.identityId) return c.json({ id: row.id, label: row.label, value });
-    const account = JSON.parse(value);
-    if (account.identityId !== row.identityId || account.service !== row.serviceKey)
-      throw new Error("Invalid account metadata");
-    return c.json({ id: row.id, label: row.label, identityId: row.identityId,
-      username: account.username, password: account.password });
+    return c.json(await openEntry(kek, row));
   });
   workspaceApi.delete("/v1/vault/:id", async (c) => {
     const [row] = await db

@@ -82,7 +82,12 @@ const app = createApp({
     if (!state.isAuthenticated) return null;
     const auth = state.toAuth();
     return auth?.userId
-      ? { userId: auth.userId, orgId: auth.orgId, orgRole: auth.orgRole }
+      ? {
+          userId: auth.userId,
+          orgId: auth.orgId,
+          orgRole: auth.orgRole,
+          recentlyVerified: auth.has({ reverification: "strict" }),
+        }
       : null;
   },
 });

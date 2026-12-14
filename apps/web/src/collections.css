@@ -59,6 +59,67 @@
 .ws-heading-actions .secondary {
   padding: 10px;
 }
+.vault-export h2 {
+  margin: 0;
+  font: 550 22px/1.2 var(--display);
+  letter-spacing: -.04em;
+}
+.vault-export .ws-card > p {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 10px 0 16px;
+  text-wrap: pretty;
+}
+.vault-export fieldset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.vault-export legend {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.vault-export .ws-card label, .vault-export-warning, .vault-export-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.vault-export label { cursor: pointer; }
+.vault-export input { accent-color: var(--lime); margin: 0; }
+.vault-export input[type="radio"] { width: 15px; height: 15px; }
+.vault-export fieldset label {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  padding: 12px 10px;
+}
+.vault-export fieldset label:has(:checked) {
+  background: var(--highlight);
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.vault-export-warning {
+  margin: 18px 0;
+  background: #ffb6480e;
+  border: 1px solid #ffb64840;
+  border-radius: 8px;
+  padding: 12px;
+  align-items: flex-start;
+  color: #ffd096;
+}
+.vault-export-warning svg { flex: none; margin-top: 1px; }
+.vault-export .vault-export-warning p { font-size: 13px; margin: 4px 0 0; color: inherit; text-wrap: pretty; }
+.vault-export .ws-card > p[role="alert"] { color: #ffa69d; }
+.vault-export-actions { justify-content: flex-end; margin-top: 22px; flex-wrap: wrap; }
+.vault-export-actions .primary:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 460px) {
+  .vault-export-trigger span { display: none; }
+  .vault-export .ws-card { padding: 18px; }
+}
 .ws-shell .ws-collection {
   container-type: inline-size;
 }

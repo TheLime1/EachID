@@ -33,6 +33,7 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/messages": "get",
     "/v1/messages/{id}": "delete get",
     "/v1/vault": "get post",
+    "/v1/vault/export": "post",
     "/v1/vault/{id}": "delete get",
   });
   for (const [, ref] of JSON.stringify(spec).matchAll(/"\$ref":"([^"]+)"/g)) {

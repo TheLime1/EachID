@@ -373,6 +373,8 @@ Use the same service name or hostname each time. Website paths, queries and a le
 
 With `vault:save`, call `check_account_mailboxes` with a service and compare `linkedMailboxIds` with `list_identities`. A missing record only means there is no matching login saved in EachID. Use `save_account` to store an approved login through a client that protects secret inputs. Otherwise use the dashboard. MCP cannot retrieve, overwrite or delete saved credentials.
 
+In Vault, select **Export all** to download an unencrypted CSV or TXT file to your device. This covers the entire workspace Vault, even when a search is active. Confirm the warning and verify your identity if prompted. Websites use the saved hostname with HTTPS. Named apps keep their labels and standalone secrets have a blank username. Keep the file private and delete it after use. Import CSV fields as text because spreadsheet apps can evaluate formulas or change values. This download is unavailable through MCP.
+
 ```text Vault endpoints
 GET /v1/vault
 GET /v1/vault?service=example.com
