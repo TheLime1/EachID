@@ -290,7 +290,7 @@ export default {
       origin,
     );
     const headers = response.headers;
-    if (/^\/(?:workspace|benchmark\/run)(?:\/|$)/.test(path)) {
+    if ((/^\/benchmark\/?$/.test(path) && url.searchParams.has("id")) || /^\/(?:workspace|benchmark\/run)(?:\/|$)/.test(path)) {
       headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
       headers.set("Cache-Control", "private, no-store");
       headers.set("Content-Signal", privatePolicy);

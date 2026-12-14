@@ -1,5 +1,5 @@
 import { chromium, type Page, type Locator } from "playwright-core";
-import { and, eq, gte, desc } from "drizzle-orm";
+import { and, eq, gte, desc, isNull } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { accountService } from "@eachid/contracts";
 import type { Phase } from "@eachid/contracts/browser";
@@ -103,7 +103,10 @@ async function getCode(d: Driver) {
         text: row.rich ? JSON.parse(body).text : body,
         truncated: row.truncated,
       }).otp;
-      if (code) return code;
+      if (code) {
+        await db.update(messages).set({readAt:new Date()}).where(and(eq(messages.id,row.id),isNull(messages.readAt)));
+        return code;
+      }
     }
     await sleep(1500);
   }
@@ -195,7 +198,7 @@ export async function drive(
             ({ origin, id, grant, email, phase }) => {
               if (
                 location.origin === origin &&
-                location.pathname === "/benchmark/run" &&
+                ["/benchmark", "/benchmark/", "/benchmark/run"].includes(location.pathname) &&
                 window.top === window
               )
                 sessionStorage.setItem(

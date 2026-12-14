@@ -63,6 +63,13 @@
           },
           "color": {
             "$ref": "#/components/schemas/InboxColor"
+          },
+          "icon": {
+            "$ref": "#/components/schemas/InboxIcon"
+          },
+          "linked": {
+            "type": "boolean",
+            "description": "Present when filtering for a Vault service."
           }
         },
         "required": [
@@ -332,6 +339,9 @@
           },
           "color": {
             "$ref": "#/components/schemas/InboxColor"
+          },
+          "icon": {
+            "$ref": "#/components/schemas/InboxIcon"
           }
         },
         "required": [
@@ -362,6 +372,9 @@
           },
           "color": {
             "$ref": "#/components/schemas/InboxColor"
+          },
+          "icon": {
+            "$ref": "#/components/schemas/InboxIcon"
           }
         },
         "required": [],
@@ -448,6 +461,42 @@
           "username": "research",
           "password": "<supply securely at runtime>"
         }
+      },
+      "InboxIcon": {
+        "type": "string",
+        "enum": [
+          "bot",
+          "inbox",
+          "gamepad",
+          "trash",
+          "globe",
+          "code",
+          "terminal",
+          "briefcase",
+          "book",
+          "research",
+          "shopping",
+          "card",
+          "wallet",
+          "chart",
+          "music",
+          "film",
+          "camera",
+          "palette",
+          "travel",
+          "home",
+          "heart",
+          "shield",
+          "key",
+          "cloud",
+          "messages",
+          "rocket",
+          "flask",
+          "star",
+          "news",
+          "calendar"
+        ],
+        "description": "Mailbox symbol. When omitted EachID suggests one from the name."
       }
     },
     "responses": {
@@ -1240,10 +1289,35 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Identity"
-                  }
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Identity"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Identity"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "shared": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1260,6 +1334,55 @@
         },
         "tags": [
           "Identities"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "One-based page. Omit to keep the original array response.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Items per numbered page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive search of display metadata on numbered pages.",
+            "schema": {
+              "type": "string",
+              "maxLength": 254
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "Limit the numbered page to this inbox.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "forService",
+            "in": "query",
+            "description": "With page, include whether each mailbox already has a Vault login for this service. Requires a workspace administrator session.",
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       },
       "post": {
@@ -1467,6 +1590,38 @@
               "format": "uuid"
             },
             "description": "Return older mail using the last message ID from the previous page."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "One-based page. Omit to keep the original array response.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Items per numbered page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "description": "Return only unread mail on numbered pages. Use numbered pages separately from the before cursor.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
           }
         ],
         "responses": {
@@ -1475,10 +1630,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Message"
-                  }
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Message"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/Message"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "mailbox": {
+                                    "$ref": "#/components/schemas/Identity"
+                                  },
+                                  "readAt": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date-time"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1553,7 +1749,7 @@
         "tags": [
           "Messages"
         ],
-        "description": "Read one message. If truncated is true, only part of the text is available. HTML is available only when the message has a stored HTML alternative.",
+        "description": "A successful read marks this message read across the dashboard and agent tools. Header searches do not change read status.",
         "parameters": [
           {
             "name": "format",
@@ -1606,10 +1802,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/VaultEntry"
-                  }
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/VaultEntry"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "allOf": [
+                              {
+                                "$ref": "#/components/schemas/VaultEntry"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "mailbox": {
+                                    "oneOf": [
+                                      {
+                                        "$ref": "#/components/schemas/Identity"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1642,6 +1879,36 @@
               "description": "Consistent service name or website. Website paths and query strings are ignored."
             },
             "example": "example.com"
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "One-based page. Omit to keep the original array response.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Items per numbered page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive search of display metadata on numbered pages.",
+            "schema": {
+              "type": "string",
+              "maxLength": 254
+            }
           }
         ]
       },
@@ -1863,6 +2130,9 @@
                   },
                   "color": {
                     "$ref": "#/components/schemas/InboxColor"
+                  },
+                  "icon": {
+                    "$ref": "#/components/schemas/InboxIcon"
                   }
                 },
                 "required": [
@@ -2021,6 +2291,9 @@
                   "idempotencyKey": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "icon": {
+                    "$ref": "#/components/schemas/InboxIcon"
                   }
                 },
                 "required": [

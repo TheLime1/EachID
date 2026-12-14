@@ -1,19 +1,25 @@
 import { Link } from "@tanstack/react-router";
-import { accountService, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
+import {
+  accountService,
+  mailboxMaxLength,
+  sharedDomain,
+  suggestIcon,
+  type InboxIcon,
+} from "@eachid/contracts";
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { workspaceRequest } from "@eachid/sdk";
 import type { TokenProvider } from "@eachid/sdk";
 import { Globe2, Inbox, KeyRound, Plus } from "lucide-react";
 import type { Identity } from "./workspace-overview";
-import { ColorPicker } from "./agent-tag";
-import { LoginFields, type AccountEntry } from "./vault";
+import { Choice } from "./collections";
+import { IconPicker, ColorPicker } from "./agent-tag";
+import { LoginFields } from "./vault";
 
 const formIcons = { Domains: Globe2, Agents: Inbox, Vault: KeyRound };
 type EditorProps = {
   view: keyof typeof formIcons;
   mailboxes: Identity[];
-  entries: AccountEntry[];
   api: string;
   getToken: TokenProvider;
   domain?: string;
@@ -25,7 +31,6 @@ type EditorProps = {
 export function WorkspaceEditor({
   view,
   mailboxes,
-  entries,
   api,
   getToken,
   domain,
@@ -35,16 +40,26 @@ export function WorkspaceEditor({
 }: EditorProps) {
   const Icon = formIcons[view];
   const [formVersion, setFormVersion] = useState(0);
-  const hosts = prefix ? [sharedDomain, ...(verifiedDomains ?? [])] : verifiedDomains ?? [];
+  const hosts = prefix
+    ? [sharedDomain, ...(verifiedDomains ?? [])]
+    : (verifiedDomains ?? []);
   const canCreate = hosts.length > 0;
-  const [host, setHost] = useState(domain && hosts.includes(domain) ? domain : hosts[0]);
+  const [host, setHost] = useState(
+    domain && hosts.includes(domain) ? domain : hosts[0],
+  );
+  const [icon, setIcon] = useState<InboxIcon>();
+  const [nameText, setNameText] = useState("");
   const [mailbox, setMailbox] = useState("");
   const fixedPrefix = host === sharedDomain ? prefix : undefined;
   const addressFor = (value: string) =>
-    (fixedPrefix ? fixedPrefix + "." : "") + value.trim().toLowerCase() + "@" + host;
+    (fixedPrefix ? fixedPrefix + "." : "") +
+    value.trim().toLowerCase() +
+    "@" +
+    host;
   const createAttempt = useRef<{
     name: string;
     color: string;
+    icon: string;
     email: string;
     key: string;
   } | null>(null);
@@ -74,43 +89,56 @@ export function WorkspaceEditor({
         const email = addressFor(mailbox);
         const name = String(values.name ?? "").trim();
         const color = String(values.color);
+        const symbol = icon ?? suggestIcon(name);
         if (
           createAttempt.current?.name !== name ||
           createAttempt.current.color !== color ||
+          createAttempt.current.icon !== symbol ||
           createAttempt.current.email !== email
         ) {
-          createAttempt.current = { name, email, color, key: crypto.randomUUID() };
+          createAttempt.current = {
+            name,
+            email,
+            color,
+            icon: symbol,
+            key: crypto.randomUUID(),
+          };
         }
         const identity = await workspaceRequest<Identity>(
           api,
           getToken,
           path,
           "POST",
-          { name, email, color },
+          { name, email, color, icon: symbol },
           undefined,
           createAttempt.current.key,
         );
         createAttempt.current = null;
         setMailbox("");
-        setNotice(identity.email + " is ready to receive mail. No additional DNS changes are needed.");
+        setIcon(undefined);
+        setNameText("");
+        setNotice(
+          identity.email +
+            " is ready to receive mail. No additional DNS changes are needed.",
+        );
       } else {
         if (view === "Vault") {
           const service = accountService(String(values.service));
           if (!service) throw new Error("Enter a service name or website.");
-          if (!values.identityId || entries.some((entry) =>
-            entry.identityId === values.identityId && accountService(entry.label)?.key === service.key
-          )) throw new Error("Select a mailbox without a login for this service.");
+          if (!values.identityId) throw new Error("Select a mailbox.");
           values.service = service.label;
         }
-        const created = await call<{id: string}>(path, "POST", values);
+        const created = await call<{ id: string }>(path, "POST", values);
         if (view === "Domains") {
           await onSaved();
           form.reset();
-          requestAnimationFrame(() => document.getElementById("domain-" + created.id)?.focus());
+          requestAnimationFrame(() =>
+            document.getElementById("domain-" + created.id)?.focus(),
+          );
           return;
         }
         setNotice("Login saved to your Vault.");
-        if (view === "Vault") setFormVersion(version=>version+1);
+        if (view === "Vault") setFormVersion((version) => version + 1);
       }
       if (!createAttempt.current) form.reset();
       await onSaved();
@@ -139,75 +167,128 @@ export function WorkspaceEditor({
       </div>
       {view === "Agents" && !canCreate && verifiedDomains && (
         <>
-          <p>Connect GitHub in your account settings for a free @eachid.email address, or verify your own domain.</p>
-          <Link className="primary" to="/workspace" search={{ view: "Domains" }}>
+          <p>
+            Connect GitHub in your account settings for a free @eachid.email
+            address, or verify your own domain.
+          </p>
+          <Link
+            className="primary"
+            to="/workspace"
+            search={{ view: "Domains" }}
+          >
             Set up a domain
           </Link>
         </>
       )}
-      {view === "Vault" && !mailboxes.length && <>
-        <p>Create a mailbox before saving your first login.</p>
-        <Link className="primary" to="/workspace" search={{ view:"Agents" }}>Create a mailbox</Link>
-      </>}
-      {(view !== "Agents" || canCreate) && (view !== "Vault" || mailboxes.length>0) && (
-        <form
-          key={view+formVersion}
-          className="workspace-form"
-          onSubmit={(event) => {
-            void submit(event);
-          }}
-        >
-          {view === "Domains" && (
-            <label>
-              Domain or subdomain
-              <input name="name" required placeholder="example.com" autoCapitalize="none"
-                spellCheck={false} autoComplete="off" maxLength={253} />
-            </label>
-          )}
-          {view === "Agents" && (
-            <>
+      {view === "Vault" && !mailboxes.length && (
+        <>
+          <p>Create a mailbox before saving your first login.</p>
+          <Link
+            className="primary"
+            to="/workspace"
+            search={{ view: "Agents", create: "new" }}
+          >
+            Create a mailbox
+          </Link>
+        </>
+      )}
+      {(view !== "Agents" || canCreate) &&
+        (view !== "Vault" || mailboxes.length > 0) && (
+          <form
+            key={view + formVersion}
+            className="workspace-form"
+            onSubmit={(event) => {
+              void submit(event);
+            }}
+          >
+            {view === "Domains" && (
               <label>
-                Agent name
+                Domain or subdomain
                 <input
                   name="name"
                   required
-                  maxLength={100}
-                  placeholder="Research agent"
+                  placeholder="example.com"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoComplete="off"
+                  maxLength={253}
                 />
               </label>
-              <ColorPicker />
-              <label>
-                Domain
-                <select name="domain" required value={host} onChange={event => setHost(event.target.value)}>
-                  {hosts.map((name) => <option key={name} value={name}>@{name}</option>)}
-                </select>
-              </label>
-              <label>
-                Mailbox name
-                <span className={fixedPrefix ? "ws-prefixed-name" : undefined}>
-                  {fixedPrefix && <span aria-hidden="true">{fixedPrefix}.</span>}
-                  <input name="localPart" required maxLength={mailboxMaxLength(fixedPrefix)} placeholder="research"
-                    value={mailbox} onChange={event => setMailbox(event.target.value)}
-                    autoCapitalize="none" autoComplete="off" spellCheck={false}
-                    pattern="[a-zA-Z0-9_\-]+([.][a-zA-Z0-9_\-]+)*" title="Use letters, digits, underscores or hyphens, with optional dots between words" />
-                </span>
-              </label>
-              <output className="ws-address-preview" aria-label="Inbox address">
-                {addressFor(mailbox || "research")}
-              </output>
-            </>
-          )}
-          {view === "Vault" && <LoginFields entries={entries} mailboxes={mailboxes}/>}
-          <button type="submit" className="primary" disabled={saving}>
-            <Plus size={16} />
-            {view === "Domains"
-              ? "Connect domain"
-              : view === "Agents"
-                ? "Create agent"
-                : "Save login"}
-          </button>
-        </form>
-      )}
+            )}
+            {view === "Agents" && (
+              <>
+                <div className="name-with-icon">
+                  <IconPicker
+                    icon={icon ?? suggestIcon(nameText)}
+                    label="Agent icon"
+                    onSelect={setIcon}
+                  />
+                  <label>
+                    Agent name
+                    <input
+                      name="name"
+                      required
+                      maxLength={100}
+                      onChange={(e) => setNameText(e.target.value)}
+                      placeholder="Research agent"
+                    />
+                  </label>
+                </div>
+                <ColorPicker />
+                <label>
+                  Domain
+                  <Choice
+                    label="Domain"
+                    value={host}
+                    onChange={setHost}
+                    items={hosts.map((value) => ({
+                      value,
+                      label: "@" + value,
+                    }))}
+                  />
+                </label>
+                <label>
+                  Mailbox name
+                  <span
+                    className={fixedPrefix ? "ws-prefixed-name" : undefined}
+                  >
+                    {fixedPrefix && (
+                      <span aria-hidden="true">{fixedPrefix}.</span>
+                    )}
+                    <input
+                      name="localPart"
+                      required
+                      maxLength={mailboxMaxLength(fixedPrefix)}
+                      placeholder="research"
+                      value={mailbox}
+                      onChange={(event) => setMailbox(event.target.value)}
+                      autoCapitalize="none"
+                      autoComplete="off"
+                      spellCheck={false}
+                      pattern="[a-zA-Z0-9_\-]+([.][a-zA-Z0-9_\-]+)*"
+                      title="Use letters, digits, underscores or hyphens, with optional dots between words"
+                    />
+                  </span>
+                </label>
+                <output
+                  className="ws-address-preview"
+                  aria-label="Inbox address"
+                >
+                  {addressFor(mailbox || "research")}
+                </output>
+              </>
+            )}
+            {view === "Vault" && <LoginFields api={api} getToken={getToken} />}
+            <button type="submit" className="primary" disabled={saving}>
+              <Plus size={16} />
+              {view === "Domains"
+                ? "Connect domain"
+                : view === "Agents"
+                  ? "Create agent"
+                  : "Save login"}
+            </button>
+          </form>
+        )}
       {operationError && (
         <p className="ws-feedback" role="alert">
           {operationError}

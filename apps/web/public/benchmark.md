@@ -1,6 +1,6 @@
 # AI agent login benchmark
 
-[Open the EachID benchmark](https://eachid.dev/benchmark) to test how Codex, Claude or another browser agent handles a complete login journey. Sign in to EachID to start. Local runs are free and can run in parallel with independent mailboxes.
+[Open the EachID benchmark](https://eachid.dev/benchmark) to test how Codex, Claude or another browser agent handles a complete login journey. Copy the prompt to a connected agent. The preview stays locked until the agent opens its assigned exercise. Local runs are free and can run in parallel with independent mailboxes.
 
 ## Methodology
 
@@ -8,4 +8,4 @@ Register with an assigned EachID address and a unique test password, retrieve a 
 
 ## Private results
 
-Compare elapsed time, phase timings, retries, failures and completed journeys per minute in [Browser](https://eachid.dev/workspace?view=Browser). One login is one successful full journey. Cloud access is private. Provider costs include failed attempts. Local subscription costs are outside EachID.
+Ask your agent to report elapsed time, phase timings, retries and failures with `get_browser_task`. One login is one successful full journey. Cloud access is private. Provider costs include failed attempts. Local subscription costs are outside EachID.

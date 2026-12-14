@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, inArray } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
-import { mailboxMaxLength, sharedDomain } from "@eachid/contracts";
+import { mailboxMaxLength, sharedDomain, suggestIcon } from "@eachid/contracts";
 import type { provision } from "@eachid/contracts/browser";
 import type { z } from "zod";
 import { workspaces, domains, identities, inboxBatches } from "./schema";
@@ -200,6 +200,7 @@ export async function allocate(
             email: start + local + "@" + host,
             name,
             agent: name,
+            icon: input.icon ?? suggestIcon(name + " " + service),
           })
           .onConflictDoNothing()
           .returning();

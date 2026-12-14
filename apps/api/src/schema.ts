@@ -52,6 +52,7 @@ export const agentAllocations = pgTable("agent_allocations", {
   workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
   requestKey: uuid("request_key"),
   requestedName: text("requested_name").notNull(),
+  requestedIcon: text("requested_icon"),
   requestedColor: text("requested_color").notNull().default("lime"),
 }, (t) => [unique().on(t.workspaceId, t.requestKey)]);
 
@@ -112,6 +113,7 @@ export const identities = pgTable(
     email: text().notNull(),
     name: text().notNull(),
     agent: text().notNull(),
+    icon: text().notNull().default("bot"),
     color: text().notNull().default("lime"),
   },
   (t) => [
@@ -121,6 +123,7 @@ export const identities = pgTable(
     }),
     unique().on(t.domainId, t.email),
     unique().on(t.workspaceId, t.id),
+    index("identities_directory").on(t.workspaceId, t.name, t.id),
     index("identities_email").on(t.email),
     uniqueIndex("identities_managed_email").on(t.email).where(sql`${t.domainId} is null`),
     check("identities_managed_address", sql`${t.domainId} is not null or ${t.email} = 'agent+' || ${t.id}::text || '@inbox.eachid.dev' or ${t.email} ~ '^[a-z0-9_-]+[.][a-z0-9._-]+@eachid[.]email$'`),
@@ -140,12 +143,16 @@ export const messages = pgTable(
     senderName: text("sender_name"),
     rich: boolean().notNull().default(false),
     subject: text().notNull(),
+    readAt: timestamp("read_at", { withTimezone:true }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
     truncated: boolean().notNull(),
     ...envelopeColumns(),
   },
   (t) => [
     unique().on(t.identityId, t.deliveryId),
+    index("messages_unread").on(t.receivedAt, t.id).where(sql`${t.readAt} is null`),
+    index("messages_mailbox_time").on(t.identityId, t.receivedAt, t.id),
+    index("messages_time").on(t.receivedAt, t.id),
     index("messages_received_at").on(t.receivedAt),
   ],
 );
@@ -164,6 +171,7 @@ export const vaultEntries = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index("vault_directory").on(t.workspaceId,t.createdAt,t.id),
     index("vault_workspace").on(t.workspaceId),
     // Existing standalone secrets have no mailbox or service.
     check("vault_account_pair", sql`(${t.identityId} is null) = (${t.serviceKey} is null)`),

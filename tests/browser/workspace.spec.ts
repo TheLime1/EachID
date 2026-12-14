@@ -86,7 +86,7 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await page.getByRole("link", { name: "Explore the benchmark" }).click();
   await expect(page).toHaveURL(/\/benchmark$/);
   await expect(page.getByRole("heading",{level:1})).toContainText("Benchmark");
-  await expect(page.getByRole("link",{name:"Start a test"})).toHaveAttribute("href","/workspace?view=Browser");
+  await expect(page.getByRole("button",{name:"Create account"})).toBeDisabled();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
   await page.getByRole("navigation",{name:"Footer navigation"}).getByRole("link",{name:"Domains"}).click();
   await expect(page).toHaveURL(/\/#domains$/);

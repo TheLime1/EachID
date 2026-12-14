@@ -1,7 +1,16 @@
-import { BrowserPanel } from "../components/browser-panel";
+import { TaskReview, InboxSettings } from "../components/task-review";
+import { Pager, SearchBox, usePage } from "../components/collections";
+import collectionCss from "../collections.css?url";
+import type { InboxIcon, InboxColor } from "@eachid/contracts";
 import browserCss from "../browser.css?url";
 import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
-import { ClerkProvider, SignIn, UserButton, useAuth, useUser } from "@clerk/react";
+import {
+  ClerkProvider,
+  SignIn,
+  UserButton,
+  useAuth,
+  useUser,
+} from "@clerk/react";
 import {
   QueryClient,
   QueryClientProvider,
@@ -9,6 +18,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
+import { Dialog } from "radix-ui";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -16,21 +26,25 @@ import {
   BookOpen,
   ChevronRight,
   CircleAlert,
+  X,
+  SlidersHorizontal,
   Globe2,
   Inbox,
   KeyRound,
   LayoutDashboard,
-  Monitor,
   LoaderCircle,
   Plus,
   Bot,
 } from "lucide-react";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
-import { sharedDomain } from "@eachid/contracts";
+
 import { AgentSetup } from "../components/agent-setup";
 import { Brand } from "../components/brand";
 
-import { DomainConnection, IncludedDomain } from "../components/domain-connection";
+import {
+  DomainConnection,
+  IncludedDomain,
+} from "../components/domain-connection";
 import type { Domain } from "../components/domain-connection";
 import { VaultList, type AccountEntry } from "../components/vault";
 import { WorkspaceEditor } from "../components/workspace-editor";
@@ -38,7 +52,7 @@ import { WorkspaceGate as Gate } from "../components/workspace-gate";
 import { WorkspaceOverview } from "../components/workspace-overview";
 import type { Identity, Message } from "../components/workspace-overview";
 import { WorkspaceInbox, InboxShortcuts } from "../components/workspace-inbox";
-import { AgentTag, ColorMenu } from "../components/agent-tag";
+import { AgentTag, IconPicker, ColorMenu } from "../components/agent-tag";
 import workspaceCss from "../workspace.css?url";
 
 const sections = {
@@ -47,13 +61,14 @@ const sections = {
   Agents: Bot,
   Domains: Globe2,
   Vault: KeyRound,
-  Browser: Monitor,
 };
 type Section = keyof typeof sections;
 type WorkspaceSearch = {
   view: Section;
   inbox?: string;
   domain?: string;
+  task?: string;
+  create?: string;
 };
 function isSection(value: unknown): value is Section {
   return typeof value === "string" && Object.hasOwn(sections, value);
@@ -66,7 +81,11 @@ export const Route = createFileRoute("/workspace")({
       { name: "robots", content: "noindex, nofollow, noarchive" },
       { name: "theme-color", content: "#070809" },
     ],
-    links: [{ rel: "stylesheet", href: workspaceCss }, { rel: "stylesheet", href: browserCss }],
+    links: [
+      { rel: "stylesheet", href: workspaceCss },
+      { rel: "stylesheet", href: browserCss },
+      { rel: "stylesheet", href: collectionCss },
+    ],
   }),
   validateSearch: (s): WorkspaceSearch => {
     const search: WorkspaceSearch = {
@@ -83,6 +102,13 @@ export const Route = createFileRoute("/workspace")({
     if (s.view === "Messages" && typeof s.inbox === "string" && s.inbox) {
       search.inbox = s.inbox;
     }
+    if (s.view === "Agents" && s.create === "new") search.create = "new";
+    if (
+      s.view === "Overview" &&
+      typeof s.task === "string" &&
+      /^[0-9a-f-]{36}$/i.test(s.task)
+    )
+      search.task = s.task;
     return search;
   },
   component: Workspace,
@@ -92,7 +118,8 @@ const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 const sectionDescriptions = {
   Overview: "See your agents, domains and latest mail at a glance.",
   Agents: "Create inboxes with your GitHub username or a verified domain.",
-  Domains: "Use your GitHub prefix on eachid.email or connect your own domains.",
+  Domains:
+    "Use your GitHub prefix on eachid.email or connect your own domains.",
   Vault: "Save one login per service for each mailbox.",
 };
 const collectionTitles = {
@@ -155,10 +182,22 @@ function Session() {
             elements: {
               logoBox: { display: "none" },
               cardBox: { boxShadow: "none", background: "transparent" },
-              card: { padding: "0 0 1.5rem", background: "transparent", boxShadow: "none" },
-              headerTitle: { fontFamily: "var(--display)", fontSize: "1.65rem", letterSpacing: "-0.045em" },
+              card: {
+                padding: "0 0 1.5rem",
+                background: "transparent",
+                boxShadow: "none",
+              },
+              headerTitle: {
+                fontFamily: "var(--display)",
+                fontSize: "1.65rem",
+                letterSpacing: "-0.045em",
+              },
               footer: { background: "transparent", padding: 0 },
-              socialButtonsBlockButton: { minHeight: "46px", backgroundColor: "#151619", border: "1px solid #303236" },
+              socialButtonsBlockButton: {
+                minHeight: "46px",
+                backgroundColor: "#151619",
+                border: "1px solid #303236",
+              },
               footerActionLink: { color: "#c0ff18" },
             },
           }}
@@ -185,21 +224,24 @@ function DeveloperWorkspace() {
 }
 function WorkspaceLayout() {
   const { getToken } = useAuth();
-  const { view, inbox, domain } = Route.useSearch();
+  const { view, inbox, domain, task } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { user } = useUser();
   const prefix = useQuery({
-    queryKey: ["inbox-prefix", user?.externalAccounts.map(account => account.id)],
+    queryKey: [
+      "inbox-prefix",
+      user?.externalAccounts.map((account) => account.id),
+    ],
     enabled: !!user,
-    queryFn: () => workspaceRequest<{ prefix: string | null }>(api, getToken, "/v1/inbox-prefix"),
+    queryFn: () =>
+      workspaceRequest<{ prefix: string | null }>(
+        api,
+        getToken,
+        "/v1/inbox-prefix",
+      ),
     staleTime: Infinity,
   });
-  const inboxes = useQuery({
-    queryKey: ["inboxes"],
-    queryFn: () =>
-      workspaceRequest<Identity[]>(api, getToken, "/v1/identities"),
-    select: sortByName,
-  });
+
   return (
     <div className="ws-shell">
       <aside className="ws-sidebar">
@@ -222,7 +264,7 @@ function WorkspaceLayout() {
             );
           })}
         </nav>
-        <InboxShortcuts agents={inboxes.data} active={inbox} />
+        <InboxShortcuts api={api} getToken={getToken} />
         <a
           className="ws-docs"
           href="/docs"
@@ -242,27 +284,22 @@ function WorkspaceLayout() {
           <AgentSetup />
           <UserButton />
         </header>
-        {view === "Browser" ? (
-          <BrowserPanel inboxes={inboxes.data ?? []} />
-        ) : view === "Messages" ? (
+        {task && <TaskReview key={task} id={task} />}
+        {view === "Messages" ? (
           <WorkspaceInbox
             api={api}
             getToken={getToken}
-            inboxes={inboxes}
             inbox={inbox}
             onInbox={(id) =>
               void navigate({ search: { view: "Messages", inbox: id } })
             }
           />
         ) : (
-          <Panel key={[view, domain].join(":")} view={view} inboxes={inboxes} prefix={prefix} />
+          <Panel key={[view, domain].join(":")} view={view} prefix={prefix} />
         )}
       </div>
     </div>
   );
-}
-function sortByName(agents: Identity[]) {
-  return [...agents].sort((a, b) => a.name.localeCompare(b.name));
 }
 function errorText(error: unknown) {
   return error instanceof Error
@@ -271,15 +308,21 @@ function errorText(error: unknown) {
 }
 function Panel({
   view,
-  inboxes,
   prefix,
 }: {
-  view: Exclude<Section, "Messages" | "Browser">;
-  inboxes: UseQueryResult<Identity[]>;
+  view: Exclude<Section, "Messages">;
   prefix: UseQueryResult<{ prefix: string | null }>;
 }) {
   const client = useQueryClient();
-  const { domain } = Route.useSearch();
+  const { domain, create } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [modal, setModal] = useState<"create" | "settings" | null>(null);
+  const showEditor = modal === "create" || !!create || !!domain;
+  const closeModal = () => {
+    setModal(null);
+    if (create || domain)
+      void navigate({ search: { view: "Agents" }, replace: true });
+  };
   const { getToken } = useAuth();
   const call = <T,>(path: string, method = "GET", body?: unknown) =>
     workspaceRequest<T>(api, getToken, path, method, body);
@@ -288,16 +331,17 @@ function Panel({
     queryFn: () => call<Array<Domain>>("/v1/domains"),
     enabled: view === "Domains" || view === "Overview" || view === "Agents",
   });
-  const messages = useQuery({
-    queryKey: ["messages"],
-    queryFn: () => call<Message[]>("/v1/messages"),
+  const messages = usePage<Message>({ api, getToken }, "messages", {
     enabled: view === "Overview",
+    size: 5,
   });
-  const vault = useQuery({
-    queryKey: ["vault"],
-    queryFn: () => call<AccountEntry[]>("/v1/vault"),
+  const inboxes = usePage<Identity>({ api, getToken }, "identities", {
+    size: view === "Agents" ? 25 : 1,
+  });
+  const vault = usePage<AccountEntry>({ api, getToken }, "vault", {
     enabled: view === "Vault",
   });
+  const list = view === "Vault" ? vault : inboxes;
   const queries = {
     Domains: domains,
     Agents: inboxes,
@@ -314,16 +358,38 @@ function Panel({
   const values = view === "Overview" ? undefined : queries[view].data;
   const includedPrefix = prefix.data?.prefix;
   const domainCount = (domains.data?.length ?? 0) + (includedPrefix ? 1 : 0);
-  const recordCount = view === "Domains" ? domainCount : values?.length;
+  const recordCount = view === "Domains" ? domainCount : list.total;
   const Icon = sections[view];
   return (
     <main className={view === "Domains" ? "ws-panel ws-domains" : "ws-panel"}>
       <header className="ws-page-heading">
         <h1>{view}</h1>
         {view === "Overview" && (
-          <Link className="primary" to="/workspace" search={{ view: "Agents" }}>
+          <Link
+            className="primary"
+            to="/workspace"
+            search={{ view: "Agents", create: "new" }}
+          >
             <Plus size={16} /> New agent
           </Link>
+        )}
+        {(view === "Agents" || view === "Vault") && (
+          <div className="ws-heading-actions">
+            {view === "Agents" && (
+              <button
+                className="secondary"
+                aria-label="Inbox defaults"
+                title="Inbox defaults"
+                onClick={() => setModal("settings")}
+              >
+                <SlidersHorizontal size={16} />
+              </button>
+            )}
+            <button className="primary" onClick={() => setModal("create")}>
+              <Plus size={16} />
+              {view === "Agents" ? "New agent" : "New login"}
+            </button>
+          </div>
         )}
         <p>{sectionDescriptions[view]}</p>
       </header>
@@ -356,89 +422,176 @@ function Panel({
       {view === "Overview" && domains.data && inboxes.data && messages.data && (
         <WorkspaceOverview
           domainCount={domainCount}
-          agents={inboxes.data}
-          messages={messages.data}
+          agentCount={inboxes.total}
+          messageCount={messages.total}
+          messages={messages.items}
         />
       )}
-      {!pending && view !== "Overview" && (view !== "Vault" || (inboxes.data && vault.data)) && (
-        <div className="ws-sections">
-          <WorkspaceEditor
-            key={view === "Agents" ? view + (prefix.data?.prefix ?? "") : view}
-            view={view}
-            prefix={prefix.data?.prefix ?? undefined}
-            mailboxes={inboxes.data ?? []}
-            entries={vault.data ?? []}
-            api={api}
-            getToken={getToken}
-            domain={domain}
-            verifiedDomains={domains.data?.filter((d) => d.verifiedAt && d.routingVerifiedAt).map((d) => d.name)}
-            onSaved={async () => {
-              await queries[view].refetch();
-              if (view === "Agents")
-                await client.invalidateQueries({ queryKey: ["mail"] });
-            }}
-          />
-          <section className="ws-card ws-collection">
-            <div className="ws-card-heading">
-              <h2>{collectionTitles[view]}</h2>
-              {recordCount !== undefined && (
-                <span
-                  className="ws-count"
-                  aria-label={recordCount + " records"}
-                >
-                  {recordCount}
-                </span>
-              )}
-            </div>
-            {values && recordCount === 0 && (
-              <div className="ws-empty">
-                <Icon size={24} />
-                <p>
-                  {view === "Domains"
-                    ? "Your DNS instructions will appear here when you add a domain."
-                    : "No " + (view === "Vault" ? "saved accounts" : view.toLowerCase()) + " yet."}
-                </p>
+      {!pending &&
+        view !== "Overview" &&
+        (view !== "Vault" || (inboxes.data && vault.data)) && (
+          <div className="ws-sections">
+            <EditorFrame
+              view={view}
+              open={showEditor || modal === "settings"}
+              settings={modal === "settings"}
+              close={closeModal}
+            >
+              <WorkspaceEditor
+                key={
+                  view === "Agents" ? view + (prefix.data?.prefix ?? "") : view
+                }
+                view={view}
+                prefix={prefix.data?.prefix ?? undefined}
+                mailboxes={inboxes.items}
+                api={api}
+                getToken={getToken}
+                domain={domain}
+                verifiedDomains={domains.data
+                  ?.filter((d) => d.verifiedAt && d.routingVerifiedAt)
+                  .map((d) => d.name)}
+                onSaved={async () => {
+                  if (view === "Domains") await domains.refetch();
+                  else {
+                    list.setPage(1);
+                    list.setSearch("");
+                    await client.invalidateQueries({
+                      queryKey: [view === "Agents" ? "identities" : "vault"],
+                    });
+                  }
+                }}
+              />
+            </EditorFrame>
+            <section className="ws-card ws-collection">
+              <div className="ws-card-heading">
+                <h2>{collectionTitles[view]}</h2>
+                {recordCount !== undefined && (
+                  <span
+                    className="ws-count"
+                    aria-label={recordCount + " records"}
+                  >
+                    {recordCount}
+                  </span>
+                )}
               </div>
-            )}
-            <div className="records">
-              {view === "Domains" && includedPrefix && (
-                <IncludedDomain
-                  prefix={includedPrefix}
-                  mailboxCount={inboxes.data?.filter(inbox => inbox.email.endsWith("@" + sharedDomain)).length}
-                />
+              {view !== "Domains" && (
+                <div className="collection-tools">
+                  <SearchBox
+                    list={list}
+                    label={
+                      view === "Agents" ? "Search agents" : "Search accounts"
+                    }
+                    placeholder={
+                      view === "Agents"
+                        ? "Search by name or email"
+                        : "Search services or mailboxes"
+                    }
+                  />
+                  <Pager list={list} />
+                </div>
               )}
-              {view === "Domains" &&
-                domains.data?.map((d) => (
-                  <DomainConnection
-                    key={d.id}
-                    domain={d}
+              {values && recordCount === 0 && (
+                <div className="ws-empty">
+                  <Icon size={24} />
+                  <p>
+                    {view === "Domains"
+                      ? "Your DNS instructions will appear here when you add a domain."
+                      : list.search
+                        ? "No matches. Try a different search."
+                        : "No " +
+                          (view === "Vault"
+                            ? "saved accounts"
+                            : view.toLowerCase()) +
+                          " yet."}
+                  </p>
+                </div>
+              )}
+              <div className="records">
+                {view === "Domains" && includedPrefix && (
+                  <IncludedDomain
+                    prefix={includedPrefix}
+                    mailboxCount={inboxes.data?.shared}
+                  />
+                )}
+                {view === "Domains" &&
+                  domains.data?.map((d) => (
+                    <DomainConnection
+                      key={d.id}
+                      domain={d}
+                      api={api}
+                      getToken={getToken}
+                    />
+                  ))}
+                {view === "Agents" &&
+                  inboxes.items.map((i) => (
+                    <article className="agent-row" key={i.id}>
+                      <DirectoryTag agent={i} />
+                      <p className="ws-address">{i.email}</p>
+                      {i.agent && i.agent !== i.name && (
+                        <p>Agent label · {i.agent}</p>
+                      )}
+                      <Link
+                        className="ws-link"
+                        to="/workspace"
+                        search={{ view: "Messages", inbox: i.id }}
+                      >
+                        Open inbox <ArrowRight size={15} />
+                      </Link>
+                    </article>
+                  ))}
+                {view === "Vault" && !!vault.items.length && (
+                  <VaultList
                     api={api}
                     getToken={getToken}
+                    entries={vault.items}
+                    refresh={vault.refetch}
                   />
-                ))}
-              {view === "Agents" &&
-                inboxes.data?.map((i) => (
-                  <article key={i.id}>
-                    <DirectoryTag agent={i} />
-                    <p className="ws-address">{i.email}</p>
-                    {i.agent !== i.name && <p>Agent label · {i.agent}</p>}
-                    <Link
-                      className="ws-link"
-                      to="/workspace"
-                      search={{ view: "Messages", inbox: i.id }}
-                    >
-                      Open inbox <ArrowRight size={15} />
-                    </Link>
-                  </article>
-                ))}
-              {view === "Vault" && !!vault.data?.length &&
-                <VaultList api={api} getToken={getToken} entries={vault.data}
-                  mailboxes={inboxes.data ?? []} refresh={vault.refetch} />}
-            </div>
-          </section>
-        </div>
-      )}
+                )}
+              </div>
+              {view !== "Domains" && <Pager list={list} />}
+            </section>
+          </div>
+        )}
     </main>
+  );
+}
+
+function EditorFrame({
+  view,
+  open,
+  settings,
+  close,
+  children,
+}: {
+  view: string;
+  open: boolean;
+  settings: boolean;
+  close: () => void;
+  children: React.ReactNode;
+}) {
+  if (view === "Domains") return children;
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(value) => {
+        if (!value) close();
+      }}
+    >
+      <Dialog.Overlay className="editor-backdrop" />
+      <Dialog.Content className="editor-dialog" aria-describedby={undefined}>
+        <Dialog.Title className="sr-only">
+          {settings
+            ? "Inbox defaults"
+            : view === "Agents"
+              ? "New agent"
+              : "New login"}
+        </Dialog.Title>
+        <Dialog.Close className="mail-icon" aria-label="Close editor">
+          <X size={18} />
+        </Dialog.Close>
+        {settings ? <InboxSettings /> : children}
+      </Dialog.Content>
+    </Dialog.Root>
   );
 }
 
@@ -447,35 +600,47 @@ function DirectoryTag({ agent }: { agent: Identity }) {
   const client = useQueryClient();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  async function save(change: { icon?: InboxIcon; color?: InboxColor }) {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await workspaceRequest(
+        api,
+        getToken,
+        "/v1/identities/" + agent.id,
+        "PATCH",
+        change,
+      );
+      await Promise.all(
+        ["identities", "messages", "vault"].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <>
       <div className="ws-record-heading">
         <AgentTag agent={agent} />
         {saving ? (
-          <LoaderCircle size={16} aria-label="Saving color" />
+          <LoaderCircle size={16} aria-label="Saving agent" />
         ) : (
-          <ColorMenu
-            agent={agent}
-            onSelect={async (color) => {
-              if (color === agent.color) return;
-              setSaving(true);
-              setError("");
-              try {
-                await workspaceRequest(
-                  api,
-                  getToken,
-                  "/v1/identities/" + agent.id,
-                  "PATCH",
-                  { color },
-                );
-                await client.invalidateQueries({ queryKey: ["inboxes"] });
-              } catch (e) {
-                setError(errorText(e));
-              } finally {
-                setSaving(false);
-              }
-            }}
-          />
+          <div className="agent-tools">
+            <IconPicker
+              icon={agent.icon ?? "bot"}
+              label={"Change icon for " + agent.name}
+              onSelect={(icon) => void save({ icon })}
+            />
+            <ColorMenu
+              agent={agent}
+              onSelect={(color) => void save({ color })}
+            />
+          </div>
         )}
       </div>
       {error && <p role="alert">{error}</p>}

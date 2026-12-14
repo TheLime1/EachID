@@ -124,6 +124,9 @@ test("public Markdown advertises discovery, preference, direct URL and estimated
     expect(response.headers.get("Vary")).toContain("Accept");
     expect(response.headers.get("Link")).toContain("/llms.txt");
   }
+  const exercise = await worker.fetch(new Request("https://eachid.dev/benchmark?id=private"),assets);
+  expect(exercise.headers.get("X-Robots-Tag")).toContain("noindex");
+  expect(exercise.headers.get("Cache-Control")).toContain("no-store");
   const workspace = await worker.fetch(
     new Request("https://eachid.dev/workspace?inbox=private"),
     assets,

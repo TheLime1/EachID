@@ -10,6 +10,18 @@ test("benchmark has accessible public content and private exercise pages", async
   await expect(
     page.getByRole("button", { name: "Copy agent prompt" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create account" }),
+  ).toBeDisabled();
+  await expect(page.getByLabel("Email", { exact: true })).toBeDisabled();
+  if (process.env.EACHID_UI_PREVIEWS)
+    await page.screenshot({
+      path: process.env.EACHID_UI_PREVIEWS + "/benchmark.png",
+    });
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByRole("form", { name: "Practice form" }).getByRole("button"),
+  ).toBeDisabled();
   for (const width of [320, 390, 852, 980, 1440]) {
     await page.setViewportSize({ width, height: 860 });
     expect(
@@ -53,7 +65,7 @@ test("private test forms use scoped mock grants without authenticating a cloud b
   });
   await page.addInitScript(
     ({ id, email }) => {
-      if (location.pathname === "/benchmark/run") {
+      if (location.pathname === "/benchmark") {
         const second = location.hash === "#second";
         sessionStorage.setItem(
           "exercise:" + id,
@@ -67,7 +79,7 @@ test("private test forms use scoped mock grants without authenticating a cloud b
     },
     { id, email },
   );
-  const run = "/benchmark/run?id=" + id;
+  const run = "/benchmark?id=" + id;
   await page.goto(run);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password").fill("fictional-form-test");

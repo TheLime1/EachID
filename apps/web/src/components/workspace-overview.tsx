@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, Globe2, Inbox, Mail } from "lucide-react";
-import type { InboxColor } from "@eachid/contracts";
+import type { InboxColor, InboxIcon } from "@eachid/contracts";
 import { AgentTag } from "./agent-tag";
 
 export type Identity = {
@@ -9,6 +9,7 @@ export type Identity = {
   email: string;
   agent: string;
   color?: InboxColor;
+  icon?: InboxIcon;
 };
 
 export type Message = {
@@ -18,29 +19,33 @@ export type Message = {
   recipient: string;
   subject: string;
   receivedAt: string;
+  readAt?: string|null;
+  mailbox?: Identity;
 };
 
 export function WorkspaceOverview({
   domainCount,
-  agents,
+  agentCount,
+  messageCount,
   messages,
 }: {
   domainCount: number;
-  agents: Array<Identity>;
+  agentCount:number;
+  messageCount:number;
   messages: Array<Message>;
 }) {
   const metrics = [
     {
       view: "Agents",
       label: "Agent inboxes",
-      count: agents.length,
+      count: agentCount,
       Icon: Inbox,
     },
     { view: "Domains", label: "Domains", count: domainCount, Icon: Globe2 },
     {
       view: "Messages",
-      label: "Recent messages",
-      count: messages.length,
+      label: "Messages",
+      count: messageCount,
       Icon: Mail,
     },
   ] as const;
@@ -81,7 +86,7 @@ export function WorkspaceOverview({
         ) : (
           <ul className="ws-mail-list">
             {messages.slice(0, 5).map((message) => {
-              const agent = agents.find((a) => a.email === message.recipient);
+              const agent = message.mailbox;
               return (
                 <li key={message.id}>
                   <Mail size={17} />

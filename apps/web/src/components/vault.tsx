@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Eye, EyeOff, Search, Trash2 } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Trash2 } from "lucide-react";
 import { accountService } from "@eachid/contracts";
 import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
+import { AgentPicker } from "./collections";
 import { AgentTag } from "./agent-tag";
 import type { Identity } from "./workspace-overview";
 
@@ -10,6 +11,7 @@ export type AccountEntry = {
   label: string;
   identityId: string | null;
   createdAt: string;
+  mailbox?: Identity | null;
 };
 type Login = { username: string; password: string } | { value: string };
 type Connection = {
@@ -17,21 +19,14 @@ type Connection = {
   getToken: TokenProvider;
   refresh: () => Promise<unknown>;
 };
-type Inventory = { entries: AccountEntry[]; mailboxes: Identity[] };
+type Inventory = { entries: AccountEntry[] };
 
-export function LoginFields({ entries, mailboxes }: Inventory) {
+export function LoginFields({ api, getToken }: Omit<Connection, "refresh">) {
   const [service, setService] = useState("");
-  const [selected, setSelected] = useState("");
+  const [mailbox, setMailbox] = useState<Identity>();
+  const selected = mailbox?.id ?? "";
   const key = accountService(service)?.key;
-  const linked = new Set(
-    entries
-      .filter(
-        (e) => e.identityId && key && accountService(e.label)?.key === key,
-      )
-      .map((e) => e.identityId),
-  );
-  const duplicate = linked.has(selected);
-  const mailbox = mailboxes.find((item) => item.id === selected);
+
   return (
     <>
       <label>
@@ -54,33 +49,18 @@ export function LoginFields({ entries, mailboxes }: Inventory) {
       )}
       <label>
         Mailbox
-        <select
-          name="identityId"
-          aria-label="Mailbox"
-          required
-          value={selected}
-          onChange={(e) => setSelected(e.target.value)}
-        >
-          <option value="" disabled>
-            Choose a mailbox
-          </option>
-          {mailboxes.map((item) => (
-            <option
-              key={item.id}
-              value={item.id}
-              disabled={linked.has(item.id)}
-            >
-              {item.name} · {item.email}
-              {linked.has(item.id) ? " (already linked)" : ""}
-            </option>
-          ))}
-        </select>
+        <input type="hidden" name="identityId" value={selected} />
+        <AgentPicker
+          api={api}
+          getToken={getToken}
+          current={mailbox}
+          label="Mailbox"
+          empty="Choose a mailbox"
+          service={key}
+          onChange={setMailbox}
+        />
+        {mailbox && <small>{mailbox.email}</small>}
       </label>
-      {duplicate && (
-        <small role="alert">
-          This mailbox is already linked. Choose another mailbox.
-        </small>
-      )}
       <label>
         Username (optional)
         <input
@@ -255,42 +235,17 @@ function AccountRow({
   );
 }
 
-export function VaultList({
-  entries,
-  mailboxes,
-  ...connection
-}: Inventory & Connection) {
-  const [query, setQuery] = useState("");
-  const byId = new Map(mailboxes.map((item) => [item.id, item]));
-  const filtered = entries.filter((entry) => {
-    const item = byId.get(entry.identityId ?? "");
-    return [entry.label, item?.name, item?.email].some((s) =>
-      s?.toLowerCase().includes(query.trim().toLowerCase()),
-    );
-  });
+export function VaultList({ entries, ...connection }: Inventory & Connection) {
   return (
     <>
-      <label className="vault-search">
-        <Search size={16} />
-        <input
-          aria-label="Search accounts"
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search services or mailboxes"
+      {entries.map((entry) => (
+        <AccountRow
+          key={entry.id}
+          entry={entry}
+          mailbox={entry.mailbox ?? undefined}
+          {...connection}
         />
-      </label>
-      <div className="records">
-        {filtered.length === 0 && <p>No matching accounts.</p>}
-        {filtered.map((entry) => (
-          <AccountRow
-            key={entry.id}
-            entry={entry}
-            mailbox={byId.get(entry.identityId ?? "")}
-            {...connection}
-          />
-        ))}
-      </div>
+      ))}
     </>
   );
 }

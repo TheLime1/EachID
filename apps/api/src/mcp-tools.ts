@@ -113,7 +113,12 @@ export async function callWorkspaceTool(
         return { id, identityId, service: label };
       }
       case "list_identities": {
-        parse(mcpTools[name].schema, input);
+        const {q, page} = parse(mcpTools[name].schema, input);
+        if (q !== undefined || page !== undefined) {
+          const params = new URLSearchParams({page:String(page ?? 1),q:q ?? ""});
+          const response = await request<{items:{id:string}[];total:number}>("identities?" + params);
+          return { items:response.items.map(withInboxUrl), total:response.total };
+        }
         return (await request<Array<{ id: string }>>("identities")).map(
           withInboxUrl,
         );
@@ -140,16 +145,17 @@ export async function callWorkspaceTool(
         );
       }
       case "update_agent": {
-        const { id, name: label, color } = parse(mcpTools[name].schema, input);
-        if (!label && !color)
+        const { id, name: label, color, icon } = parse(mcpTools[name].schema, input);
+        if (!label && !color && !icon)
           throw new ToolInputError(
             ErrorCode.InvalidParams,
-            "Supply a name or color",
+            "Supply a name, icon or color",
           );
         return withInboxUrl(
           await request<{ id: string }>("identities/" + id, "PATCH", {
             name: label,
             agent: label,
+            icon,
             color,
           }),
         );

@@ -1,6 +1,8 @@
 import { benchmarkPrompt } from "../lib/benchmark";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, MailCheck, KeyRound, LogIn, UserPlus } from "lucide-react";
+import { Bot, LockKeyhole, ArrowRight } from "lucide-react";
+import { Exercise } from "../components/exercise";
+import { useState } from "react";
 import { SiteHeader, SiteFooter } from "../components/site-chrome";
 import { CopyButton } from "../components/agent-setup";
 import { publicHead, structuredData, publisher } from "../seo";
@@ -10,7 +12,18 @@ const title = "AI Agent Login Benchmark";
 const description =
   "Test how fast your AI agent can create an account, verify email and sign in again. Compare private results for Codex, Claude and other browser agents.";
 export const Route = createFileRoute("/benchmark")({
-  head: () => {
+  validateSearch: (s): { id?: string } =>
+    typeof s.id === "string" ? { id: s.id } : {},
+  head: ({ match }) => {
+    if (match.search.id !== undefined)
+      return {
+        meta: [
+          { title: "Login exercise · EachID" },
+          { name: "robots", content: "noindex,nofollow,noarchive" },
+          { name: "referrer", content: "no-referrer" },
+        ],
+        links: [{ rel: "stylesheet", href: css }],
+      };
     const head = publicHead(
       "/benchmark",
       title + " · EachID",
@@ -35,124 +48,120 @@ export const Route = createFileRoute("/benchmark")({
   },
   component: Benchmark,
 });
-const steps = [
-  {
-    icon: UserPlus,
-    title: "Create an account",
-    detail:
-      "Use a real EachID inbox and a unique test password on a disposable practice site.",
-  },
-  {
-    icon: MailCheck,
-    title: "Verify the email",
-    detail:
-      "Retrieve the code from your inbox. The clock includes lookup and entry, without external mail transit.",
-  },
-  {
-    icon: LogIn,
-    title: "Sign in again",
-    detail:
-      "Sign out and complete a fresh login. EachID counts the whole journey as one successful login.",
-  },
-];
-function Dial() {
+
+function Preview() {
+  const [login, setLogin] = useState(false);
   return (
-    <div className="bm-dial" aria-hidden="true">
-      <svg viewBox="0 0 400 400">
-        <circle cx="200" cy="200" r="183" stroke="#343c26" fill="none" />
-        {Array.from({ length: 100 }, (_, i) => (
-          <path
-            key={i}
-            d={i % 5 ? "M200 29v11" : "M200 26v22"}
-            transform={"rotate(" + i * 3.6 + " 200 200)"}
-            strokeWidth={i % 5 ? 2 : 3}
-            stroke={i < 72 ? "var(--lime)" : "#42453c"}
-          />
-        ))}
-        <circle
-          cx="200"
-          cy="200"
-          r="141"
-          stroke="#343b2c"
-          strokeDasharray="2 6"
-          fill="none"
-        />
-        <path
-          d="M200 59A141 141 0 0 1 338.5 226"
-          stroke="var(--lime)"
-          fill="none"
-          strokeWidth="2"
-        />
-        <circle cx="338.5" cy="226" r="5" fill="var(--lime)" />
-      </svg>
-      <div>
-        <KeyRound size={25} />
-        <b>
-          00:00<span>.00</span>
-        </b>
-        <small>READY TO TEST</small>
+    <>
+      <div className="bm-switch" role="group" aria-label="Preview form">
+        <button
+          type="button"
+          aria-pressed={!login}
+          onClick={() => setLogin(false)}
+        >
+          Sign up
+        </button>
+        <button
+          type="button"
+          aria-pressed={login}
+          onClick={() => setLogin(true)}
+        >
+          Sign in
+        </button>
       </div>
-    </div>
+      <form
+        onSubmit={(e) => e.preventDefault()}
+        aria-label="Practice form"
+        autoComplete="off"
+      >
+        <label>
+          Email
+          <input type="email" placeholder="agent@eachid.email" disabled />
+        </label>
+        <label>
+          Password
+          <input type="password" placeholder="••••••••••••" disabled />
+        </label>
+        <button className="bm-btn primary" type="submit" disabled>
+          {login ? "Sign in" : "Create account"}
+          <ArrowRight size={16} />
+        </button>
+      </form>
+      <small className="bm-locked">
+        <LockKeyhole size={14} />
+        Only an assigned EachID exercise can unlock this form.
+      </small>
+    </>
   );
 }
 function Benchmark() {
+  const { id } = Route.useSearch();
+  const active = id !== undefined;
   return (
     <div className="public-site bm-site">
       <SiteHeader current="Benchmark" />
       <main className="bm-wrap">
         <section className="bm-hero">
           <div>
-            <small className="bm-tag">EachID / Developer tools</small>
+            <small className="bm-tag">
+              <Bot size={18} /> EachID / Agent testing
+            </small>
             <h1>
               AI Agent Login
               <br />
               Benchmark<span>.</span>
             </h1>
-            <p>
-              Can your agent make it from sign-up to a verified login? Time
-              every step with Codex, Claude or your own browser agent.
-            </p>
-            <div className="bm-actions">
-              <a className="landing-button" href="/workspace?view=Browser">
-                Start a test <ArrowRight size={17} />
-              </a>
-              <CopyButton
-                label="Copy agent prompt"
-                className="bm-btn"
-                value={benchmarkPrompt}
-              />
-            </div>
-            <div className="bm-note">
-              Sign in to EachID to begin. Local runs are free.
-            </div>
+            {active ? (
+              <p>
+                Use only the assigned inbox and a disposable test password. Your
+                agent will report the result.
+              </p>
+            ) : (
+              <>
+                <p>
+                  Can your agent create an account, verify its email and sign in
+                  again? Give this prompt to Codex, Claude or another browser
+                  agent connected to EachID.
+                </p>
+                <div className="bm-actions">
+                  <CopyButton
+                    label="Copy agent prompt"
+                    className="bm-btn primary"
+                    value={benchmarkPrompt}
+                  />
+                  <a className="bm-link" href="/docs#website-accounts">
+                    Set up EachID <ArrowRight size={15} />
+                  </a>
+                </div>
+              </>
+            )}
           </div>
-          <Dial />
+          <section
+            className="bm-card practice-card"
+            aria-label="Practice account"
+          >
+            <div className="practice-label">
+              <strong>Practice account</strong>
+              <small>{active ? "Exercise" : "Preview"}</small>
+            </div>
+            {active ? <Exercise key={id} id={id} /> : <Preview />}
+          </section>
         </section>
-        <section className="bm-steps">
-          {steps.map(({ icon: Icon, title, detail }, i) => (
-            <article key={title}>
-              <small className="bm-tag">
-                <Icon size={19} /> 0{i + 1}
-              </small>
-              <h2>{title}</h2>
-              <p>{detail}</p>
-            </article>
-          ))}
-        </section>
-        <section className="bm-info">
-          <h2>Compare your runs</h2>
-          <p>
-            Your private scorecard shows each step’s time, retries, and where
-            the agent stopped. Run a swarm with a separate inbox per agent to
-            compare successful logins per minute.
-          </p>
-          <p>
-            Local runs use your own computer and agent subscription. Cloud is in
-            private testing and adds a breakdown of model, browser, and proxy
-            costs.
-          </p>
-          <a href="/pricing">Compare plans →</a>
-        </section>
+        {!active && (
+          <section className="bm-method">
+            <h2>What counts as one login?</h2>
+            <p>
+              One journey includes registration, code retrieval from an EachID
+              inbox, verification, sign-out and a fresh sign-in. Internal
+              delivery excludes external email transit time.
+            </p>
+            <p>
+              Your agent reports completion time, retries and any failed steps
+              privately. Use a separate inbox per parallel run. Local runs are
+              free. Cloud runs include model, browser and proxy costs.
+            </p>
+          </section>
+        )}
       </main>
       <SiteFooter />
     </div>

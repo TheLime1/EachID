@@ -262,6 +262,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       provision(key),
     ]);
     expect(a).toEqual(retry);
+    expect(a.results[0].icon).toBe("gamepad");
     expect([...a.results, ...b.results].map((r) => r.email).sort()).toEqual(
       [1, 2, 3, 4].map((i) => prefix + ".steam" + i + "@eachid.email"),
     );
@@ -289,6 +290,88 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     });
     expect((await provision(uuid())).results[0].email).toBe("steam1@" + domain);
   });
+  test("directory pages remain bounded across thousands of records", async () => {
+    const inbox = await allocate();
+    const workspaceId = inbox.workspaceId;
+    const stub = {
+      wrappedKey: "private",
+      wrapIv: "private",
+      dataIv: "private",
+      ciphertext: "private",
+    };
+    const at = new Date();
+    try {
+      for (let i = 0; i < 5; i++) {
+        const rows = await db
+          .insert(identities)
+          .values(
+            Array.from({ length: 250 }, (_, index) => {
+              const name = "fixture" + String(i * 250 + index).padStart(4, "0");
+              return {
+                workspaceId,
+                name,
+                agent: name,
+                email: prefix + "." + name + "@eachid.email",
+                icon: "gamepad",
+              };
+            }),
+          )
+          .returning();
+        await db
+          .insert(schema.vaultEntries)
+          .values(
+            rows.map((r) => ({
+              workspaceId,
+              id: uuid(),
+              label: "demo",
+              serviceKey: "demo",
+              identityId: r.id,
+              ...stub,
+              createdAt: at,
+            })),
+          );
+        await db
+          .insert(schema.messages)
+          .values(
+            rows.map((r) => ({
+              identityId: r.id,
+              id: uuid(),
+              deliveryId: uuid(),
+              subject: "fixture",
+              sender: "example",
+              ...stub,
+              receivedAt: at,
+              truncated: false,
+            })),
+          );
+      }
+      const directory = "identities?page=50&q=fixture&forService=";
+      expect((await post(directory + "Demo")).items[0].linked).toBe(true);
+      expect((await post(directory + "another")).items[0].linked).toBe(false);
+      for (const path of ["vault", "messages", "identities"]) {
+        const page = (n: number) => post(path + "?page=" + n + "&q=fixture");
+        const one = await page(1),
+          two = await page(2),
+          last = await page(50);
+        expect(one.total).toBe(1250);
+        expect(last.items.length).toBe(25);
+        expect(
+          new Set([...one.items, ...two.items].map((r) => r.id)).size,
+        ).toBe(50);
+        expect(JSON.stringify(one)).not.toContain("private");
+        expect((await post(path + "?page=1&q=fixture1249")).total).toBe(1);
+        expect(
+          (await post(path + "?page=1&q=fixture", undefined, other)).total,
+        ).toBe(0);
+        expect((await request(path + "?page=0")).status).toBe(400);
+        expect((await request(path + "?page=1&size=9999")).status).toBe(400);
+      }
+    } finally {
+      await db
+        .delete(schema.vaultEntries)
+        .where(eq(schema.vaultEntries.workspaceId, workspaceId));
+    }
+  }, 30000);
   test("no cross-workspace access or MCP billing authority", async () => {
     const j = await make("cloud");
     expect((await request("browser/" + j.id, undefined, other)).status).toBe(
@@ -348,7 +431,14 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       phase: "verify",
     });
     const [mail] = await post("messages?inbox=" + j.identityId);
+    const unread = "messages?page=1&size=8&unread=true&inbox=" + j.identityId;
+    expect((await post(unread)).total).toBe(1);
+    expect((await post(unread, undefined, other)).total).toBe(0);
     const content = await post("messages/" + mail.id);
+    expect((await post(unread)).total).toBe(0);
+    expect(
+      (await post("messages?page=1&inbox=" + j.identityId)).items[0].readAt,
+    ).toBeTruthy();
     const code = /code is (\d{6})/.exec(content.text)![1];
     expect(JSON.stringify(mail)).not.toContain(code);
     expect(await post(path, { phase: "verify", code }, grant)).toEqual({
@@ -465,7 +555,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
                 const response = await request("exercise/" + j.id, body, grant);
                 return route.fulfill({ json: await response.json() });
               }
-              if (u.pathname !== "/benchmark/run") return route.abort();
+              if (u.pathname !== "/benchmark") return route.abort();
               return route.fulfill({
                 contentType: "text/html",
                 body: `<form></form><script>
@@ -494,6 +584,9 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       expect(view.status).toBe("success");
       expect([opened, closed]).toEqual([2, 2]);
       expect(view.meter.calls).toHaveLength(9);
+      expect(
+        (await post("messages?page=1&unread=true&inbox=" + j.identityId)).total,
+      ).toBe(0);
       expect(summarize([view]).perLogin).toBeCloseTo(0.01018, 7);
     },
     30000,

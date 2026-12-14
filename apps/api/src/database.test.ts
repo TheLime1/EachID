@@ -293,7 +293,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await personal("/v1/domains/" + claim.id, "owner", "DELETE")).status).toBe(409);
     expect(duplicate).toEqual(agent);
     const identity = agent;
-    expect(identity).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime",
+    expect(identity).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime", icon: "bot",
       domain: hostname, email: "project@" + hostname });
     expect((await create("owner", "Different")).status).toBe(409);
     expect((await request("/v1/agents", "owner", "POST", {name: "Project", email: agent.email, color: "pink"}, { "Idempotency-Key": key })).status).toBe(409);
@@ -392,9 +392,11 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const agent=await data("create_agent",args);
     expect(await data("create_agent",args)).toEqual(agent);
     expect(agent.inboxUrl).toContain(agent.id);
-    const changed=await data("update_agent",{id:agent.id,name:"Design",color:"pink"});
+    const changed=await data("update_agent",{id:agent.id,name:"Design",color:"pink",icon:"palette"});
     expect(changed.email).toBe(agent.email);
     expect(changed.color).toBe("pink");
+    expect(changed.icon).toBe("palette");
+    expect(await data("list_identities",{page:1,q:"Design"},readOnly)).toMatchObject({total:1,items:[changed]});
     expect(await data("list_identities",{},readOnly)).toContainEqual(changed);
     const consent = "mcp-owner,vault:save";
     const login = {service:"https://WWW.Example.com/signup?source=example",identityId:agent.id,password:"test-only password"};
@@ -429,7 +431,10 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(page.messages[0].text).toBeUndefined();
     expect(await data("search_messages",{query:"design",inbox:agent.id})).toEqual(page);
     expect((await data("list_messages",{inbox:agent.id,before:id})).messages).toEqual([]);
+    const unreadPage=async()=> (await request("/v1/messages?page=1&unread=true&inbox="+agent.id,"owner","GET",undefined,{})).json();
+    expect((await unreadPage()).total).toBe(1);
     expect((await data("read_message",{id})).text).toBe(message.text);
+    expect((await unreadPage()).total).toBe(0);
     expect((await (await tool(full,"delete_message",{id})).json()).error.code).toBe(-32602);
     expect((await request("/v1/messages/"+id,full,"DELETE",undefined,{})).status).toBe(401);
     const other="mcp-other,mail:read,inboxes:write";

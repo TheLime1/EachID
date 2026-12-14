@@ -8,7 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { accountInput, accountService, inboxColors, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
+import { accountInput, accountService, inboxColors, inboxIcon, suggestIcon, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
 import { decryptValue, encryptValue } from "./crypto";
 import { safeMailHtml } from "./mail-content";
 import { domainRoutes, managedDomain } from "./domains";
@@ -52,7 +52,7 @@ const address = z
   .transform((s) => s.toLowerCase());
 const label = z.string().trim().min(1).max(160);
 const inboxColor = z.enum(inboxColors);
-const nameAndAgent = z.object({ name: label, agent: label, color: inboxColor.optional() });
+const nameAndAgent = z.object({ icon: inboxIcon.optional(), name: label, agent: label, color: inboxColor.optional() });
 const createIdentity = nameAndAgent.extend({ email: address }).strict();
 const editIdentity = nameAndAgent
   .partial()
@@ -110,8 +110,25 @@ const identityView = {
   email: identities.email,
   agent: identities.agent,
   color: identities.color,
+  icon: identities.icon,
   domain: sql<string>`split_part(${identities.email}, '@', 2)`,
 };
+const pageFilters = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000),
+  size: z.coerce.number().int().min(1).max(100).default(25),
+  q: z.string().trim().max(254).optional(),
+  id: z.uuid().optional(),
+  inbox: z.uuid().optional(),
+  unread: z.literal("true").optional(),
+});
+function filters(raw: Record<string,string>) {
+  const parsed = pageFilters.safeParse(raw);
+  if (!parsed.success) throw new HTTPException(400,{message:"Invalid page filters"});
+  return { ...parsed.data, offset: (parsed.data.page-1)*parsed.data.size };
+}
+const matches = (term:string | undefined, columns: unknown[]) => term
+  ? or(...columns.map(column => sql`strpos(lower(${column}), lower(${term})) > 0`)) : undefined;
+
 const vaultMetadata = {
   id: vaultEntries.id,
   label: vaultEntries.label,
@@ -323,24 +340,39 @@ export function createApp({
   );
   workspaceApi.post("/v1/agents", async (c) => {
     if (!c.get("isPersonal")) return c.json({ error: "Use your personal workspace" }, 403);
-    const { name, color = "lime", email } = await readJson(
-      c.req.raw, z.strictObject({ name: label, color: inboxColor.optional(), email: address }),
+    const { name, color = "lime", email, icon } = await readJson(
+      c.req.raw, z.strictObject({ name: label, color: inboxColor.optional(), icon: inboxIcon.optional(), email: address }),
     );
     const key = c.req.header("Idempotency-Key");
     if (key !== undefined && !z.uuid().safeParse(key).success)
       return c.json({ error: "Idempotency-Key must be a UUID" }, 400);
-    return provisionInbox(c, { name, agent: name, color, email }, key);
+    return provisionInbox(c, { name, agent: name, color, email, icon }, key);
   });
 
-  workspaceApi.get("/v1/identities", async (c) =>
-    c.json(
-      await db
-        .select(identityView)
-        .from(identities)
-        .where(eq(identities.workspaceId, c.get("workspaceId")))
-        .orderBy(identities.email),
-    ),
-  );
+  workspaceApi.get("/v1/identities", async (c) => {
+    const workspace = eq(identities.workspaceId, c.get("workspaceId"));
+    if (c.req.query("page") === undefined)
+      return c.json(await db.select(identityView).from(identities).where(workspace).orderBy(identities.email));
+    const {id,q,size,offset} = filters(c.req.query());
+    const filter = c.req.query("forService");
+    if (filter !== undefined && (!c.get("isAdmin") || c.env.mcp))
+      return c.json({ error: "Vault access required" }, 403);
+    const service = filter === undefined ? undefined : accountService(filter);
+    if (service === null) return c.json({ error: "Invalid service name or website" }, 400);
+    const where = and(workspace, id ? eq(identities.id,id) : undefined,
+      matches(q,[identities.name,identities.agent,identities.email]));
+    const directory = service
+      ? db.select({...identityView, linked: sql<boolean>`${vaultEntries.id} is not null`})
+          .from(identities)
+          .leftJoin(vaultEntries, and(eq(vaultEntries.workspaceId, identities.workspaceId),
+            eq(vaultEntries.identityId, identities.id), eq(vaultEntries.serviceKey, service.key)))
+      : db.select(identityView).from(identities);
+    const [items, [counts]] = await Promise.all([
+      directory.where(where).orderBy(identities.name,identities.id).limit(size).offset(offset),
+      db.select({total:sql<number>`count(*)::int`,shared:sql<number>`(count(*) filter (where ${identities.email} like '%@eachid.email'))::int`}).from(identities).where(where),
+    ]);
+    return c.json({items,...counts});
+  });
   workspaceApi.post("/v1/identities", async (c) =>
     provisionInbox(c, await readJson(c.req.raw, createIdentity)),
   );
@@ -381,14 +413,14 @@ export function createApp({
       let created = true;
       if (requestKey) {
         const [allocation] = await tx.insert(agentAllocations)
-          .values({ workspaceId, requestKey, requestedName: data.name, requestedColor: data.color })
+          .values({ workspaceId, requestKey, requestedName: data.name, requestedColor: data.color, requestedIcon:data.icon })
           .onConflictDoNothing({ target: [agentAllocations.workspaceId, agentAllocations.requestKey] })
           .returning({ id: agentAllocations.id });
         if (allocation) id = allocation.id;
         else {
           const [previous] = await tx.select().from(agentAllocations)
             .where(and(eq(agentAllocations.workspaceId, workspaceId), eq(agentAllocations.requestKey, requestKey)));
-          if (previous.requestedName !== data.name || previous.requestedColor !== data.color)
+          if (previous.requestedName !== data.name || previous.requestedColor !== data.color || previous.requestedIcon !== (data.icon ?? null))
             throw new HTTPException(409, { message: "Idempotency-Key was used for a different agent request" });
           id = previous.id;
           created = false;
@@ -403,7 +435,7 @@ export function createApp({
           throw new HTTPException(409, { message: "Idempotency-Key was used for a different agent request" });
       } else {
         [row] = await tx.insert(identities)
-          .values({ ...data, id, workspaceId, domainId })
+          .values({ ...data, icon:data.icon ?? suggestIcon(data.name), id, workspaceId, domainId })
           .onConflictDoNothing()
           .returning(identityView);
         if (!row) throw new HTTPException(409, { message: "Address already in use" });
@@ -447,13 +479,26 @@ export function createApp({
   });
 
   workspaceApi.get("/v1/messages", async (c) => {
-    const filters = z.object({
+    if (c.req.query("page") !== undefined) {
+      const {q,inbox,unread,offset,size} = filters(c.req.query());
+      const join = eq(messages.identityId, identities.id);
+      const where = and(eq(identities.workspaceId,c.get("workspaceId")),
+        inbox ? eq(identities.id,inbox) : undefined, unread ? isNull(messages.readAt) : undefined,
+        matches(q,[identities.name,identities.agent,identities.email,visibleSender,messages.senderName,messages.subject]));
+      const [items,[counts]] = await Promise.all([
+        db.select({...messageMetadata,readAt:messages.readAt,mailbox:identityView}).from(messages).innerJoin(identities,join)
+          .where(where).orderBy(desc(messages.receivedAt),desc(messages.id)).limit(size).offset(offset),
+        db.select({total:sql<number>`count(*)::int`}).from(messages).innerJoin(identities,join).where(where)
+      ]);
+      return c.json({items,...counts});
+    }
+    const messageFilters = z.object({
       inbox: z.uuid().optional(),
       q: z.string().trim().max(254).optional(),
       before: z.uuid().optional(),
     }).safeParse(c.req.query());
-    if (!filters.success) return c.json({ error: "Invalid inbox filters" }, 400);
-    const { inbox, q, before } = filters.data;
+    if (!messageFilters.success) return c.json({ error: "Invalid inbox filters" }, 400);
+    const { inbox, q, before } = messageFilters.data;
     const workspace = eq(identities.workspaceId, c.get("workspaceId"));
     // Match both sort columns so deliveries at the same instant never skip a page.
     const cursor = before && db.select({ at: messages.receivedAt, id: messages.id })
@@ -500,6 +545,8 @@ export function createApp({
     if (!row) return c.json({ error: "Message not found" }, 404);
     const body = await decryptValue(kek, { ...row, workspaceId }, "message");
     const { text, html } = row.rich ? JSON.parse(body) as { text: string; html: string } : { text: body, html: undefined };
+    // Mark only an authorized, successfully decrypted message. Listing headers is read-only.
+    if(c.req.method==="GET") await db.update(messages).set({readAt:new Date()}).where(and(eq(messages.id,row.id), isNull(messages.readAt)));
     return c.json({
       id: row.id,
       recipient: row.recipient,
@@ -595,6 +642,19 @@ export function createApp({
     const filter = c.req.query("service");
     const service = filter === undefined ? undefined : accountService(filter);
     if (service === null) return c.json({ error: "Invalid service name or website" }, 400);
+    if (c.req.query("page") !== undefined) {
+      const {size,offset,q} = filters(c.req.query());
+      const join = and(eq(identities.id,vaultEntries.identityId),eq(identities.workspaceId,vaultEntries.workspaceId));
+      const where = and(eq(vaultEntries.workspaceId,c.get("workspaceId")),
+        service ? eq(vaultEntries.serviceKey,service.key) : undefined,
+        matches(q,[vaultEntries.label,identities.email,identities.name,identities.agent]));
+      const [items,[counts]] = await Promise.all([
+        db.select({...vaultMetadata,mailbox:identityView}).from(vaultEntries).leftJoin(identities,join)
+          .where(where).orderBy(desc(vaultEntries.createdAt),desc(vaultEntries.id)).limit(size).offset(offset),
+        db.select({total:sql<number>`count(*)::int`}).from(vaultEntries).leftJoin(identities,join).where(where),
+      ]);
+      return c.json({items,...counts});
+    }
     return c.json(
       await db
         .select(vaultMetadata)

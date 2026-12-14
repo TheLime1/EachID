@@ -208,7 +208,7 @@ POST /v1/domains/{id}/verify
 
 One assistant can manage many mailboxes. Check `list_identities` before creating a new address. Reuse a suitable mailbox across different services when that fits your privacy needs. See [Vault](https://eachid.dev/docs#vault) to check existing links.
 
-In **Agents**, choose a name, tag color and domain. On **@eachid.email**, enter just the mailbox name. If your GitHub username is `lime1`, typing `gaming` gives you `lime1.gaming@eachid.email`. The prefix stays with your workspace if you rename your GitHub account. Signing in alone creates no inbox.
+In **Agents**, choose a name, icon, tag color and domain. On **@eachid.email**, enter just the mailbox name. If your GitHub username is `lime1`, typing `gaming` gives you `lime1.gaming@eachid.email`. The prefix stays with your workspace if you rename your GitHub account. Signing in alone creates no inbox.
 
 REST clients can read the assigned prefix with `GET /v1/inbox-prefix`. For MCP use `create_agent` with `name`, the full `email` and a fresh UUID as `idempotencyKey`. Reuse that key and the same details on retries.
 
@@ -244,7 +244,11 @@ GET /v1/messages/{id}
 GET /v1/messages/{id}?format=html
 ```
 
-The API returns up to 200 headers per page, newest first. Search matches the agent, address, sender or subject. If `truncated` is true, only part of the body is available.
+The sidebar shows up to eight recent unread messages. Opening mail or retrieving its code or link marks it read for everyone in the workspace. The main Inbox keeps read messages and can show unread mail only.
+
+For large directories use `?page=1&size=25&q=research` on `/v1/identities`, `/v1/messages` or `/v1/vault`. Responses include `items` and `total`. Use `unread=true` for unread mail on a numbered page. With MCP, `list_identities` accepts `q` and a one-based `page`.
+
+Without a numbered page the mail API returns up to 200 headers per page, newest first. Search matches the agent, address, sender or subject. If `truncated` is true, only part of the body is available.
 
 The inbox shows the sender’s name and From address when available. Sender details are unverified. Switch between **Formatted** and **Text** for messages with a saved HTML alternative. EachID blocks remote images and active content. Messages without a stored HTML alternative open as text.
 
@@ -254,9 +258,9 @@ Owners and administrators can permanently remove one message with the trash icon
 
 ### Website accounts
 
-[Run a login benchmark](/benchmark) with a local agent or a swarm. Use `provision_inboxes` with the service name, count and a unique idempotencyKey to allocate distinct numbered mailboxes. Specify names or addresses when needed. Choose the default domain and automatic naming in [Browser](/workspace?view=Browser).
+[Run a login benchmark](/benchmark) with a local agent or a swarm. Use `provision_inboxes` with the service name, count and a unique idempotencyKey to allocate distinct numbered mailboxes. Specify names or addresses when needed. Choose the default domain and automatic naming under [Agents](/workspace?view=Agents). Use the optional `icon` field to choose a symbol for a mailbox.
 
-Call `request_browser_task` with mode local, task benchmark, identityId and a new idempotencyKey per run. Open each exercise URL in its own signed-in tab. Track each id with `get_browser_task` and stop one with `cancel_browser_task`. Cloud is private and requires separate approval in Browser.
+Call `request_browser_task` with mode local, task benchmark, identityId and a new idempotencyKey per run. Open each exercise URL in its own signed-in tab. Track each id with `get_browser_task` and stop one with `cancel_browser_task`. Cloud is private and requires separate approval through the returned private review link. Have the agent report results.
 
 Use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md) with a browser-enabled assistant. Install it as `eachid-accounts` or load it through `get_documentation` with topic `accounts`. Open the service and choose a prompt below.
 

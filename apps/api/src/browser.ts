@@ -149,8 +149,8 @@ export function browserRoutes(
     url:
       origin +
       (job.mode === "local"
-        ? "/benchmark/run?id=" + job.id
-        : "/workspace?view=Browser"),
+        ? "/benchmark?id=" + job.id
+        : "/workspace?view=Overview&task=" + job.id),
   });
   api.use("*", async (c, next) => {
     if (!c.get("isPersonal"))
@@ -179,7 +179,7 @@ export function browserRoutes(
     if (task !== "benchmark" && mode === "local")
       return deny("Use your local agent for this site", 422);
     const target =
-      task === "benchmark" ? origin + "/benchmark/run" : site(input.website);
+      task === "benchmark" ? origin + "/benchmark" : site(input.website);
     if (!target)
       return deny(
         "Use an HTTPS website without credentials, query or fragment",

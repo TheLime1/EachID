@@ -87,60 +87,6 @@
   font-size: 13px;
   margin: 16px 0;
 }
-.bm-dial {
-  isolation: isolate;
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-}
-.bm-dial:before {
-  content: "";
-  position: absolute;
-  inset: -30%;
-  background:
-    radial-gradient(closest-side, #a8f00818, transparent),
-    repeating-linear-gradient(
-      135deg,
-      #baff131e 0,
-      transparent 1px,
-      transparent 11px
-    );
-  mask-image: radial-gradient(
-    closest-side,
-    transparent 45%,
-    black 57%,
-    transparent
-  );
-  z-index: -1;
-}
-.bm-dial > svg,
-.bm-dial > div {
-  grid-area: 1/1;
-  width: 100%;
-}
-.bm-dial > div {
-  text-align: center;
-}
-.bm-dial > div svg {
-  margin: auto;
-  color: var(--lime);
-}
-.bm-dial b {
-  display: block;
-  font: 500 clamp(26px, 4.2vw, 57px) var(--mono);
-  letter-spacing: -0.08em;
-  margin: 9px auto;
-}
-.bm-dial b span {
-  color: #999f90;
-}
-.bm-dial small {
-  font: 11px var(--mono);
-  color: var(--lime);
-  letter-spacing: 0.18em;
-}
-.bm-steps,
 .bm-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -154,28 +100,106 @@
   padding: clamp(18px, 2.5vw, 32px);
   border-radius: 16px;
 }
-.bm-steps small {
+.bm-panel h2,
+.bm-method h2,
+.practice-card h2 {
+  font: 560 25px/1.15 var(--display);
+  letter-spacing: -0.045em;
+  margin: 0;
+}
+.bm-method {
+  margin: 0 auto 88px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+  max-width: 100%;
+}
+.bm-method p {
+  max-width: 76ch;
+  color: #afb2b9;
+  line-height: 1.6;
+  margin-top: 14px;
+}
+.bm-actions .bm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.practice-card {
+  box-shadow: 0 0 90px #b9ff1809;
+}
+.practice-card p {
+  font-size: 14px;
+  margin: 0;
+}
+.practice-label,
+.bm-locked {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.practice-label {
   justify-content: space-between;
 }
-.bm-steps h2,
-.bm-info h2,
-.bm-panel h2 {
-  font: 560 24px var(--display);
+.practice-label strong {
+  font: 560 22px var(--display);
   letter-spacing: -0.04em;
-  margin: 32px 0 10px;
 }
-.bm-steps p {
-  font-size: 15px;
+.practice-label small {
+  font: 11px var(--mono);
+  color: var(--lime);
+  background: #c0ff1812;
+  border-radius: 20px;
+  padding: 5px 9px;
 }
-.bm-info {
-  max-width: 680px;
-  margin: 88px auto 120px;
+.bm-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #08090b;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
 }
-.bm-info h2 {
-  font-size: 36px;
+.bm-switch button {
+  font-size: 14px;
+  color: #a5a9b2;
+  padding: 9px;
+  border-radius: 7px;
 }
-.bm-info p {
-  margin-bottom: 16px;
+.bm-switch [aria-pressed="true"] {
+  background: #25282c;
+  color: #fff;
+}
+.bm-locked {
+  font-size: 12px;
+  color: #aaaeb7;
+  line-height: 1.5;
+}
+.bm-locked svg {
+  flex: none;
+}
+.practice-card .bm-btn:disabled {
+  background: #2a2f24;
+  color: #c6d0b7;
+}
+.practice-card input:disabled {
+  cursor: not-allowed;
+  opacity: 1;
+}
+@media (max-width: 520px) {
+  .bm-wrap .bm-hero {
+    padding-top: 34px;
+  }
+  .bm-hero h1 {
+    font-size: clamp(35px, 10vw, 45px);
+  }
+  .bm-hero > div > p {
+    font-size: 16px;
+    margin-bottom: 18px;
+  }
+  .practice-label strong {
+    font-size: 19px;
+  }
 }
 .bm-exercise {
   min-height: 100svh;
@@ -295,27 +319,14 @@
   display: none;
 }
 @media (max-width: 800px) {
-  .bm-hero,
-  .bm-steps {
+  .bm-hero {
     grid-template-columns: 1fr;
   }
   .bm-hero {
     padding: 62px 0 35px;
     gap: 24px;
   }
-  .bm-dial {
-    width: min(90%, 340px);
-    margin: auto;
-  }
-  .bm-dial b {
-    font-size: clamp(26px, 9vw, 40px);
-  }
-  .bm-steps h2 {
-    margin-top: 18px;
-  }
-  .bm-info {
-    margin: 56px auto 70px;
-  }
+
   .bm-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

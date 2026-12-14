@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import openapi from "../../web/public/openapi.json";
 
 export const workspaceInstructions = [
-  "For authorized new inboxes use provision_inboxes. Local agents can work in parallel. Cloud proposals require owner approval in the Browser workspace.",
+  "For authorized new inboxes use provision_inboxes. Local agents can work in parallel. Choose an icon appropriate for the service. Cloud proposals require owner approval through the returned review link.",
   "For setup, use the EachID skill from get_documentation with topic skill. Reuse an installed copy, install it if supported or load it for this session.",
   "Use the user's approved permissions. For a new connection, present the five workspace permissions together and verify access with list_identities. Report only the inbox count.",
   "Use submit_feedback to report EachID tool problems when authorized. Never include private messages, account details, credentials or verification codes.",

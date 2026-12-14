@@ -34,6 +34,22 @@ export const accountInput = z.strictObject({
 });
 
 
+export const inboxIcons = ["bot","inbox","gamepad","trash","globe","code","terminal","briefcase","book","research","shopping","card","wallet","chart","music","film","camera","palette","travel","home","heart","shield","key","cloud","messages","rocket","flask","star","news","calendar"] as const;
+export type InboxIcon = (typeof inboxIcons)[number];
+export const inboxIcon = z.enum(inboxIcons);
+export function suggestIcon(name: string): InboxIcon {
+  const subjects: [RegExp, InboxIcon][] = [
+    [/trash|junk|spam|throwaway|disposable/i,"trash"], [/gam(e|ing)|steam|xbox|playstation/i,"gamepad"],
+    [/test|benchmark|sandbox|experiment/i,"flask"], [/github|gitlab|coding|dev|code/i,"code"],
+    [/shop|store|amazon|order/i,"shopping"], [/research|search/i,"research"], [/bank|finance|budget/i,"wallet"],
+    [/work|business|client/i,"briefcase"], [/security|privacy/i,"shield"], [/cloud|hosting/i,"cloud"],
+    [/news|newsletter/i,"news"], [/mail|inbox/i,"inbox"], [/music|spotify/i,"music"],
+    [/travel|flight/i,"travel"], [/chat|social/i,"messages"], [/movie|video/i,"film"],
+    [/book|learn|school/i,"book"], [/design|artwork/i,"palette"], [/photo/i,"camera"],
+  ];
+  return subjects.find(([pattern]) => pattern.test(name))?.[1] ?? "bot";
+}
+
 export const inboxColors = ["lime", "teal", "blue", "violet", "pink", "orange", "amber"] as const;
 export type InboxColor = (typeof inboxColors)[number];
 
@@ -42,6 +58,7 @@ export const identitySchema = z.object({
   name: z.string(),
   email: z.email(),
   agent: z.string(),
+  icon: inboxIcon.optional(),
   color: z.enum(inboxColors).optional(),
   domain: z.string(),
 });

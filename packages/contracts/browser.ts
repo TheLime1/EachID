@@ -1,7 +1,9 @@
+import { inboxIcon } from "./index.ts";
 import { z } from "zod";
 
 export const provision = z.strictObject({
   service: z.string().trim().min(1).max(80),
+  icon: inboxIcon.optional(),
   count: z.number().int().min(1).max(25).default(1),
   domain: z.string().trim().toLowerCase().max(253).optional(),
   remember: z.boolean().optional(),

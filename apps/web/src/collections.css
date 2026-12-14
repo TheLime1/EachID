@@ -1,0 +1,403 @@
+.agent-tools,
+.collection-tools,
+.collection-pages,
+.name-with-icon,
+.agent-selector,
+.unread-link,
+.symbol-grid button,
+.glyph-trigger,
+.picker-items button,
+.picker-choices [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.ws-panel:not(.ws-domains) .ws-sections {
+  grid-template-columns: minmax(0, 1fr);
+}
+.editor-backdrop,
+.editor-dialog {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+}
+.editor-backdrop {
+  background: #0009;
+  backdrop-filter: blur(4px);
+}
+.editor-dialog {
+  margin: auto;
+  width: min(435px, 100% - 24px);
+  height: fit-content;
+  max-height: 90dvh;
+  overflow: auto;
+  border-radius: 12px;
+  scrollbar-width: thin;
+}
+.editor-dialog .mail-icon {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.editor-dialog .ws-card-heading > svg {
+  display: none;
+}
+.editor-dialog .ws-card-heading,
+.editor-dialog h2 {
+  padding-right: 28px;
+}
+.editor-dialog button.agent-selector {
+  width: 100%;
+}
+.editor-dialog .ws-card {
+  padding: 24px;
+}
+.ws-heading-actions {
+  gap: 8px;
+}
+.ws-heading-actions .secondary {
+  padding: 10px;
+}
+.ws-shell .ws-collection {
+  container-type: inline-size;
+}
+@container (min-width:650px) {
+  .ws-shell .ws-collection .records .agent-row {
+    display: grid;
+    grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.4fr) auto auto;
+    align-items: center;
+    gap: 18px;
+    padding: 12px 0;
+  }
+  .ws-collection .agent-row .ws-record-heading {
+    display: contents;
+  }
+  .agent-row .agent-tools {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .ws-shell .agent-row .ws-address {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+  .ws-shell .agent-row .ws-link {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .ws-shell .ws-card .records .vault-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    align-items: center;
+    gap: 18px;
+    padding: 15px 0;
+  }
+  .ws-shell .vault-row .vault-heading {
+    flex-wrap: wrap;
+  }
+  .ws-shell .vault-row .ws-address {
+    margin: 0;
+  }
+  .vault-row .vault-actions {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .vault-row .vault-details,
+  .vault-row > p:not(.ws-address) {
+    grid-column: 1/-1;
+  }
+}
+.name-with-icon {
+  align-items: end;
+}
+.name-with-icon label {
+  flex: 1;
+}
+.ws-shell .secondary.glyph-trigger,
+.ws-shell .secondary.color-trigger {
+  padding: 7px 9px;
+  gap: 6px;
+  min-height: 32px;
+}
+.name-with-icon .glyph-trigger {
+  height: 42px;
+  color: var(--lime);
+}
+.agent-symbol,
+.picker-items svg,
+.agent-selector svg {
+  flex: none;
+  color: var(--tag, currentColor);
+}
+.agent-tools {
+  margin-left: auto;
+  gap: 6px;
+}
+.ws-record-heading {
+  flex-wrap: wrap;
+}
+.ws-shell .ws-card .agent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 12px;
+  padding: 15px 0;
+}
+.agent-row .ws-record-heading {
+  grid-column: 1/-1;
+}
+.ws-card .agent-row p {
+  margin: 0;
+  grid-column: 1;
+}
+.agent-row > a {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ws-card.inbox-settings {
+  padding-block: 16px;
+}
+.inbox-settings summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 540;
+}
+.ws-card.inbox-settings label:has([type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  accent-color: var(--lime);
+}
+.collection-tools {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.ws-card .mail-search {
+  display: flex;
+  min-width: min(100%, 200px);
+  background: var(--bg);
+}
+.mail-search button {
+  display: grid;
+  place-items: center;
+}
+.mail-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.collection-pages {
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.collection-pages > span {
+  margin-right: auto;
+  padding-right: 10px;
+}
+.ws-collection > .collection-pages,
+.mail-panel > .collection-pages {
+  padding-top: 14px;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.collection-pages button,
+.collection-pages input {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  height: 32px;
+  padding: 6px;
+  text-align: center;
+  min-width: 32px;
+  display: grid;
+  place-items: center;
+}
+.collection-pages input {
+  width: 52px;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.collection-pages input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.collection-pages button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.collection-pages button:enabled:hover,
+.symbol-grid button:hover,
+.picker-items button:hover,
+.picker-items button:focus-visible,
+.picker-choices [data-highlighted] {
+  background: #272b31;
+  outline: none;
+}
+.agent-selector {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.agent-selector span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-toolbar .agent-selector {
+  width: clamp(155px, 23%, 250px);
+}
+.picker-popup {
+  --line: #33363d;
+  --muted: #a5aab4;
+  --surface: #111316;
+  --ink: #f6f7fa;
+  z-index: 120;
+  box-shadow: 0 18px 48px #0008;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: #191b1f;
+  border-radius: 13px;
+  padding: 7px;
+  width: min(345px, 100vw - 24px);
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  font-size: 14px;
+}
+.picker-popup .mail-search {
+  margin: 2px 2px 6px;
+}
+.picker-popup .collection-pages {
+  margin: 7px 4px 2px;
+}
+.picker-items {
+  max-height: min(340px, 45vh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.picker-items button,
+.picker-choices [role="option"] {
+  width: 100%;
+  border-radius: 7px;
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.picker-items button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.picker-items button > span,
+.picker-choices [role="option"] > span:first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.picker-items button > svg:last-child,
+.picker-choices [data-state="checked"] {
+  color: var(--lime);
+}
+.picker-items small,
+.picker-items p {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+  font-size: 12px;
+}
+.picker-choices {
+  width: var(--radix-select-trigger-width);
+  max-height: min(360px, var(--radix-select-content-available-height));
+}
+.symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  width: min(285px, 100vw - 24px);
+}
+.symbol-grid button {
+  aspect-ratio: 1;
+  justify-content: center;
+  border-radius: 8px;
+}
+.symbol-grid button[aria-pressed="true"],
+.unread-toggle[aria-pressed="true"] {
+  color: var(--lime);
+  background: #c0ff1815;
+}
+.inbox-shortcuts .ws-kicker span {
+  color: var(--lime);
+}
+.inbox-shortcuts p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 10px;
+}
+.unread-link {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 12px;
+}
+.unread-link:hover {
+  background: var(--hover);
+}
+.unread-link > span {
+  min-width: 0;
+  flex: 1;
+}
+.unread-link strong,
+.unread-link small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unread-link small,
+.unread-link time {
+  font-size: 11px;
+  color: var(--muted);
+}
+.unread-link time {
+  align-self: flex-start;
+  font-size: 10px;
+}
+.mail-summary {
+  flex-wrap: wrap;
+}
+.unread-toggle {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 5px 11px;
+  font-size: 12px;
+}
+.mail-row[data-unread="true"] .mail-subject {
+  font-weight: 600;
+  color: var(--ink);
+}
+.mail-row[data-unread="true"] .mail-avatar {
+  box-shadow: 0 0 0 1px var(--lime);
+}
+@media (max-width: 760px) {
+  .mail-toolbar .agent-selector {
+    width: 100%;
+  }
+  .agent-row .agent-tools .color-trigger span:not(.color-dot) {
+    display: none;
+  }
+  .ws-shell .ws-card .agent-row {
+    grid-template-columns: 1fr;
+  }
+  .agent-row > a {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .collection-tools .collection-pages {
+    width: 100%;
+  }
+}
