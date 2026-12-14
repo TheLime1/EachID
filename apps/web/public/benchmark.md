@@ -8,4 +8,4 @@ Register with an assigned EachID address and a unique test password, retrieve a 
 
 ## Private results
 
-Ask your agent to report elapsed time, phase timings, retries and failures with `get_browser_task`. One login is one successful full journey. Cloud access is private. Provider costs include failed attempts. Local subscription costs are outside EachID.
+Ask your agent to report elapsed time, phase timings, retries and failures with `get_browser_task`. One login is one successful full journey. Cloud access is private. Each user can run one Cloud task at a time. Additional approved tasks wait in a queue. Provider costs include failed attempts. Local subscription costs are outside EachID.

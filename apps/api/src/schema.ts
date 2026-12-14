@@ -216,6 +216,7 @@ export const browserJobs = pgTable(
     reason: text(),
     retries: integer().notNull().default(0),
     createdAt: createdAt(),
+    queuedAt: date("queued_at"),
     startedAt: date("started_at"),
     endedAt: date("ended_at"),
     phaseAt: date("phase_at"),
@@ -237,6 +238,10 @@ export const browserJobs = pgTable(
   (t) => [
     unique().on(t.workspaceId, t.requestKey),
     index("browser_queue").on(t.status, t.createdAt),
+    index("browser_cloud_waiting").on(t.workspaceId, t.queuedAt, t.id)
+      .where(sql`${t.mode} = 'cloud' and ${t.status} = 'queued'`),
+    index("browser_cloud_slots").on(t.leaseUntil)
+      .where(sql`${t.mode} = 'cloud' and ${t.leaseUntil} is not null`),
     index("browser_history").on(t.workspaceId, t.createdAt),
   ],
 );

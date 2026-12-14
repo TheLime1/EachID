@@ -243,7 +243,9 @@ export function TaskReview({ id }: { id: string }) {
           </p>
         }
         <p>
-          {j.reason ?? phases[j.phase]}{" "}
+          {j.status === "queued"
+            ? "Waiting for a Cloud browser. Your tasks run one at a time and start automatically. You can cancel while waiting."
+            : j.reason ?? phases[j.phase]}{" "}
           {j.endedAt &&
             j.startedAt &&
             " · " + seconds(Date.parse(j.endedAt) - Date.parse(j.startedAt))}

@@ -33,7 +33,7 @@ export type Session = {
   orgRole: string | null | undefined;
 };
 type Dependencies = {
-  cloudOwner?: string;
+  cloudUsers?: string[];
   viewer?: (session: string) => Promise<string>;
   db: Database;
   authenticate: (request: Request) => Promise<Session | null>;
@@ -151,7 +151,7 @@ const messageMetadata = {
 export function createApp({
   db,
   authenticate,
-  cloudOwner,
+  cloudUsers,
   viewer,
   githubUsername,
   mcpAuth,
@@ -331,7 +331,7 @@ export function createApp({
     "/v1/browser",
     browserRoutes(
       db,
-      cloudOwner,
+      cloudUsers,
       frontendOrigin ?? origins[0],
       viewer,
       readJson,

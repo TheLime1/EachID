@@ -2473,7 +2473,7 @@
     },
     {
       "name": "Browser",
-      "description": "Allocate separate inboxes and coordinate private account exercises. Cloud requires owner approval in the workspace."
+      "description": "Allocate separate inboxes and coordinate private account exercises. Cloud requires owner approval in the workspace and runs one task per user at a time. Additional approved tasks queue automatically."
     }
   ]
 }

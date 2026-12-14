@@ -52,7 +52,7 @@ Choose a purpose-specific `icon` when calling `create_agent`, `provision_inboxes
 
 Reading a message or retrieving its code or verification link marks it read. Listing or searching headers leaves it unread. Read mail remains searchable in the main Inbox.
 
-For automatic allocation call `provision_inboxes` with service, count and a fresh UUID as idempotencyKey. Supply names or addresses when specified. Respect the user's default domain and naming settings. Assign separate returned inboxes to parallel browser tasks.
+For automatic allocation call `provision_inboxes` with service, count and a fresh UUID as idempotencyKey. Supply names or addresses when specified. Respect the user's default domain and naming settings. Assign separate returned inboxes to parallel Local browser tasks. Cloud runs one task at a time per user. Track a queued task by its existing ID.
 
 ## Connect a domain
 

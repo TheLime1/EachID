@@ -47,7 +47,7 @@ const offerings = [
       "Approve a task and close your laptop. EachID manages the browser until the task ends.",
     features: [
       "GPT-6 Luna with high reasoning",
-      "Managed concurrent browser sessions",
+      "One managed browser per user",
       "EachID inboxes and email verification",
       "Encrypted Vault for approved logins",
       "Stealth browsers and residential proxies",
@@ -66,6 +66,10 @@ const questions = [
   [
     "What does Local include?",
     "EachID provides hosted inboxes, verification and Vault. You provide the agent and browser. Your own tools may have separate fees.",
+  ],
+  [
+    "What happens if I request another Cloud task?",
+    "Cloud runs one task at a time for each user. Approved tasks wait in order and start automatically when a browser is available. You can cancel while waiting.",
   ],
   [
     "How much will Cloud cost?",
@@ -153,9 +157,7 @@ function Pricing() {
           <h1>
             Pricing<span>.</span>
           </h1>
-          <p>
-            Choose where your agent runs. Both plans support parallel tasks.
-          </p>
+          <p>Choose where your agent runs.</p>
         </div>
         <div className="price-grid">
           {offerings.map(

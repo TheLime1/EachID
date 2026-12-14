@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, createHash } from "node:crypto";
-import { and, eq, desc, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, eq, desc, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -133,7 +133,7 @@ export async function expireJobs(db: Database) {
 }
 export function browserRoutes(
   db: Database,
-  owner: string | undefined,
+  cloudUsers: string[] = [],
   origin: string,
   viewer: ((session: string) => Promise<string>) | undefined,
   read: <S extends z.ZodType>(req: Request, s: S) => Promise<z.output<S>>,
@@ -142,6 +142,7 @@ export function browserRoutes(
   const api = new Hono<
     AppEnv & { Bindings: { session: { userId: string }; mcp?: boolean } }
   >();
+  const allowed = new Set(cloudUsers);
   const owned = (id: string, w: string) =>
     and(eq(jobs.id, uuid(id)), eq(jobs.workspaceId, w));
   const link = (job: Job) => ({
@@ -166,7 +167,7 @@ export function browserRoutes(
       .orderBy(desc(jobs.createdAt))
       .limit(100);
     return c.json({
-      cloud: !!owner && owner === c.env.session.userId,
+      cloud: allowed.has(c.env.session.userId),
       runs: rows.map(visible),
     });
   });
@@ -174,7 +175,7 @@ export function browserRoutes(
     const input = await read(c.req.raw, browserRequest),
       w = c.get("workspaceId");
     const { mode, task, identityId, idempotencyKey: requestKey } = input;
-    if (mode === "cloud" && (!owner || owner !== c.env.session.userId))
+    if (mode === "cloud" && !allowed.has(c.env.session.userId))
       return deny("Cloud is coming soon");
     if (task !== "benchmark" && mode === "local")
       return deny("Use your local agent for this site", 422);
@@ -229,7 +230,7 @@ export function browserRoutes(
       .from(jobs)
       .where(owned(c.req.param("id"), c.get("workspaceId")));
     if (!row) return deny("Job not found", 404);
-    if (row.mode === "cloud" && owner !== c.env.session.userId)
+    if (row.mode === "cloud" && !allowed.has(c.env.session.userId))
       return deny("Cloud is coming soon");
     return c.json(link(row));
   });
@@ -237,7 +238,7 @@ export function browserRoutes(
     const where = owned(c.req.param("id"), c.get("workspaceId"));
     const [job] = await db.select().from(jobs).where(where);
     if (!job) return deny("Job not found", 404);
-    if (job.mode === "cloud" && owner !== c.env.session.userId)
+    if (job.mode === "cloud" && !allowed.has(c.env.session.userId))
       return deny("Cloud is coming soon");
     const [row] = await db
       .update(jobs)
@@ -257,7 +258,7 @@ export function browserRoutes(
     return c.json(link(row ?? job));
   });
   api.post("/:id/handoff", async (c) => {
-    if (c.env.mcp || !owner || owner !== c.env.session.userId || !viewer)
+    if (c.env.mcp || !allowed.has(c.env.session.userId) || !viewer)
       return deny("Workspace approval required");
     const { resume } = await read(
       c.req.raw,
@@ -305,11 +306,7 @@ export function browserRoutes(
         const { workspaceId: w, identityId, task } = job;
         const inbox = await activeInbox(tx, w, identityId);
         if (job.mode === "cloud") {
-          if (
-            !owner ||
-            owner !== c.env.session.userId ||
-            !approval.approveVault
-          )
+          if (!allowed.has(c.env.session.userId) || !approval.approveVault)
             return deny("Workspace approval required");
           if (job.status !== "pending")
             return deny("Task already processed", 409);
@@ -332,7 +329,14 @@ export function browserRoutes(
               return deny("This mailbox already has a saved login", 409);
             vaultId = match?.id ?? null;
           }
-          await tx.update(jobs).set({ status: "queued", vaultId }).where(where);
+          await tx
+            .update(jobs)
+            .set({
+              status: "queued",
+              queuedAt: sql`clock_timestamp()`,
+              vaultId,
+            })
+            .where(where);
           return { queued: true };
         }
         if (

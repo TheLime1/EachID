@@ -23,7 +23,7 @@ const {
 const uuid = () => crypto.randomUUID();
 const owner = "user_" + uuid();
 const config = {
-  owner,
+  users: [owner],
   browserKey: "fake",
   openaiKey: "fake",
   proxyCountry: "us",
@@ -33,6 +33,23 @@ const config = {
 
 test("feature switch, destination checks, and model accounting", () => {
   expect(cloudConfig({})).toBeUndefined();
+  const env = {
+    CLOUD_BROWSER_ENABLED: "true",
+    CLOUD_OWNER_CLERK_USER_ID: owner,
+    OPENAI_API_KEY: "fake",
+    BROWSER_USE_API_KEY: "fake",
+  };
+  expect(cloudConfig(env)).toMatchObject({ concurrency: 10, users: [owner] });
+  expect(
+    cloudConfig({
+      ...env,
+      CLOUD_BROWSER_CONCURRENCY: "50",
+      CLOUD_ADDITIONAL_CLERK_USER_IDS: "user_two, *, user_two",
+    }),
+  ).toMatchObject({ concurrency: 10, users: [owner, "user_two"] });
+  expect(
+    cloudConfig({ ...env, CLOUD_BROWSER_CONCURRENCY: "2" })?.concurrency,
+  ).toBe(2);
   for (const input of [
     "http://example.org",
     "https://x@y.com",
@@ -215,7 +232,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     app = createApp({
       db,
       kek,
-      cloudOwner: owner,
+      cloudUsers: config.users,
       viewer: async () => "https://viewer.invalid/private",
       ingestSecret: uuid(),
       origins: ["https://eachid.dev"],
@@ -686,6 +703,140 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       wasted: 0.003,
     });
     expect([creates, stops]).toEqual([1, 1]);
+  });
+  test("two replicas share ten slots, skip busy users and start the next eligible user", async () => {
+    const users = Array.from({ length: 11 }, () => "user_" + uuid());
+    const accounts = await db
+      .insert(workspaces)
+      .values(users.map((clerkUserId) => ({ clerkUserId })))
+      .returning();
+    const pool = { ...config, users, concurrency: 10 };
+    const mock = providers(pool, async () => {
+      throw Error("Unexpected provider request");
+    });
+    const replicas = [worker(db, kek, pool, mock), worker(db, kek, pool, mock)];
+    try {
+      const enqueue = async (
+        n: number,
+        order: number,
+        target = "https://eachid.dev/benchmark",
+      ) => {
+        const [row] = await db
+          .insert(jobs)
+          .values({
+            workspaceId: accounts[n].id,
+            requestKey: uuid(),
+            identityId: uuid(),
+            email: "fixture@example.test",
+            mode: "cloud",
+            task: target.endsWith("/benchmark") ? "benchmark" : "signup",
+            target,
+            status: "queued",
+            phase: "signup",
+            queuedAt: new Date(1000 * order),
+            meter: { version: "test", calls: [], sessions: [] },
+          })
+          .returning();
+        return row;
+      };
+      const first = await enqueue(0, 1);
+      const next = await enqueue(0, 2);
+      const later = await enqueue(0, 3);
+      for (let i = 1; i <= 9; i++) await enqueue(i, i + 3);
+      const last = await enqueue(10, 14);
+      const claimed = (
+        await Promise.all(
+          Array.from({ length: 14 }, (_, i) => replicas[i % 2].claim()),
+        )
+      ).filter((x) => !!x);
+      expect(claimed.length).toBe(10);
+      expect(new Set(claimed.map((j) => j.workspaceId)).size).toBe(10);
+      expect(claimed.map((j) => j.id)).toContain(first.id);
+      expect(claimed.map((j) => j.id)).not.toContain(last.id);
+      await db
+        .update(jobs)
+        .set({ status: "paused" })
+        .where(eq(jobs.id, first.id));
+      expect(await replicas[0].claim()).toBeUndefined();
+      const free = async (id: string) => {
+        await db
+          .update(jobs)
+          .set({ status: "cancelled", lease: null, leaseUntil: null })
+          .where(eq(jobs.id, id));
+      };
+      await free(claimed.find((j) => j.id !== first.id)!.id);
+      expect((await replicas[1].claim())?.id).toBe(last.id);
+      await db
+        .update(jobs)
+        .set({ status: "cancelled" })
+        .where(eq(jobs.id, first.id));
+      expect(await replicas[1].claim()).toBeUndefined();
+      await free(first.id);
+      expect((await replicas[0].claim())?.id).toBe(next.id);
+      await free(next.id);
+      expect((await replicas[1].claim())?.id).toBe(later.id);
+      await db.delete(jobs).where(
+        inArray(
+          jobs.workspaceId,
+          accounts.map((a) => a.id),
+        ),
+      );
+      const siteA = await enqueue(1, 1, "https://example.org/join");
+      const siteB = await enqueue(2, 2, "https://example.org/register");
+      const siteC = await enqueue(3, 3, "https://example.net/register");
+      expect((await replicas[0].claim())?.id).toBe(siteA.id);
+      expect((await replicas[1].claim())?.id).toBe(siteC.id);
+      await free(siteA.id);
+      expect((await replicas[0].claim())?.id).toBe(siteB.id);
+    } finally {
+      await db.delete(workspaces).where(inArray(workspaces.clerkUserId, users));
+    }
+  });
+  test("one browser per user across inboxes, including uncertain shutdown, with Local unblocked", async () => {
+    const earlierProposal = await make("cloud");
+    const approvedFirst = await make("cloud");
+    const cancelled = await make("cloud");
+    await start(approvedFirst);
+    await start(cancelled);
+    await start(earlierProposal);
+    const pool = { ...config, concurrency: 10 };
+    let confirmed = false,
+      created = 0;
+    const mock = providers(pool, async (_url, init) => {
+      if (init.method === "POST") {
+        created++;
+        return Response.json({ id: uuid(), cdpUrl: "wss://example.invalid" });
+      }
+      return Response.json({
+        status: confirmed ? "stopped" : "active",
+        browserCost: 0,
+        proxyCost: 0,
+        proxyUsedMb: 0,
+      });
+    });
+    const w = worker(db, kek, pool, mock, async (d) => {
+      await d.session("signup", async () => {});
+      await d.session("signin", async () => {});
+    });
+    const job = await w.claim();
+    expect(job?.id).toBe(approvedFirst.id);
+    expect(await w.claim()).toBeUndefined();
+    expect((await post("browser/" + earlierProposal.id)).status).toBe("queued");
+    await post("browser/" + cancelled.id + "/cancel", {});
+    const locals = await Promise.all([make("local"), make("local")]);
+    for (const j of locals) expect((await start(j)).grant).toBeTruthy();
+    await w.processJob(job!);
+    expect(created).toBe(1);
+    expect(await w.claim()).toBeUndefined();
+    confirmed = true;
+    await w.recover();
+    expect((await w.claim())?.id).toBe(earlierProposal.id);
+    expect(await w.claim()).toBeUndefined();
+    await db
+      .update(jobs)
+      .set({ status: "cancelled", lease: null, leaseUntil: null })
+      .where(eq(jobs.id, earlierProposal.id));
+    for (const j of locals) await post("browser/" + j.id + "/cancel", {});
   });
   test("leases bound concurrency, failures close sessions and interrupted jobs never resubmit", async () => {
     const a = await make("cloud"),

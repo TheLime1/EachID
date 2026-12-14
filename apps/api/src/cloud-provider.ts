@@ -54,10 +54,11 @@ export const pending = (phase: Phase): SessionCost => ({
   mb: 0,
   pending: true,
 });
+export const browserTimeoutMinutes = 6;
 export type CloudConfig = {
   browserKey: string;
   openaiKey: string;
-  owner: string;
+  users: string[];
   concurrency: number;
   proxyCountry: string;
   testOrigins: string[];
@@ -143,7 +144,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       try {
         return allocation.parse(
           await browser("", "POST", {
-            timeout: 6,
+            timeout: browserTimeoutMinutes,
             proxyCountryCode: config.proxyCountry,
             enableRecording: false,
             solveCaptchas: test,

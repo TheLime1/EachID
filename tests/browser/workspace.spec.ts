@@ -75,6 +75,10 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   await expect(page.getByText("Free forever", { exact: true })).toBeVisible();
   await expect(page.getByText("Coming soon")).toBeVisible();
+  await expect(page.getByText("One managed browser per user")).toBeVisible();
+  await expect(page.getByText(/managed concurrent|both plans support parallel/i)).toHaveCount(0);
+  await page.getByText("What happens if I request another Cloud task?").click();
+  await expect(page.getByText(/Approved tasks wait in order/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Set up your agent" })).toHaveAttribute("href", "/docs#website-accounts");
   await page.getByText("Do I need my own domain?").click();
   await expect(page.getByText(/lime1.gaming@eachid\.email/)).toBeVisible();

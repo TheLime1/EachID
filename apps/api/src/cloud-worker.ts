@@ -1,15 +1,26 @@
-import { and, eq, isNotNull, lt, sql, inArray } from "drizzle-orm";
+import {
+  and,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  sql,
+  inArray,
+  notInArray,
+} from "drizzle-orm";
 import type { Database } from "./types";
 import { browserJobs as jobs, workspaces } from "./schema";
 import { clearSecrets, expireJobs, type Job } from "./browser";
 import { drive, Pause, type Driver } from "./cloud-drive";
 import {
   providers,
+  browserTimeoutMinutes,
   pending,
   ProviderError,
   type CloudConfig,
 } from "./cloud-provider";
 
+const maxBrowsers = 10;
 export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
   const {
     OPENAI_API_KEY: openaiKey,
@@ -23,13 +34,19 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
     !owner?.startsWith("user_")
   )
     return;
-  const limit = Number(env.CLOUD_BROWSER_CONCURRENCY ?? 3);
+  const limit = Number(env.CLOUD_BROWSER_CONCURRENCY ?? maxBrowsers);
+  const additional = (env.CLOUD_ADDITIONAL_CLERK_USER_IDS ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => /^user_[a-zA-Z0-9_-]+$/.test(id));
   return {
-    owner,
+    users: [...new Set([owner, ...additional])],
     openaiKey,
     browserKey,
     concurrency:
-      Number.isInteger(limit) && limit >= 1 && limit <= 10 ? limit : 3,
+      Number.isInteger(limit) && limit >= 1
+        ? Math.min(limit, maxBrowsers)
+        : maxBrowsers,
     proxyCountry: env.BROWSER_PROXY_COUNTRY ?? "us",
     testOrigins: (env.AUTHORIZED_TEST_ORIGINS ?? "").split(",").filter(Boolean),
   };
@@ -43,42 +60,61 @@ export function worker(
   execute: (d: Driver) => Promise<void> = drive,
 ) {
   const running = new Set<Promise<void>>();
+  // An unconfirmed allocation or shutdown may still occupy a provider slot.
+  const shutdownDeadline = () =>
+    new Date(Date.now() + browserTimeoutMinutes * 60000);
   async function claim() {
     return db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(124550, 2)`);
-      const active = await tx.select().from(jobs).where(isNotNull(jobs.lease));
-      if (active.length >= config.concurrency) return;
-      const [owner] = await tx
-        .select()
-        .from(workspaces)
-        .where(eq(workspaces.clerkUserId, config.owner));
-      if (!owner) return;
+      // Pauses, cancellation in progress and shutdown holds still use capacity.
+      const active = await tx
+        .select({
+          workspace: jobs.workspaceId,
+          target: jobs.target,
+          task: jobs.task,
+        })
+        .from(jobs)
+        .where(and(eq(jobs.mode, "cloud"), isNotNull(jobs.leaseUntil)));
+      if (active.length >= Math.min(config.concurrency, maxBrowsers)) return;
+      // Personal workspaces have one unique Clerk user. Consider only each
+      // idle user's oldest approval so a busy user cannot block the queue.
+      const heads = tx
+        .selectDistinctOn([jobs.workspaceId], { id: jobs.id })
+        .from(jobs)
+        .innerJoin(workspaces, eq(workspaces.id, jobs.workspaceId))
+        .where(
+          and(
+            inArray(workspaces.clerkUserId, config.users),
+            eq(jobs.mode, "cloud"),
+            eq(jobs.status, "queued"),
+            notInArray(
+              jobs.workspaceId,
+              active.map((a) => a.workspace),
+            ),
+          ),
+        )
+        .orderBy(jobs.workspaceId, jobs.queuedAt, jobs.id);
+      const blocked = active
+        .filter((a) => a.task !== "benchmark")
+        .map((a) => new URL(a.target).origin)
+        .filter((origin) => !config.testOrigins.includes(origin));
       const [job] = await tx
         .select()
         .from(jobs)
         .where(
           and(
-            eq(jobs.workspaceId, owner.id),
+            inArray(jobs.id, heads),
             eq(jobs.mode, "cloud"),
             eq(jobs.status, "queued"),
+            ...blocked.map(
+              (origin) => sql`not starts_with(${jobs.target}, ${origin + "/"})`,
+            ),
           ),
         )
-        .orderBy(jobs.createdAt)
+        .orderBy(jobs.queuedAt, jobs.id)
         .limit(1)
-        .for("update", { skipLocked: true });
+        .for("update", { of: jobs, skipLocked: true });
       if (!job) return;
-      // Parallel external tests require an explicitly configured testing origin.
-      if (
-        job.task !== "benchmark" &&
-        active.some(
-          (other) =>
-            other.task !== "benchmark" &&
-            new URL(other.target).origin === new URL(job.target).origin &&
-            (!config.testOrigins.includes(new URL(job.target).origin) ||
-              other.identityId === job.identityId),
-        )
-      )
-        return;
       const now = new Date();
       const [claimed] = await tx
         .update(jobs)
@@ -149,6 +185,8 @@ export function worker(
     };
     const session: Driver["session"] = async (phase, run) => {
       await check();
+      if (job.meter.sessions.some((s) => !s.stopped))
+        throw new Pause("Previous browser shutdown not confirmed");
       const remote = await provider
         .start(
           job.id,
@@ -215,9 +253,11 @@ export function worker(
             ...(status === "success" ? { phase: "complete" as const } : {}),
           })
           .where(and(where, inArray(jobs.status, ["running", "paused"])));
+        const hold =
+          job.meter.incomplete || job.meter.sessions.some((s) => !s.stopped);
         await tx
           .update(jobs)
-          .set({ lease: null, leaseUntil: null })
+          .set({ lease: null, leaseUntil: hold ? shutdownDeadline() : null })
           .where(where);
       });
     }
@@ -233,18 +273,35 @@ export function worker(
         reason: "Interrupted worker",
         endedAt: new Date(),
         lease: null,
-        leaseUntil: null,
+        leaseUntil: shutdownDeadline(),
       })
       .where(
         and(
+          eq(jobs.mode, "cloud"),
           inArray(jobs.status, ["running", "paused"]),
           lt(jobs.leaseUntil, new Date()),
         ),
       );
     await db
       .update(jobs)
-      .set({ lease: null, leaseUntil: null })
-      .where(lt(jobs.leaseUntil, new Date()));
+      .set({ lease: null, leaseUntil: shutdownDeadline() })
+      .where(
+        and(
+          eq(jobs.mode, "cloud"),
+          isNotNull(jobs.lease),
+          lt(jobs.leaseUntil, new Date()),
+        ),
+      );
+    await db
+      .update(jobs)
+      .set({ leaseUntil: null })
+      .where(
+        and(
+          eq(jobs.mode, "cloud"),
+          isNull(jobs.lease),
+          lt(jobs.leaseUntil, new Date()),
+        ),
+      );
     // Recover the allocation even when the create response never reached us.
     // Scope lookup to the owner, the job UUID and the missing phase. No replay.
     const lost = await db
@@ -253,7 +310,7 @@ export function worker(
       .innerJoin(workspaces, eq(jobs.workspaceId, workspaces.id))
       .where(
         and(
-          eq(workspaces.clerkUserId, config.owner),
+          inArray(workspaces.clerkUserId, config.users),
           eq(jobs.mode, "cloud"),
           inArray(jobs.status, ["cancelled", "failed"]),
           sql`${jobs.lease} is null and ${jobs.endedAt} > now() - interval '24 hours'`,
@@ -311,8 +368,14 @@ export function worker(
       }
       await db
         .update(jobs)
-        .set({ meter: job.meter })
-        .where(eq(jobs.id, job.id));
+        .set({
+          meter: job.meter,
+          ...(!job.meter.incomplete &&
+          job.meter.sessions.every((s) => s.stopped)
+            ? { leaseUntil: null }
+            : {}),
+        })
+        .where(and(eq(jobs.id, job.id), isNull(jobs.lease)));
     }
   }
   function start() {

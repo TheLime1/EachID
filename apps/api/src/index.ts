@@ -38,7 +38,7 @@ const db = drizzle(postgres(required("DATABASE_URL"), { max: 8 }), { schema });
 const kek = await importVaultKey(required("VAULT_KEK_BASE64"));
 const cloud = cloudConfig(process.env);
 const app = createApp({
-  cloudOwner: cloud?.owner,
+  cloudUsers: cloud?.users,
   viewer: cloud ? providers(cloud).viewer : undefined,
   db,
   githubUsername: async (userId) => {

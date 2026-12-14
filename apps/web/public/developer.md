@@ -260,7 +260,7 @@ Owners and administrators can permanently remove one message with the trash icon
 
 [Run a login benchmark](/benchmark) with a local agent or a swarm. Use `provision_inboxes` with the service name, count and a unique idempotencyKey to allocate distinct numbered mailboxes. Specify names or addresses when needed. Choose the default domain and automatic naming under [Agents](/workspace?view=Agents). Use the optional `icon` field to choose a symbol for a mailbox.
 
-Call `request_browser_task` with mode local, task benchmark, identityId and a new idempotencyKey per run. Open each exercise URL in its own signed-in tab. Track each id with `get_browser_task` and stop one with `cancel_browser_task`. Cloud is private and requires separate approval through the returned private review link. Have the agent report results.
+Call `request_browser_task` with mode local, task benchmark, identityId and a new idempotencyKey per run. Open each exercise URL in its own signed-in tab. Track each id with `get_browser_task` and stop one with `cancel_browser_task`. Cloud is private and requires separate approval through the returned private review link. Each user can run one Cloud task at a time. Additional approved tasks queue automatically. Check the existing task ID while waiting. Have the agent report results.
 
 Use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md) with a browser-enabled assistant. Install it as `eachid-accounts` or load it through `get_documentation` with topic `accounts`. Open the service and choose a prompt below.
 

@@ -93,7 +93,7 @@ const tools = {
   },
   request_browser_task: {
     description:
-      "Request one benchmark exercise or propose an authorized Cloud signup or signin for one mailbox and public HTTPS site. Cloud requires separate owner approval using the returned private review link. Never supply credentials.",
+      "Request one benchmark exercise or propose an authorized Cloud signup or signin for one mailbox and public HTTPS site. Cloud requires separate owner approval using the returned private review link. Cloud runs one task per user at a time. Track queued tasks by ID without submitting them again. Never supply credentials.",
     scope: "inboxes:write",
     schema: browserRequest,
   },
