@@ -73,16 +73,18 @@ export function SiteFooter() {
       <div className="footer-links">
         <Brand />
         <nav aria-label="Footer navigation">
+          <a href="/#platform">Platform</a>
           <a href="/#domains">Domains</a>
+          <a href="/pricing">Pricing</a>
           <a href="/docs">Documentation</a>
           <a href="/blog">Blog</a>
           <a href="/benchmark">Benchmark</a>
-          <a href="/pricing">Pricing</a>
         </nav>
         <DashboardLink />
       </div>
-      <svg className="footer-wordmark" viewBox="0 0 1200 193" aria-hidden="true">
-        <text x="-9" y="297" textLength="1167" lengthAdjust="spacingAndGlyphs">
+      <svg className="footer-wordmark" viewBox="0 0 1200 320" aria-hidden="true">
+        {/* Offset the font's side bearings and trailing negative tracking. */}
+        <text x="581" y="302" textAnchor="middle" textLength="1152" lengthAdjust="spacingAndGlyphs">
           Each<tspan>ID</tspan>
         </text>
       </svg>

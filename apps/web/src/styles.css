@@ -352,7 +352,7 @@ code {
 .site-footer nav {
   display: flex;
   align-items: center;
-  gap: 30px;
+  gap: clamp(14px, 2.2vw, 30px);
 }
 .site-footer nav a {
   display: inline-flex;
@@ -435,7 +435,7 @@ code {
   font: 700 410px/1 var(--display);
   letter-spacing: -0.07em;
   fill: var(--ink);
-  mask-image: linear-gradient(#0004, #0000000c);
+  mask-image: linear-gradient(#0005, #0002 50%, #00000008 96%);
 }
 .footer-wordmark tspan {
   fill: var(--lime);
@@ -458,22 +458,36 @@ code {
 @media (max-width: 850px) {
   .footer-links {
     flex-wrap: wrap;
-    gap: 12px;
-    padding-block: 20px;
+    gap: 16px;
+    padding-block: 24px 16px;
   }
   .site-footer nav {
     width: 100%;
     order: 2;
-    flex-wrap: wrap;
-    gap: 0 18px;
+    justify-content: space-between;
+    gap: 12px;
   }
 }
-@media (max-width: 470px) {
+@media (max-width: 600px) {
+  .footer-links {
+    width: min(100% - 48px, 460px);
+  }
+  .site-footer .dashboard-link {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
   .site-footer nav {
     display: grid;
-    grid-template-columns: repeat(3, max-content);
-    justify-content: space-between;
-    column-gap: 8px;
+    grid-template: repeat(3, auto) / 1fr 1fr;
+    grid-auto-flow: column;
+    gap: 0 24px;
+  }
+  .site-footer nav a {
+    min-height: 44px;
+  }
+  .footer-wordmark {
+    width: 94%;
+    margin-top: 8px;
   }
 }
 @media (max-width: 380px) {

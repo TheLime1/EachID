@@ -68,8 +68,20 @@ test("the compatibility link shows both rows of clients and opens the MCP guide"
     const primary = await clients.locator(".hero-primary-clients").boundingBox();
     const icons = await extra.boundingBox();
     expect(icons!.y).toBeGreaterThan(primary!.y + primary!.height);
-    expect(icons!.width).toBeLessThan(112);
-    expect(primary!.x + primary!.width - icons!.x - icons!.width).toBeCloseTo(4);
+    if (width <= 540) {
+      expect(icons!.x + icons!.width / 2).toBeCloseTo(width / 2, 0);
+      const centers = await clients.locator(".hero-primary-clients [data-integration]").evaluateAll(
+        nodes => nodes.map(node => {
+          const { x, width } = node.getBoundingClientRect();
+          return x + width / 2;
+        }),
+      );
+      const step = (centers[3] - centers[0]) / 3;
+      centers.forEach((x, i) => expect(Math.abs(x - centers[0] - i * step)).toBeLessThan(1));
+    } else {
+      expect(icons!.width).toBeLessThan(112);
+      expect(primary!.x + primary!.width - icons!.x - icons!.width).toBeCloseTo(4);
+    }
   }
   await clients.click();
   await expect(page).toHaveURL(/\/docs#workspace-mcp$/);

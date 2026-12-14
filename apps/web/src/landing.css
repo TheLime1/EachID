@@ -342,13 +342,17 @@
   }
 }
 @media (max-width: 640px) {
+  .home-hero {
+    min-height: auto;
+    padding-bottom: clamp(64px, 11svh, 104px);
+  }
   .hero-copy {
-    min-height: clamp(410px, 61svh, 540px);
-    padding-block: 106px 20px;
-    gap: 28px;
+    min-height: clamp(410px, 60svh, 540px);
+    padding-block: 110px 26px;
+    gap: 24px;
   }
   .hero-copy h1 {
-    font-size: clamp(36px, 9.5vw, 48px);
+    font-size: clamp(36px, 10.75vw, 48px);
   }
   .hero-copy p {
     max-width: 34ch;
@@ -375,19 +379,33 @@
 }
 @media (max-width: 540px) {
   .hero-clients {
+    gap: 14px;
     font-size: 12px;
     width: min(100%, 365px);
   }
   .hero-primary-clients {
-    padding: 12px clamp(10px, 3vw, 16px);
-    gap: 6px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 14px 4px;
+    gap: 0;
   }
   .hero-primary-clients [data-integration] {
     flex-direction: column;
-    gap: 5px;
+    gap: 7px;
   }
   .hero-protocol {
-    padding-left: clamp(12px, 5vw, 24px);
+    padding: 0;
+    justify-content: center;
+  }
+  .hero-more-clients {
+    justify-self: center;
+    margin: 0;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .hero-more-clients [data-integration]::before {
+    width: 15px;
+    height: 15px;
   }
   .hero-protocol > :first-child {
     position: absolute;
