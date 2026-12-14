@@ -182,10 +182,8 @@ const features = [
 function Comparison() {
   return (
     <section className="plan-compare" aria-labelledby="compare-heading">
-      <h2 id="compare-heading">
-        How EachID compares<span>.</span>
-      </h2>
-      <p>One inbox per agent, without a per-inbox fee.</p>
+      <h2 id="compare-heading">How EachID compares</h2>
+      <p>One inbox per agent, without a per-inbox fee</p>
       <div className="compare-frame">
         <table aria-labelledby="compare-heading">
           <thead>
