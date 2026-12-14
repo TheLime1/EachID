@@ -357,7 +357,6 @@
   padding: 18px 20px;
   color: #e2e4df;
   background: transparent !important;
-  scrollbar-width: thin;
 }
 .guide-code pre:focus-visible,
 .guide-code [role="tabpanel"]:focus-visible {
@@ -454,8 +453,6 @@
 .guide-outline nav {
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #35383b transparent;
 }
 .track-list {
   position: relative;

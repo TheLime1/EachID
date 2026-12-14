@@ -1,0 +1,53 @@
+/* Shared by the app and the isolated HTML mail document. Keep Chromium on
+   the pseudo-element path so it respects the thumb shape and button removal. */
+@media (forced-colors: none) {
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar,
+    .account-card .account-settings::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+      background: transparent;
+    }
+    ::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    .account-card .account-settings::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb,
+    .account-card .account-settings::-webkit-scrollbar-thumb {
+      min-height: 28px;
+      min-width: 28px;
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background: #a6dc31 padding-box;
+    }
+    .account-card .account-settings::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background-color: #c0ff18;
+      border-width: 1px;
+    }
+    /* Radix hides the native thumb in select menus by default. */
+    .account-card .account-settings,
+    .picker-choices [data-radix-select-viewport] {
+      scrollbar-width: auto !important;
+      scrollbar-color: auto !important;
+    }
+    .picker-choices [data-radix-select-viewport]::-webkit-scrollbar {
+      display: block;
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    *,
+    .account-card .account-settings,
+    .picker-choices [data-radix-select-viewport] {
+      scrollbar-width: thin;
+      scrollbar-color: #a6dc31 transparent;
+    }
+  }
+}

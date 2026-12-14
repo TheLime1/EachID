@@ -155,7 +155,6 @@
 }
 .inbox-shortcuts > div:last-child {
   overflow: auto;
-  scrollbar-width: thin;
 }
 .inbox-shortcuts > div:last-child a {
   display: flex;

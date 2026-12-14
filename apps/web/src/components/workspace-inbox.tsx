@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import scrollbars from "../scrollbars.css?raw";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
@@ -134,6 +135,7 @@ function FormattedMail({ html }: { html: string }) {
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
     <style>
+      ${scrollbars}
       :root {color-scheme:dark;color:#e3e5ea;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
       body {margin:0;padding:20px clamp(14px,4vw,30px) 36px}
       * {box-sizing:border-box;max-width:100%!important}

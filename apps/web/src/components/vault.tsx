@@ -1,6 +1,15 @@
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Eye, EyeOff, Trash2 } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LoaderCircle,
+  Trash2,
+  UserRound,
+} from "lucide-react";
 import { accountService } from "@eachid/contracts";
 import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
 import { AgentPicker } from "./collections";
@@ -95,7 +104,7 @@ function AccountRow({
   const [login, setLogin] = useState<Login>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string>();
   const [confirm, setConfirm] = useState(false);
   const path = "/v1/vault/" + entry.id;
   const generation = useRef(0);
@@ -103,7 +112,7 @@ function AccountRow({
   function hide() {
     generation.current++;
     setLogin(undefined);
-    setCopied(false);
+    setCopied(undefined);
     setPending(false);
   }
   useEffect(() => {
@@ -122,6 +131,11 @@ function AccountRow({
       return () => clearTimeout(timer);
     }
   }, [login]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(undefined), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
   async function reveal() {
     const current = ++generation.current;
     setError("");
@@ -150,86 +164,122 @@ function AccountRow({
       setConfirm(false);
     }
   }
+  const username = login && "username" in login ? login.username : undefined;
   const secret = login && ("password" in login ? login.password : login.value);
+  const toggleLabel = login ? "Hide" : legacy ? "Reveal secret" : "Show login";
+  function copyButton(label: string, value: string) {
+    return (
+      <button
+        type="button"
+        title={"Copy " + label}
+        aria-label={"Copy " + label}
+        onClick={async () => {
+          const current = generation.current;
+          try {
+            await navigator.clipboard.writeText(value);
+            if (generation.current !== current) return;
+            setError("");
+            setCopied(label);
+            toast.success("Copied to clipboard");
+          } catch {
+            if (generation.current === current)
+              setError("Copy unavailable. Select the text to copy it.");
+          }
+        }}
+      >
+        {copied === label ? <Check size={15} /> : <Copy size={15} />}
+      </button>
+    );
+  }
   return (
-    <article className="vault-row">
-      <div className="vault-heading">
-        <h3>{entry.label}</h3>
-        {mailbox && <AgentTag agent={mailbox} />}
+    <article
+      className="vault-row"
+      data-revealed={!!login}
+      aria-label={entry.label}
+    >
+      <h3 title={entry.label}>{entry.label}</h3>
+      {mailbox && <AgentTag agent={mailbox} />}
+      <div className="vault-field vault-account" data-ph-no-capture>
+        <UserRound size={14} aria-hidden />
+        {username !== undefined ? (
+          <>
+            <code aria-label="Username">{username}</code>
+            {copyButton("username", username)}
+          </>
+        ) : (
+          <span>
+            {mailbox?.email ?? (legacy ? "Legacy secret" : "Linked mailbox")}
+          </span>
+        )}
       </div>
-      <p className="ws-address">
-        {mailbox?.email ?? (legacy ? "Legacy secret" : "Linked mailbox")}
-      </p>
-      {login && (
-        <div className="vault-details" data-ph-no-capture>
-          {"username" in login && (
-            <>
-              <span>Login</span>
-              <code>{login.username}</code>
-            </>
-          )}
-          <span>{legacy ? "Secret" : "Password"}</span>
-          <code>{secret}</code>
-          <small>Hides automatically after 30 seconds.</small>
-        </div>
-      )}
-      {confirm ? (
-        <>
-          <p>
-            Remove this saved {legacy ? "secret" : "login"} permanently? This
-            only removes the Vault entry.
-          </p>
-          <div className="vault-actions">
-            <button disabled={pending} onClick={() => setConfirm(false)}>
-              Cancel
-            </button>
-            <button
-              disabled={pending}
-              className="vault-remove"
-              onClick={remove}
-            >
-              Remove permanently
-            </button>
-          </div>
-        </>
-      ) : (
+      <div className="vault-field vault-secret" data-ph-no-capture>
+        <KeyRound size={14} aria-hidden />
+        {secret !== undefined ? (
+          <>
+            <code aria-label={legacy ? "Secret" : "Password"}>{secret}</code>
+            {copyButton(legacy ? "secret" : "password", secret)}
+          </>
+        ) : (
+          <span className="vault-mask" aria-hidden>
+            ••••••••
+          </span>
+        )}
+      </div>
+      {!confirm && (
         <div className="vault-actions">
-          <button onClick={login ? hide : reveal} disabled={pending}>
-            {login ? <EyeOff size={15} /> : <Eye size={15} />}
-            {pending
-              ? "Loading…"
-              : login
-                ? "Hide"
-                : legacy
-                  ? "Reveal secret"
-                  : "Show login"}
-          </button>
-          {secret && (
-            <button
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(secret);
-                  setCopied(true);
-                  toast.success("Copied to clipboard");
-                } catch {
-                  setError("Copy unavailable. Select the text to copy it.");
-                }
-              }}
-            >
-              {copied ? <Check size={15} /> : <Copy size={15} />}
-              {copied ? "Copied" : legacy ? "Copy secret" : "Copy password"}
-            </button>
-          )}
           <button
+            type="button"
+            className="vault-eye"
+            onClick={login ? hide : reveal}
+            disabled={pending}
+            aria-label={pending ? "Loading…" : toggleLabel}
+            aria-expanded={!!login}
+            title={
+              login ? "Hide now · Auto-hides after 30 seconds" : toggleLabel
+            }
+          >
+            {pending ? (
+              <LoaderCircle size={16} />
+            ) : login ? (
+              <>
+                <EyeOff size={16} />
+                <svg className="vault-timer" viewBox="0 0 32 32" aria-hidden>
+                  <circle cx="16" cy="16" r="14" pathLength="1" />
+                </svg>
+                <span className="sr-only">
+                  Hides automatically after 30 seconds.
+                </span>
+              </>
+            ) : (
+              <Eye size={17} />
+            )}
+          </button>
+          <button
+            type="button"
             className="vault-remove"
             disabled={pending}
             aria-label={"Remove " + entry.label + " from Vault"}
+            title="Remove from Vault"
             onClick={() => {
               hide();
+              setError("");
               setConfirm(true);
             }}
           >
             <Trash2 size={15} />
+          </button>
+        </div>
+      )}
+      {confirm && (
+        <div className="vault-confirm">
+          <span>
+            Permanently remove this {legacy ? "secret" : "login"} from Vault?
+          </span>
+          <button disabled={pending} onClick={() => setConfirm(false)}>
+            Cancel
+          </button>
+          <button disabled={pending} className="vault-remove" onClick={remove}>
+            Remove permanently
           </button>
         </div>
       )}
@@ -241,6 +291,12 @@ function AccountRow({
 export function VaultList({ entries, ...connection }: Inventory & Connection) {
   return (
     <>
+      <div className="vault-columns" aria-hidden>
+        <span>Service</span>
+        <span>Agent</span>
+        <span>Mailbox / login</span>
+        <span>Password</span>
+      </div>
       {entries.map((entry) => (
         <AccountRow
           key={entry.id}

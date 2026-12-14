@@ -33,6 +33,8 @@ import {
   Inbox,
   KeyRound,
   LayoutDashboard,
+  LayoutGrid,
+  List,
   LoaderCircle,
   Plus,
   Bot,
@@ -293,7 +295,22 @@ function WorkspaceLayout() {
             <b>{view === "Messages" ? "Inbox" : view}</b>
           </span>
           <AgentSetup />
-          <UserButton />
+          <UserButton
+            userProfileMode="modal"
+            userProfileProps={{
+              appearance: {
+                elements: {
+                  modalBackdrop: "account-backdrop",
+                  modalContent: "account-dialog",
+                  cardBox: "account-card",
+                  scrollBox: "account-panel",
+                  pageScrollBox: "account-settings",
+                  profilePageContent: "account-page",
+                  profileSection: "account-section",
+                },
+              },
+            }}
+          />
         </header>
         {plan === "cloud" && <CloudPlan />}
         {task && <TaskReview key={task} id={task} />}
@@ -408,6 +425,29 @@ function errorText(error: unknown) {
     ? error.message
     : "The request could not be completed.";
 }
+type Layout = "list" | "grid";
+
+function useCollectionLayout(view: Section) {
+  // Panel is keyed by section. Only the layout preference is stored locally.
+  const key = "eachid.layout." + view;
+  const [layout, setLayout] = useState<Layout>(() => {
+    try {
+      return localStorage.getItem(key) === "grid" ? "grid" : "list";
+    } catch {
+      return "list";
+    }
+  });
+  function changeLayout(next: Layout) {
+    setLayout(next);
+    try {
+      localStorage.setItem(key, next);
+    } catch {
+      // Private browsing can disable storage. Switching still works.
+    }
+  }
+  return { layout, changeLayout };
+}
+
 function Panel({
   view,
   prefix,
@@ -416,6 +456,7 @@ function Panel({
   prefix: UseQueryResult<{ prefix: string | null }>;
 }) {
   const client = useQueryClient();
+  const { layout, changeLayout } = useCollectionLayout(view);
   const { domain, create } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [modal, setModal] = useState<"create" | "settings" | null>(null);
@@ -571,7 +612,7 @@ function Panel({
               />
             </EditorFrame>
             <section className="ws-card ws-collection">
-              <div className="ws-card-heading">
+              <div className="ws-card-heading collection-heading">
                 <h2>{collectionTitles[view]}</h2>
                 {recordCount !== undefined && (
                   <span
@@ -581,6 +622,28 @@ function Panel({
                     {recordCount}
                   </span>
                 )}
+                <div
+                  className="layout-switch"
+                  role="group"
+                  aria-label={view + " layout"}
+                >
+                  {(["list", "grid"] as const).map((mode) => {
+                    const Icon = mode === "list" ? List : LayoutGrid;
+                    const label = mode === "list" ? "List view" : "Grid view";
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-label={label}
+                        title={label}
+                        aria-pressed={layout === mode}
+                        onClick={() => changeLayout(mode)}
+                      >
+                        <Icon size={16} aria-hidden />
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               {view !== "Domains" && (
                 <div className="collection-tools">
@@ -614,7 +677,7 @@ function Panel({
                   </p>
                 </div>
               )}
-              <div className="records">
+              <div className="records" data-layout={layout}>
                 {view === "Domains" && includedPrefix && (
                   <IncludedDomain
                     prefix={includedPrefix}

@@ -1,6 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
+// Paint real scrollbars in this layout suite, including in headless Chromium.
+test.use({
+  launchOptions: {
+    executablePath: process.env.CHROMIUM_PATH,
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  },
+});
 test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   page,
 }) => {
@@ -27,6 +34,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     icon: "gamepad",
   }));
   let read = false;
+  let reveals = 0;
   const exportsRequested: string[] = [];
   let checked = false;
   const msg = {
@@ -65,7 +73,44 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       });
     }
     if (path === "/v1/inbox-prefix") return json({ prefix: "demo" });
-    if (path === "/v1/domains") return json([]);
+    if (path === "/v1/domains")
+      return json(
+        ["example.test", "agents.example.test", "mail.example.test"].map(
+          (name, i) => ({
+            name,
+            id: "test" + i,
+            mailboxCount: i,
+            verifiedAt: msg.receivedAt,
+            routingVerifiedAt: msg.receivedAt,
+          }),
+        ),
+      );
+    if (path === "/v1/domains/test0/setup")
+      return json({
+        provider: { name: "DNS provider", settingsUrl: null },
+        record: {
+          type: "TXT",
+          name: "_eachid.example.test",
+          host: "_eachid",
+          value: "example",
+          present: true,
+        },
+        routing: {
+          status: "ready",
+          message: "Ready",
+          records: [],
+          currentMx: [],
+        },
+      });
+    if (path.startsWith("/v1/vault/agent")) {
+      expect(req.method()).toBe("GET");
+      reveals++;
+      if (path.endsWith("agent2")) return json({ value: "legacy-fixture" });
+      return json({
+        username: "demo-user",
+        password: path.endsWith("agent1") ? "test".repeat(90) : "demo-only-123",
+      });
+    }
     if (path === "/v1/inboxes/preferences")
       return json({
         domains: ["eachid.email"],
@@ -109,9 +154,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       return json({
         items: rows.map((a) => ({
           id: a.id,
-          identityId: a.id,
+          identityId: a.id === "agent2" ? null : a.id,
           label: "Account " + a.name,
-          mailbox: a,
+          mailbox: a.id === "agent2" ? null : a,
         })),
         total: filtered.length,
       });
@@ -130,9 +175,56 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await expect(page.locator(".agent-row")).toHaveCount(25);
   await expect(page.locator(".ws-content")).toHaveJSProperty("offsetLeft", 232);
   await capture("agents");
+  const scrollbar = (el: Element) => ({
+    arrow: getComputedStyle(el, "::-webkit-scrollbar-button").display,
+    color: getComputedStyle(el, "::-webkit-scrollbar-thumb").backgroundColor,
+    width: getComputedStyle(el, "::-webkit-scrollbar").width,
+    native: getComputedStyle(el).scrollbarWidth,
+  });
+  const minimal = {
+    arrow: "none",
+    color: "rgb(166, 220, 49)",
+    width: "8px",
+    native: "auto",
+  };
+  expect(
+    await page.evaluate(
+      () => innerWidth - document.documentElement.clientWidth,
+    ),
+  ).toBe(8);
+  expect(await page.locator("html").evaluate(scrollbar)).toEqual(minimal);
+  await page.getByRole("button", { name: "Manage account" }).click();
+  for (const [width, height] of [
+    [1280, 800],
+    [360, 640],
+    [760, 360],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByRole("dialog")).toHaveCSS("height", height + "px");
+    await expect(page.locator(".account-card")).toHaveCSS(
+      "width",
+      width + "px",
+    );
+    await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
+    expect(
+      await page
+        .locator(".account-settings")
+        .evaluate((el) => el.scrollHeight - el.clientHeight),
+    ).toBe(0);
+  }
+  await page.getByRole("button", { name: "Close modal" }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const layout = (name: string) =>
+    page.getByRole("button", { name: name + " view", exact: true });
+  await layout("Grid").click();
+  await expect(layout("Grid")).toHaveAttribute("aria-pressed", "true");
+  await capture("agents-grid");
   await expect(page.getByRole("link", { name: "Browser" })).toHaveCount(0);
   await page.getByRole("button", { name: "Next page" }).first().click();
   await expect(page.locator(".agent-row").first()).toContainText("Agent 25");
+  await layout("List").click();
+  await expect(page.locator(".agent-row").first()).toContainText("Agent 25");
+  await layout("Grid").click();
   await page
     .getByRole("searchbox", { name: "Search agents" })
     .fill("agent1249");
@@ -169,6 +261,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     )
     .toEqual(["picker-items"]);
   await capture("picker-scroll");
+  expect(await page.locator(".picker-items").evaluate(scrollbar)).toEqual(
+    minimal,
+  );
   await page.setViewportSize({ width: 1280, height: 850 });
   await page
     .getByRole("searchbox", { name: "Search agents" })
@@ -178,7 +273,50 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Vault", exact: true }).click();
   await expect(page.locator(".vault-row")).toHaveCount(25);
+  await expect(layout("List")).toHaveAttribute("aria-pressed", "true");
   await capture("vault");
+  const first = page.locator(".vault-row").first();
+  const reveal = first.getByRole("button", { name: "Show login" });
+  const rowHeight = await first.evaluate((el) => el.clientHeight);
+  expect(rowHeight).toBeLessThan(60);
+  expect(reveals).toBe(0);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (s: string) => {
+          if (s !== "demo-user" && s !== "demo-only-123")
+            throw Error("Unexpected clipboard data");
+          document.body.dataset.copied =
+            s === "demo-user" ? "username" : "password";
+        },
+      },
+    });
+  });
+  await reveal.click();
+  await expect(first.getByText("demo-only-123")).toBeVisible();
+  await expect(first.getByText("demo-user")).toBeVisible();
+  expect(await first.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(
+    rowHeight + 1,
+  );
+  await capture("vault-revealed");
+  await layout("Grid").click();
+  await expect(first.getByText("demo-only-123")).toBeVisible();
+  await capture("vault-grid");
+  expect(reveals).toBe(1);
+  for (const field of ["username", "password"]) {
+    await first.getByRole("button", { name: "Copy " + field }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-copied", field);
+  }
+  await first.getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByText("demo-only-123")).toHaveCount(0);
+  await page.getByRole("button", { name: "Reveal secret" }).click();
+  await expect(page.getByText("legacy-fixture")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Remove Account Agent 2 from Vault" })
+    .click();
+  await expect(page.getByText("legacy-fixture")).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await layout("List").click();
   await page
     .getByRole("searchbox", { name: "Search accounts" })
     .fill("agent1249");
@@ -230,7 +368,22 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     "agent1248",
   );
   await page.getByRole("button", { name: "Close editor" }).click();
-  for (const view of ["Vault", "Agents", "Inbox"]) {
+  await page.getByRole("link", { name: "Domains", exact: true }).click();
+  await expect(page.locator(".domain-row")).toHaveCount(4);
+  await layout("Grid").click();
+  await capture("domains-grid");
+  const dnsButton = page
+    .locator("#domain-test0")
+    .getByRole("button", { name: "DNS setup" });
+  await dnsButton.click();
+  await expect(
+    page.getByRole("table", { name: "Required DNS records" }),
+  ).toBeVisible();
+  await layout("List").click();
+  await expect(dnsButton).toHaveAttribute("aria-expanded", "true");
+  await dnsButton.click();
+  await layout("Grid").click();
+  for (const view of ["Vault", "Agents", "Domains", "Inbox"]) {
     await page.setViewportSize({ width: 360, height: 780 });
     await page.getByRole("link", { name: view, exact: true }).click();
     await expect(
@@ -238,11 +391,29 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     ).toBeVisible();
     await capture("mobile-" + view);
     if (view === "Vault") {
+      await expect(layout("List")).toHaveAttribute("aria-pressed", "true");
+      await reveal.click();
+      await expect(first.getByText("demo-only-123")).toBeVisible();
+      await capture("mobile-vault-login");
+      await layout("Grid").click();
+      await capture("mobile-vault-grid");
+      await first.getByRole("button", { name: "Hide" }).click();
+      const long = page.locator(".vault-row").nth(1);
+      await long.getByRole("button", { name: "Show login" }).click();
+      await expect(long.locator(".vault-secret code")).toHaveText(
+        "test".repeat(90),
+      );
+      expect(
+        await long.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await long.getByRole("button", { name: "Hide" }).click();
       await exportButton.click();
       await expect(dialog.getByRole("checkbox")).toBeInViewport();
       await capture("mobile-vault-export");
       await page.keyboard.press("Escape");
     }
+    if (view === "Agents" || view === "Domains")
+      await expect(layout("Grid")).toHaveAttribute("aria-pressed", "true");
     expect(
       await page.evaluate(
         () =>

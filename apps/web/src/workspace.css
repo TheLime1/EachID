@@ -4,6 +4,63 @@ html:has(.ws-shell) {
   scrollbar-gutter: stable;
 }
 
+/* Scope the full-screen treatment to Manage account. Clerk's sign-in
+   and re-verification dialogs retain their own sizing and focus traps. */
+html:has(.account-backdrop),
+body:has(.account-backdrop) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.account-backdrop,
+.account-backdrop .account-dialog,
+.account-dialog .account-card {
+  width: 100% !important;
+  max-width: none !important;
+  height: 100dvh !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+}
+.account-backdrop .account-dialog > div {
+  width: 100%;
+  min-width: 0;
+}
+.account-dialog .account-card {
+  background: #0c0d0f;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
+}
+.account-card .account-panel {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+}
+.account-card .account-settings {
+  min-height: 0;
+  scrollbar-gutter: auto;
+  overscroll-behavior: contain;
+  /* Only exceptionally long lists or forms need to scroll. */
+  overflow: hidden auto;
+}
+.account-card .account-page {
+  width: min(100%, 960px);
+  margin-inline: auto;
+  padding: clamp(18px, 4dvh, 46px) clamp(18px, 5vw, 62px);
+}
+.account-card .account-section {
+  padding-block: clamp(8px, 1.5dvh, 16px);
+}
+@media (max-width: 768px) {
+  .account-card .account-panel { border-width: 1px 0 0; }
+  .account-card .account-page { padding: 14px 18px; }
+  .account-card .account-section { padding-block: 8px; gap: 4px; }
+}
+
 .workspace-gate,
 .ws-shell {
   color-scheme: dark;
@@ -613,59 +670,6 @@ html:has(.ws-shell) {
   }
 }
 
-.vault-row .vault-heading,
-.vault-actions, .ws-card .vault-search {
-  display:flex;
-  align-items:center;
-  gap:10px;
-  flex-wrap:wrap;
-}
-.vault-heading h3 {margin-right:auto}
-.vault-row .ws-address {margin:6px 0 12px}
-.vault-search {
-  background:var(--bg);
-  border:1px solid #383b42;
-  border-radius:7px;
-  padding:10px 12px;
-  color:var(--muted);
-  margin-bottom:20px;
-}
-.vault-search input {
-  color:var(--ink);
-  flex:1;
-  min-width:0;
-  font-size:14px;
-}
-.vault-search:focus-within {border-color:var(--lime)}
-.vault-search input:focus-visible {outline:0}
-.vault-details {
-  border:1px solid var(--line);
-  border-radius:8px;
-  background:var(--bg);
-  padding:14px;
-  display:grid;
-  gap:5px;
-  margin-bottom:12px;
-}
-.vault-details code {white-space:pre-wrap;user-select:all}
-.vault-details :is(span,small) {color:var(--muted);font-size:12px}
-.vault-details code+span,.vault-details small {margin-top:8px}
-.vault-actions button {
-  display:inline-flex;
-  align-items:center;
-  min-height:38px;
-  justify-content:center;
-  gap:7px;
-  padding:8px 11px;
-  background:var(--hover);
-  color:var(--ink);
-  border:1px solid var(--line);
-  border-radius:7px;
-  font-size:13px;
-}
-.vault-actions button:hover {color:var(--lime);border-color:currentColor}
-.vault-actions .vault-remove {margin-left:auto;background:none;color:var(--muted)}
-.vault-actions .vault-remove:hover {color:#ff9890}
 .ws-domains .ws-sections {grid-template-columns:minmax(0,1fr)}
 .ws-domains .ws-editor {
   display:grid;

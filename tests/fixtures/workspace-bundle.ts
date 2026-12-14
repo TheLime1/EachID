@@ -16,18 +16,41 @@ const result = await Bun.build({
     {
       name: "workspace-test",
       setup(builder) {
+        const clerkFixture = resolve("apps/web/src/mock-clerk.jsx");
         builder.onResolve({ filter: /^@clerk\/react$/ }, () => ({
-          path: "mock-clerk",
-          namespace: "mock",
+          path: clerkFixture,
         }));
-        builder.onLoad({ filter: /.*/, namespace: "mock" }, () => ({
-          loader: "js",
+        builder.onLoad({ filter: /mock-clerk\.jsx$/ }, () => ({
+          loader: "jsx",
           contents: `
       export const useAuth=()=>({isLoaded:true,isSignedIn:true,userId:"fixture",getToken:async()=>"fixture"});
       export const useUser=()=>({user:{externalAccounts:[]}});
       export const useReverification=fn=>fn;
       export const ClerkProvider=({children})=>children;
-      export const SignIn=()=>null,UserButton=()=>null;
+      export const SignIn=()=>null;
+      import {useState} from "react";
+      import {createPortal} from "react-dom";
+      export function UserButton({userProfileProps}) {
+        const [open,setOpen] = useState(false);
+        const el = userProfileProps.appearance.elements;
+        return <><button onClick={()=>setOpen(true)} aria-label="Manage account">A</button>
+          {open && createPortal(
+            <div className={el.modalBackdrop} style={{position:"fixed",inset:0,overflow:"auto",zIndex:100}}>
+              <div role="dialog" className={el.modalContent} style={{height:704}}>
+                <div><div className={el.cardBox} style={{display:"flex",height:704,width:880}}>
+                  <div className={el.scrollBox} style={{flex:1}}>
+                    <div className={el.pageScrollBox} style={{height:"100%"}}>
+                      <div className={el.profilePageContent}>
+                        <button onClick={()=>setOpen(false)}>Close modal</button>
+                        <div className={el.profileSection}>Account settings</div>
+                      </div>
+                    </div>
+                  </div>
+                </div></div>
+              </div>
+            </div>, document.body)}
+        </>;
+      }
     `,
         }));
         builder.onResolve({ filter: /\?(url|raw)$/ }, () => ({
