@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serverCard } from "@eachid/contracts/mcp";
+import release from "../../skills/releases.json";
 
 import { articlePath, blogDescription, posts, site } from "./blog-posts.ts";
 import { articleMarkdown, blogMarkdown } from "./blog-markdown.ts";
@@ -91,9 +92,17 @@ export function generateDiscoveryAssets() {
     JSON.stringify(serverCard, null, 2) + "\n",
   );
   const directory = join(wellKnown, "agent-skills");
-  const published = ["eachid", "eachid-accounts"].map((name) => {
+  const published = ["eachid", "eachid-accounts"].map((name, i) => {
     const skill = readFileSync(new URL("../../skills/" + name + "/SKILL.md", import.meta.url));
     const markdown = skill.toString("utf8");
+    const digest = "sha256:" + createHash("sha256").update(skill).digest("hex");
+    const record = release.skills[i];
+    if (record?.name !== name || record.topic !== (i ? "accounts" : "skill") ||
+        record.digest !== digest || !markdown.startsWith(
+          '---\nname: ' + name + '\nmetadata:\n  version: "' + release.version + '"\n'
+        )) {
+      throw new Error('Unreleased skill changes. Run bun skills/release.ts <version> "<summary>"');
+    }
     const description = /^description: (.+)$/m.exec(markdown)?.[1]?.trim();
     if (!description || /^name: (.+)$/m.exec(markdown)?.[1]?.trim() !== name)
       throw new Error("Invalid skill frontmatter for " + name);
@@ -104,10 +113,11 @@ export function generateDiscoveryAssets() {
       type: "skill-md",
       description,
       url: "/.well-known/agent-skills/" + name + "/SKILL.md",
-      digest: "sha256:" + createHash("sha256").update(skill).digest("hex"),
+      digest,
     };
     return { entry, markdown };
   });
+  writeFileSync(join(directory, "versions.json"), JSON.stringify(release, null, 2) + "\n");
   const index = {
     $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
     skills: published.map(({ entry }) => entry),

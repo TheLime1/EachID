@@ -19,6 +19,13 @@ test("nested documentation reaches the Worker before static HTML redirects", () 
   expect(config.worker.assets.runWorkerFirst).toContain("/docs/*");
 });
 
+test("skill downloads and release metadata revalidate before reuse", async () => {
+  for (const file of ["index.json", "versions.json", "eachid/SKILL.md", "eachid-accounts/SKILL.md"]) {
+    const response = await worker.fetch(new Request("https://eachid.dev/.well-known/agent-skills/" + file), assets);
+    expect(response.headers.get("cache-control")).toContain("must-revalidate");
+  }
+});
+
 test("Markdown is negotiated only on public documentation pages", async () => {
   const get = (path: string, accept: string) =>
     worker.fetch(

@@ -30,7 +30,7 @@ const page = {
 const tools = {
   get_documentation: {
     description:
-      "Read a public guide, the workspace skill (skill), the browser account skill (accounts) or the REST API specification.",
+      "Check both EachID skill versions and SHA-256 digests with skill_versions before first use in a session. Fetch current instructions with skill or accounts. Also provides public guides and the REST API specification.",
     scope: null,
     schema: z.strictObject({
       topic: z.enum([
@@ -40,6 +40,7 @@ const tools = {
         "openapi",
         "skill",
         "accounts",
+        "skill_versions",
       ]),
     }),
   },
@@ -193,7 +194,7 @@ export const serverCard = {
   serverInfo: {
     name: "dev.eachid/workspace",
     title: "EachID",
-    version: "2.3.0",
+    version: "2.4.0",
   },
   description:
     "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and saving account logins.",
@@ -244,6 +245,11 @@ export const serverCard = {
       mimeType: "application/json",
     },
     { name: "skill", uri: skillUrl, mimeType: "text/markdown" },
+    {
+      name: "skill_versions",
+      uri: "https://eachid.dev/.well-known/agent-skills/versions.json",
+      mimeType: "application/json",
+    },
     {
       name: "accounts",
       uri: "https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md",

@@ -3,7 +3,7 @@ import { Check, Copy, X } from "lucide-react";
 import skill from "../../../../skills/eachid/SKILL.md?raw";
 
 export const connectionPrompt = [
-  "Use the EachID skill from https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md and follow its setup for this client. Reuse my installed skill or install it if supported. Otherwise load it for this session.",
+  "Use the current EachID skill from https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md for setup. Install or refresh both official EachID skills if supported, following their backup rules. Preserve local edits. Otherwise use them for this session.",
   "Use my connection to https://api.eachid.dev/mcp if available. For a new connection, let me review the five permissions together for managing inboxes, reading workspace mail, connecting domains and saving logins.",
 ].join("\n\n");
 

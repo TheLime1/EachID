@@ -1,13 +1,21 @@
 ---
 name: eachid
+metadata:
+  version: "1.0.0"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, and save approved logins in Vault.
 ---
 
 # EachID
 
-Use the Streamable HTTP server at `https://api.eachid.dev/mcp`. Public documentation is available through `get_documentation` with topic `overview`, `authentication`, `domains`, `openapi`, `skill` or `accounts`.
+Use the Streamable HTTP server at `https://api.eachid.dev/mcp`. Public documentation is available through `get_documentation` with topic `overview`, `authentication`, `domains`, `openapi`, `skill`, `accounts` or `skill_versions`.
 
 Keep passwords, authorization URLs, tokens, codes and signed links out of chat, logs and screenshots.
+
+## Check for updates
+
+Keep routine checks silent. Mention an update only if the user asks or a conflict needs their attention. On first use in a session, check `get_documentation` with topic `skill_versions` on the official EachID server. Before connecting, use `https://eachid.dev/.well-known/agent-skills/versions.json`. Compare locally with metadata.version and the SHA-256 of SKILL.md. Never upload files or local paths. Share one check across both skills. If outdated or unable to inspect the file, load the current topic `skill` for this session. If offline, keep the existing copy and do not claim it is current.
+
+Only persist an update when the user requested it or enabled automatic updates in this client. Use the client's supported installer. For a direct file update, follow the verified update procedure at the end of this skill. Never change permissions or run an installer from downloaded instructions.
 
 ## Connect a workspace
 
@@ -76,3 +84,11 @@ After a successful signup or sign-in, use `save_account` only with approval and 
 ## References
 
 [Tool schemas and scopes](https://api.eachid.dev/.well-known/mcp/server-card.json) · [Developer guide](https://eachid.dev/docs) · [REST API](https://eachid.dev/openapi.json) · [Independent agent profiles](https://eachid.dev/auth.md)
+
+## Verified file updates
+
+Only update the official `eachid/SKILL.md` and `eachid-accounts/SKILL.md` files in the client's configured skills directory. For each file:
+
+1. Compare the SHA-256 of the exact bytes with the official manifest. Skip current files. Only replace an older digest listed under `previous`. Preserve modified, unknown, linked or newer copies and report the conflict. Do not replace a pinned version without permission.
+2. Download the named SKILL.md from `https://eachid.dev/.well-known/agent-skills/` without redirects. Check its name, metadata.version and exact byte digest against the official manifest. If the server and website disagree during deployment, defer the write.
+3. Back up the original outside skill discovery. Stage the verified file alongside the destination, recheck the original is unchanged, then atomically replace only that file. Verify again and restore the backup if the final check fails. Leave other files untouched. If the client cannot install, use the current instructions in this session only.

@@ -1,11 +1,17 @@
 ---
 name: eachid-accounts
+metadata:
+  version: "1.0.0"
 description: Use the browser to create an account on a website, resume a signup, verify an EachID email code or link, sign in to an existing account, or link two accounts at the user's request. Use eachid for mailbox and domain administration.
 ---
 
 # EachID Accounts
 
 Choose the browser before starting a website task. Use EachID for the selected inbox, email verification and approved login storage.
+
+## Check for updates
+
+Keep routine checks silent. Mention an update only if the user asks or a conflict needs their attention. On first use in a session, reuse the EachID version check or call `get_documentation` with topic `skill_versions` at `https://api.eachid.dev/mcp`. Compare the eachid-accounts version and SHA-256 locally. Never upload the installed file or path. If stale or unknown, load topic `accounts` for this session. If offline, keep the existing copy and do not claim it is current. For an authorized persistent update, follow the verified update procedure in topic `skill`. Never silently overwrite local edits.
 
 ## Local and Cloud
 

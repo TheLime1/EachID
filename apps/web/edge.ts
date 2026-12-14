@@ -307,6 +307,8 @@ export default {
       );
     }
     if (!origin.ok) return response;
+    if (path.startsWith("/.well-known/agent-skills/"))
+      headers.set("Cache-Control", "public, no-cache, must-revalidate");
     const isMarkdown = markdown || path.endsWith(".md");
     if (
       page ||

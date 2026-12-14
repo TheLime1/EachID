@@ -4,6 +4,8 @@
 
 ## Start here
 
+- [Skill releases](https://eachid.dev/.well-known/agent-skills/versions.json) — Check version and SHA-256 once per session via get_documentation with topic skill_versions. Fetch current instructions with topic skill or accounts.
+
 - [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) — Connect one hosted MCP server, approve workspace access, and verify the connection.
 - [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md) — Create, verify, sign in to or link website accounts in a browser.
 - [Local or Cloud](https://eachid.dev/docs#local-or-cloud) — Use the local browser by default. Request Cloud only on explicit instruction and wait for private approval.

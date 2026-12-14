@@ -13,6 +13,8 @@ test("published skill digest matches the downloadable artifact", async ({
   const index = await request.get("/.well-known/agent-skills/index.json");
   expect(index.ok()).toBe(true);
   const { skills } = await index.json();
+  const release = await (await request.get("/.well-known/agent-skills/versions.json")).json();
+  expect(release.version).toMatch(/^\d+\.\d+\.\d+$/);
   expect(skills.map((item: { name: string }) => item.name)).toEqual(["eachid", "eachid-accounts"]);
   const card = await (await request.get("/.well-known/mcp/server-card.json")).json();
   const combined = await (await request.get("/llms-full.txt")).text();
@@ -20,8 +22,11 @@ test("published skill digest matches the downloadable artifact", async ({
     const artifact = await request.get(skill.url);
     expect(artifact.ok()).toBe(true);
     expect(skill.digest).toBe("sha256:" + createHash("sha256").update(await artifact.body()).digest("hex"));
+    expect(release.skills).toContainEqual(expect.objectContaining({name: skill.name, digest: skill.digest}));
     const text = await artifact.text();
     expect(text).toContain("name: " + skill.name);
+    expect(text).toContain('version: "' + release.version + '"');
+    expect(text).toContain("skill_versions");
     expect(text).toContain("description: " + skill.description);
     expect(containsInternalDetails(text)).toBe(false);
     expect(combined).toContain(text.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, "").trim());
@@ -124,9 +129,12 @@ test("one copy action connects agents to the same server advertised by the skill
   const downloaded = await request.get(new URL(download!).pathname);
   expect(await downloaded.text()).toBe(skill);
   expect(prompt).toContain("list_identities");
+  expect(prompt).toContain("Preserve local edits");
+  expect(prompt).not.toMatch(/skill_versions|versions\.json|sha-?256/i);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(prompt).not.toContain("codex mcp login");
   await page.goto("/docs");
-  await page.getByRole("button", { name: "Copy skill" }).click();
+  await page.getByRole("button", { name: "Copy skill", exact: true }).click();
   await expect(page.getByText("Skill copied")).toBeVisible();
   expect(
     (await page.evaluate(() => navigator.clipboard.readText())).replaceAll(

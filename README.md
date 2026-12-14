@@ -102,6 +102,12 @@ The documentation agent fetches the public blog index using the [IETF draft](htt
 - [ ] Support password changes for accounts the agent owns, with the user's authorization and secure credential storage.
 - [ ] Add a forgotten-password flow when the password is lost or rejected. Confirm the intended service and account before requesting recovery. Keep passwords and reset tokens out of transcripts and logs.
 
+## Publishing skill updates
+
+Both SKILL.md files share one release. Edit their instructions, then run `bun skills/release.ts 1.0.1 "Describe the change"` with a higher semantic version. Commit the two files and `skills/releases.json` together. The build checks the version and SHA-256 of each file before publishing. The web manifest and the MCP `skill_versions` topic use the same release record. Use a new version for corrections, including reversions.
+
+The client checks the exact bytes locally. A known prior digest permits a backup and replacement only with user authorization. Unknown copies are preserved. The standard setup prompt remains the only entry point users need.
+
 ## Browser tasks and login benchmark
 
 `/benchmark` is public. Its form stays locked until an EachID agent requests an exercise. Use the returned exercise URL and ask the agent for results. Set inbox defaults under Agents. The default Local plan needs no provider keys. `provision_inboxes` returns one result per requested mailbox, with a maximum of 25 per API call. A swarm can make independent requests. Preserve the UUID across retries. Automatic naming is on by default.

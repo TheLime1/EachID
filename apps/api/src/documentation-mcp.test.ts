@@ -103,7 +103,7 @@ test("a remote MCP client discovers and reads every published document without a
     const { resources } = await client.listResources();
     expect(resources).toEqual(staticCard.resources);
     expect(resources.map(({ name }) => name).sort()).toEqual([
-      "accounts", "authentication", "domains", "openapi", "overview", "server-card", "skill",
+      "accounts", "authentication", "domains", "openapi", "overview", "server-card", "skill", "skill_versions",
     ]);
     const tool = staticCard.tools[0];
     for (const topic of mcpTools.get_documentation.schema.shape.topic.options) {
@@ -113,6 +113,18 @@ test("a remote MCP client discovers and reads every published document without a
       if (topic === "overview") expect(text).toContain(instructions!);
       expect(text.length).toBeGreaterThan(80);
       expect(containsInternalDetails(text)).toBe(false);
+      if (topic === "skill_versions") {
+        const release = JSON.parse(text);
+        expect(instructions).toContain("v" + release.version);
+        expect(release.skills.map((s: { topic: string }) => s.topic)).toEqual(["skill", "accounts"]);
+        for (const s of release.skills) {
+          const content = await client.callTool({name: tool.name, arguments: {topic: s.topic}});
+          const source = (content.content as {text: string}[])[0].text;
+          expect(source).toContain('  version: "' + release.version + '"');
+          expect(s.digest).toBe("sha256:" + new Bun.CryptoHasher("sha256").update(source).digest("hex"));
+          expect(s.previous).not.toContain(s.digest);
+        }
+      }
       if (topic === "skill") {
         expect(text.replaceAll("\r\n", "\n")).toContain(codexConfig);
         expect(text.match(/^codex mcp .*$/gm)).toEqual([codexLogin]);
