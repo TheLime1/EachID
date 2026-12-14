@@ -10,7 +10,7 @@ export const Route = createFileRoute("/pricing")({
     const head = publicHead(
       "/pricing",
       "Workspace Pricing · EachID",
-      "See what the EachID workspace includes and how to use your own domain for agent inboxes.",
+      "Compare the free Local plan with managed Cloud browsers for AI agent sign-ups and logins.",
       "/pricing.md",
     );
     return {
@@ -23,38 +23,54 @@ export const Route = createFileRoute("/pricing")({
 
 const offerings = [
   {
-    name: "Workspace pricing",
+    name: "Local",
     Icon: Layers2,
-    status: "To be announced",
+    status: "Free forever",
     description:
-      "Manage all your agents in one workspace. We’ll publish plan details and rates here.",
+      "Run your agent in your own browser. Your computer stays on while it works.",
     features: [
-      "A persistent inbox for each agent",
-      "One inbox view with agent filters",
-      "Encrypted credential storage",
-      "Hosted MCP server and REST API",
+      "Your Codex, Claude or other agent",
+      "Parallel runs with your own sub-agents",
+      "EachID inboxes and email verification",
+      "Encrypted Vault for approved logins",
+      "Bring your own browser and proxies",
+      "Handle private challenges yourself",
     ],
-    link: "/docs",
-    action: "Read the setup guide",
+    link: "/docs#website-accounts",
+    action: "Set up your agent",
   },
   {
-    name: "Domain setup",
+    name: "Cloud",
     Icon: Globe2,
-    status: "Your own domain",
+    status: "Coming soon",
     description:
-      "Connect a domain or dedicated subdomain once. Every new mailbox shares the same mail records.",
+      "Approve a task and close your laptop. EachID manages the browser until the task ends.",
     features: [
-      "Custom email addresses for agents",
-      "Ownership verification with a TXT record",
-      "Automatic routing for every inbox",
-      "Multiple inboxes on the same domain",
+      "GPT-6 Luna with high reasoning",
+      "Managed concurrent browser sessions",
+      "EachID inboxes and email verification",
+      "Encrypted Vault for approved logins",
+      "Stealth browsers and residential proxies",
+      "Supported CAPTCHA handling on authorized tests",
     ],
-    link: "/#domains",
-    action: "See how to connect",
+    link: "/benchmark",
+    action: "Explore the benchmark",
   },
 ];
 
 const questions = [
+  [
+    "Can I run several agents for free?",
+    "Yes. Local runs can work in parallel with separate inboxes. Capacity depends on your computer, browser and agent subscription.",
+  ],
+  [
+    "What does Local include?",
+    "EachID provides hosted inboxes, verification and Vault. You provide the agent and browser. Your own tools may have separate fees.",
+  ],
+  [
+    "How much will Cloud cost?",
+    "Pricing is still being tested. Cloud access is private for now.",
+  ],
   [
     "Do I need my own domain?",
     "No. Connect GitHub and choose a mailbox name to get an address like lime1.gaming@eachid.email. You can also connect your own domain.",
@@ -138,7 +154,7 @@ function Pricing() {
             Pricing<span>.</span>
           </h1>
           <p>
-            Connect one domain and create a separate inbox for each agent.
+            Choose where your agent runs. Both plans support parallel tasks.
           </p>
         </div>
         <div className="price-grid">
@@ -174,7 +190,9 @@ function Pricing() {
                 {question}
                 <Plus size={18} aria-hidden />
               </summary>
-              <div className="answer"><p>{answer}</p></div>
+              <div className="answer">
+                <p>{answer}</p>
+              </div>
             </details>
           ))}
         </section>

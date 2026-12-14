@@ -138,8 +138,8 @@ Review the client name and requested permissions before approving. A new connect
 
 | Permission | Tools |
 | --- | --- |
-| `inboxes:read` | `list_identities` |
-| `inboxes:write` | `create_agent`, `update_agent` |
+| `inboxes:read` | `list_identities`, `get_browser_task` |
+| `inboxes:write` | `create_agent`, `update_agent`, `provision_inboxes`, `request_browser_task`, `cancel_browser_task` |
 | `domains:write` | `prepare_domain`, `verify_domain` |
 | `vault:save` | `check_account_mailboxes`, `save_account` |
 | `mail:read` | `list_messages`, `search_messages`, `read_message`, `get_otp`, `get_verification_link` |
@@ -253,6 +253,10 @@ The API and MCP return text by default. Request `format=html` to include filtere
 Owners and administrators can permanently remove one message with the trash icon or `DELETE /v1/messages/{id}`. This keeps the mailbox connected. MCP has no delete permission.
 
 ### Website accounts
+
+[Run a login benchmark](/benchmark) with a local agent or a swarm. Use `provision_inboxes` with the service name, count and a unique idempotencyKey to allocate distinct numbered mailboxes. Specify names or addresses when needed. Choose the default domain and automatic naming in [Browser](/workspace?view=Browser).
+
+Call `request_browser_task` with mode local, task benchmark, identityId and a new idempotencyKey per run. Open each exercise URL in its own signed-in tab. Track each id with `get_browser_task` and stop one with `cancel_browser_task`. Cloud is private and requires separate approval in Browser.
 
 Use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md) with a browser-enabled assistant. Install it as `eachid-accounts` or load it through `get_documentation` with topic `accounts`. Open the service and choose a prompt below.
 

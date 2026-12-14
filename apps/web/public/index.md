@@ -21,6 +21,7 @@ For browser signup, email verification or account linking, use [EachID Accounts]
 
 - [Developer guide](https://eachid.dev/docs)
 - [Agent email guides and comparisons](https://eachid.dev/blog)
+- [AI agent login benchmark](https://eachid.dev/benchmark)
 - [Pricing](https://eachid.dev/pricing.md)
 - [Agent reference index](https://eachid.dev/llms.txt)
 - [OpenAPI specification](https://eachid.dev/openapi.json)

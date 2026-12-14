@@ -1,3 +1,4 @@
+import { browserRequest, provision } from "./browser.ts";
 import { z } from "zod";
 import { accountInput, inboxColors } from "./index.ts";
 
@@ -81,13 +82,40 @@ const tools = {
     scope: "mail:read",
     schema: message,
   },
+  provision_inboxes: {
+    description:
+      "Create numbered inboxes for an authorized task, including the first one. Give count, optional exact names/addresses and a stable UUID. If choose_domain is returned ask once and resubmit with domain and remember=true.",
+    scope: "inboxes:write",
+    schema: provision,
+  },
+  request_browser_task: {
+    description:
+      "Request one benchmark exercise or propose an authorized Cloud signup or signin for one mailbox and public HTTPS site. Cloud requires separate owner approval in the Browser workspace. Never supply credentials.",
+    scope: "inboxes:write",
+    schema: browserRequest,
+  },
+  get_browser_task: {
+    description: "Check a task you requested. Returns progress and costs only.",
+    scope: "inboxes:read",
+    schema: z.strictObject({ id: z.uuid() }),
+  },
+  cancel_browser_task: {
+    description: "Cancel a requested job in your workspace.",
+    scope: "inboxes:write",
+    schema: z.strictObject({ id: z.uuid() }),
+  },
   create_agent: {
     description:
       "Create a mailbox using the workspace's assigned GitHub prefix on eachid.email or a verified custom domain. Use letters, digits, dots, underscores or hyphens. Reuse the UUID on retries.",
     scope: "inboxes:write",
     schema: z.strictObject({
       name,
-      email: z.email().max(254).describe("Full address using your assigned GitHub prefix (username.mailbox@eachid.email) or a verified custom domain"),
+      email: z
+        .email()
+        .max(254)
+        .describe(
+          "Full address using your assigned GitHub prefix (username.mailbox@eachid.email) or a verified custom domain",
+        ),
       color: color.optional(),
       idempotencyKey: z.uuid(),
     }),
@@ -127,7 +155,8 @@ const tools = {
     schema: z.strictObject({ id: z.uuid() }),
   },
   submit_feedback: {
-    description: "Send feedback about EachID tools to the EachID team. Requires sign-in. Describe missing or broken behavior without including private messages, addresses, credentials or personal data.",
+    description:
+      "Send feedback about EachID tools to the EachID team. Requires sign-in. Describe missing or broken behavior without including private messages, addresses, credentials or personal data.",
     // Authenticated, with no workspace data access.
     scope: null,
     schema: z.strictObject({
@@ -180,7 +209,7 @@ export const serverCard = {
       inputSchema,
       annotations: {
         readOnlyHint: readOnly,
-        destructiveHint: name === "verify_domain" || name === "update_agent",
+        destructiveHint: name === "cancel_browser_task" || name === "verify_domain" || name === "update_agent",
         idempotentHint: name !== "verify_domain" && name !== "submit_feedback",
         openWorldHint: tool.scope === "domains:write" || name === "submit_feedback",
       },

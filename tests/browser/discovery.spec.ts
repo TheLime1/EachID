@@ -33,7 +33,7 @@ test("public guides and discovery downloads contain only customer material", asy
   request,
 }) => {
   for (const path of [
-    "/docs", "/developer.md", "/docs/api", "/api.md", "/auth.md", "/index.md", "/pricing.md",
+    "/docs", "/developer.md", "/docs/api", "/api.md", "/auth.md", "/index.md", "/pricing.md", "/benchmark.md",
     "/llms.txt", "/llms-full.txt", "/openapi.json", "/.well-known/ard.json",
     "/.well-known/ai-catalog.json", "/.well-known/agent-card.json",
     "/.well-known/agent-skills/index.json", "/.well-known/agent-skills/eachid/SKILL.md",
@@ -211,6 +211,7 @@ test("public pages link to readable content and the workspace opts out of indexi
     ["/docs", "/developer.md"],
     ["/docs/api", "/api.md"],
     ["/pricing", "/pricing.md"],
+    ["/benchmark", "/benchmark.md"],
   ]) {
     await page.goto(path);
     await expect(

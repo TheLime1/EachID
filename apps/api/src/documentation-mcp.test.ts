@@ -92,12 +92,12 @@ test("a remote MCP client discovers and reads every published document without a
     const { tools } = await client.listTools();
     expect<unknown>(tools).toEqual(staticCard.tools);
     expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort()).toEqual([
-      "create_agent", "prepare_domain", "save_account", "submit_feedback", "update_agent", "verify_domain",
+      "cancel_browser_task", "create_agent", "prepare_domain", "provision_inboxes", "request_browser_task", "save_account", "submit_feedback", "update_agent", "verify_domain",
     ]);
     expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
-      "check_account_mailboxes", "create_agent", "get_documentation", "get_otp", "get_verification_link",
-      "list_identities", "list_messages", "prepare_domain", "read_message",
+      "cancel_browser_task", "check_account_mailboxes", "create_agent", "get_browser_task", "get_documentation", "get_otp", "get_verification_link",
+      "list_identities", "list_messages", "prepare_domain", "provision_inboxes", "read_message", "request_browser_task",
       "save_account", "search_messages", "submit_feedback", "update_agent", "verify_domain",
     ]);
     const { resources } = await client.listResources();

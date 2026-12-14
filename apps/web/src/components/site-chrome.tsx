@@ -16,7 +16,7 @@ export function DashboardLink() {
 export function SiteHeader({
   current,
 }: {
-  current?: "Developers" | "Blog" | "Pricing";
+  current?: "Developers" | "Blog" | "Pricing" | "Benchmark";
 }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -52,6 +52,7 @@ export function SiteHeader({
         <div id="site-links" data-open={open} onClick={() => setOpen(false)}>
           <a href="/#platform">Platform</a>
           <a href="/#domains">Domains</a>
+          <a href="/benchmark" aria-current={current === "Benchmark" ? "page" : undefined}>Benchmark</a>
           <a
             href="/pricing"
             aria-current={current === "Pricing" ? "page" : undefined}
@@ -82,6 +83,7 @@ export function SiteFooter() {
         <a href="/#domains">Domains</a>
         <a href="/docs">Documentation</a>
         <a href="/blog">Blog</a>
+        <a href="/benchmark">Benchmark</a>
         <a href="/pricing">Pricing</a>
       </nav>
       <DashboardLink />

@@ -6,7 +6,7 @@ export default defineConfig({
     entrypoint: "./edge.ts",
     assets: {
       runWorkerFirst: [
-        "/", "/docs", "/docs/*", "/blog", "/blog/*", "/pricing", "/pricing/", "/workspace", "/workspace/*",
+        "/", "/docs", "/docs/*", "/blog", "/blog/*", "/pricing", "/pricing/", "/benchmark", "/benchmark/*", "/workspace", "/workspace/*",
         "/.well-known/*", "/*.md", "/llms.txt", "/llms-full.txt", "/openapi.json", "/v1/agent-profile",
       ],
     },

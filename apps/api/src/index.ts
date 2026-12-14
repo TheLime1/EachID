@@ -1,3 +1,5 @@
+import { providers } from "./cloud-provider";
+import { cloudConfig, worker } from "./cloud-worker";
 import { createClerkClient } from "@clerk/backend";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -33,27 +35,41 @@ const clerk = createClerkClient({
   publishableKey: required("CLERK_PUBLISHABLE_KEY"),
 });
 const db = drizzle(postgres(required("DATABASE_URL"), { max: 8 }), { schema });
+const kek = await importVaultKey(required("VAULT_KEK_BASE64"));
+const cloud = cloudConfig(process.env);
 const app = createApp({
+  cloudOwner: cloud?.owner,
+  viewer: cloud ? providers(cloud).viewer : undefined,
   db,
   githubUsername: async (userId) => {
     const user = await clerk.users.getUser(userId);
-    const github = user.externalAccounts.find(account =>
-      (account.provider === "oauth_github" || account.provider === "github") &&
-      account.verification?.status === "verified",
+    const github = user.externalAccounts.find(
+      (account) =>
+        (account.provider === "oauth_github" ||
+          account.provider === "github") &&
+        account.verification?.status === "verified",
     );
     return github?.username ?? null;
   },
   mcpAuth: {
-    ...clerkMcpAuth(clerk.idPOAuthAccessToken, required("CLERK_PUBLISHABLE_KEY"), process.env.MCP_RESOURCE_URL),
+    ...clerkMcpAuth(
+      clerk.idPOAuthAccessToken,
+      required("CLERK_PUBLISHABLE_KEY"),
+      process.env.MCP_RESOURCE_URL,
+    ),
     telemetry: { secretKey: required("CLERK_SECRET_KEY") },
   },
   origins,
   frontendOrigin: process.env.FRONTEND_ORIGIN?.replace(/\/$/, ""),
-  kek: await importVaultKey(required("VAULT_KEK_BASE64")),
+  kek,
   ingestSecret: required("EMAIL_INGEST_SECRET"),
-  entri: process.env.ENTRI_APPLICATION_ID && process.env.ENTRI_SECRET
-    ? { applicationId: process.env.ENTRI_APPLICATION_ID, secret: process.env.ENTRI_SECRET }
-    : undefined,
+  entri:
+    process.env.ENTRI_APPLICATION_ID && process.env.ENTRI_SECRET
+      ? {
+          applicationId: process.env.ENTRI_APPLICATION_ID,
+          secret: process.env.ENTRI_SECRET,
+        }
+      : undefined,
   authenticate: async (request) => {
     // Authenticate only the supplied bearer, never an ambient Clerk cookie.
     const bearerRequest = new Request(request.url, {
@@ -65,9 +81,12 @@ const app = createApp({
     });
     if (!state.isAuthenticated) return null;
     const auth = state.toAuth();
-    return auth?.userId ? { userId: auth.userId, orgId: auth.orgId, orgRole: auth.orgRole } : null;
+    return auth?.userId
+      ? { userId: auth.userId, orgId: auth.orgId, orgRole: auth.orgRole }
+      : null;
   },
 });
+if (cloud) worker(db, kek, cloud).start();
 export default {
   port: Number(process.env.PORT ?? 3100),
   hostname: "0.0.0.0",

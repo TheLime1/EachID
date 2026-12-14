@@ -1,0 +1,536 @@
+import { test, expect, describe, beforeAll, afterAll } from "bun:test";
+import { eq, inArray } from "drizzle-orm";
+import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { fileURLToPath } from "node:url";
+import { createApp } from "./app";
+import { importVaultKey } from "./crypto";
+import { worker, cloudConfig } from "./cloud-worker";
+import { providers, price } from "./cloud-provider";
+import { site } from "./browser";
+import { drive } from "./cloud-drive";
+import { chromium } from "playwright-core";
+import { summarize, type BrowserRun } from "@eachid/contracts/browser";
+import * as schema from "./schema";
+const {
+  browserJobs: jobs,
+  workspaces,
+  identities,
+  inboxPrefixes,
+  domains,
+} = schema;
+const uuid = () => crypto.randomUUID();
+const owner = "user_" + uuid();
+const config = {
+  owner,
+  browserKey: "fake",
+  openaiKey: "fake",
+  proxyCountry: "us",
+  testOrigins: [],
+  concurrency: 1,
+};
+
+test("feature switch, destination checks, and model accounting", () => {
+  expect(cloudConfig({})).toBeUndefined();
+  for (const input of [
+    "http://example.org",
+    "https://x@y.com",
+    "https://127.0.0.1",
+    "https://localhost",
+    "https://eachid.dev",
+    "https://example.org/?secret",
+  ])
+    expect(site(input)).toBeNull();
+  expect(site("https://example.org/signup")).toBe("https://example.org/signup");
+  expect(
+    price("verify", {
+      input_tokens: 10000,
+      input_tokens_details: { cached_tokens: 2000, cache_write_tokens: 1000 },
+      output_tokens: 2000,
+      output_tokens_details: { reasoning_tokens: 1800 },
+    }).usd,
+  ).toBeCloseTo(0.001845, 9);
+});
+test("only normalized actions reach the model, with standalone browser billing", async () => {
+  const calls: { url: string; body: any; method: string }[] = [];
+  const remote = uuid();
+  const p = providers(config, async (url, init) => {
+    calls.push({
+      url,
+      body: init.body ? JSON.parse(String(init.body)) : null,
+      method: init.method!,
+    });
+    if (url.endsWith("/responses"))
+      return Response.json({
+        usage: { input_tokens: 20, output_tokens: 12 },
+        output: [
+          { type: "message", content: [{ text: '{"action":"fill email"}' }] },
+        ],
+      });
+    if (init.method === "POST")
+      return Response.json({ id: remote, cdpUrl: "wss://example.invalid" });
+    return Response.json({
+      status: "stopped",
+      browserCost: "0.001",
+      proxyCost: ".003",
+      proxyUsedMb: "0.6",
+    });
+  });
+  const session = await p.start(uuid(), "signup", false);
+  expect(calls[0].body).toMatchObject({
+    enableRecording: false,
+    solveCaptchas: false,
+    proxyCountryCode: "us",
+  });
+  const result = await p.decide(
+    "signup",
+    ["fill email"],
+    new AbortController().signal,
+  );
+  expect(result.action).toBe("fill email");
+  expect(calls[1].body).toMatchObject({
+    model: "gpt-6-luna",
+    reasoning: { effort: "high" },
+    store: false,
+    input: JSON.stringify({ phase: "signup", controls: ["fill email"] }),
+  });
+  expect(await p.stop(session.id, "signup")).toMatchObject({
+    browser: 0.001,
+    proxy: 0.003,
+    pending: false,
+  });
+  expect(calls[2].body).toEqual({ action: "stop" });
+  expect(calls[3].method).toBe("GET");
+});
+const url = process.env.TEST_DATABASE_URL;
+describe.skipIf(!url)("isolated browser jobs", () => {
+  const client = postgres(url ?? "", { max: 5 }),
+    db = drizzle(client, { schema });
+  const prefix = "ben" + uuid().slice(0, 8),
+    other = "user_" + uuid();
+  let app: ReturnType<typeof createApp>, kek: CryptoKey;
+  const request = (
+    path: string,
+    body?: object,
+    token = owner,
+    method = body ? "POST" : "GET",
+  ) =>
+    app.request("/v1/" + path, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  const post = async (path: string, body?: object, token?: string) => {
+    const response = await request(path, body, token);
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const allocate = async () =>
+    (
+      await post("inboxes/provision", {
+        service: "Test",
+        idempotencyKey: uuid(),
+        domain: "eachid.email",
+      })
+    ).results[0];
+  const make = async (mode: string) => {
+    const box = await allocate();
+    return post("browser", {
+      identityId: box.id,
+      task: "benchmark",
+      mode,
+      idempotencyKey: uuid(),
+    });
+  };
+  const start = (j: BrowserRun) =>
+    post("browser/" + j.id + "/start", {
+      target: j.target,
+      task: j.task,
+      identityId: j.identityId,
+      approveVault: true,
+    });
+  beforeAll(async () => {
+    await migrate(db, {
+      migrationsFolder: fileURLToPath(
+        new URL("../migrations/", import.meta.url),
+      ),
+    });
+    kek = await importVaultKey(
+      Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
+        "base64",
+      ),
+    );
+    app = createApp({
+      db,
+      kek,
+      cloudOwner: owner,
+      viewer: async () => "https://viewer.invalid/private",
+      ingestSecret: uuid(),
+      origins: ["https://eachid.dev"],
+      githubUsername: async (id) => (id === owner ? prefix : null),
+      authenticate: async (r) => ({
+        userId: r.headers.get("Authorization")!.slice(7),
+        orgId: null,
+        orgRole: null,
+      }),
+      mcpAuth: {
+        resource: "https://api.eachid.dev/mcp",
+        issuer: "https://clerk.example.test",
+        verify: async (token) => ({
+          userId: token,
+          scopes: ["inboxes:write", "inboxes:read"],
+          clientId: "test-client",
+          id: "test-id",
+        }),
+      },
+    });
+  });
+  afterAll(async () => {
+    const owned = inArray(workspaces.clerkUserId, [owner, other]);
+    const ids = db.select({ id: workspaces.id }).from(workspaces).where(owned);
+    await db.delete(identities).where(inArray(identities.workspaceId, ids));
+    await db
+      .delete(inboxPrefixes)
+      .where(inArray(inboxPrefixes.workspaceId, ids));
+    await db.delete(domains).where(inArray(domains.workspaceId, ids));
+    await db.delete(workspaces).where(owned);
+    await client.end();
+  });
+  test("simultaneous allocations, explicit addresses, preferences and retry keys", async () => {
+    const provision = (key: string) =>
+      post("inboxes/provision", {
+        service: "Steam",
+        count: 2,
+        idempotencyKey: key,
+      });
+    const key = uuid();
+    const [a, b, retry] = await Promise.all([
+      provision(key),
+      provision(uuid()),
+      provision(key),
+    ]);
+    expect(a).toEqual(retry);
+    expect([...a.results, ...b.results].map((r) => r.email).sort()).toEqual(
+      [1, 2, 3, 4].map((i) => prefix + ".steam" + i + "@eachid.email"),
+    );
+    const w = a.results[0].workspaceId,
+      domain = uuid() + ".example.org";
+    await db.insert(domains).values({
+      workspaceId: w,
+      name: domain,
+      verifiedAt: new Date(),
+      routingVerifiedAt: new Date(),
+      challenge: uuid(),
+    });
+    expect((await provision(uuid())).needs).toBe("choose_domain");
+    const batch = await post("inboxes/provision", {
+      service: "Test",
+      domain,
+      remember: true,
+      names: ["Blue"],
+      addresses: ["ocean@" + domain],
+      idempotencyKey: uuid(),
+    });
+    expect(batch.results[0]).toMatchObject({
+      name: "Blue",
+      email: "ocean@" + domain,
+    });
+    expect((await provision(uuid())).results[0].email).toBe("steam1@" + domain);
+  });
+  test("no cross-workspace access or MCP billing authority", async () => {
+    const j = await make("cloud");
+    expect((await request("browser/" + j.id, undefined, other)).status).toBe(
+      404,
+    );
+    const args = {
+      task: j.task,
+      mode: "cloud",
+      identityId: j.identityId,
+      idempotencyKey: uuid(),
+    };
+    expect((await request("browser", args, other)).status).toBe(403);
+    const tool = async (name: string, token: string) =>
+      app.request("/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          Accept: "application/json, text/event-stream",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      });
+    expect(
+      (await (await tool("request_browser_task", other)).json()).result.isError,
+    ).toBe(true);
+    const result = await (await tool("request_browser_task", owner)).json();
+    expect(JSON.parse(result.result.content[0].text).status).toBe("pending");
+    expect(
+      (await (await tool("approve_browser_task", owner)).json()).error,
+    ).toBeDefined();
+    await post("browser/" + j.id + "/cancel", {});
+    expect(
+      (
+        await request("browser/" + j.id + "/start", {
+          target: j.target,
+          task: j.task,
+          identityId: j.identityId,
+          approveVault: true,
+        })
+      ).status,
+    ).toBe(409);
+  });
+  test("local registration and fresh login use isolated credentials and encrypted mail", async () => {
+    const j = await make("local"),
+      path = "exercise/" + j.id;
+    const { grant } = await start(j),
+      auth = { email: j.email, password: uuid() };
+    expect(
+      (await request(path, { phase: "signup", ...auth }, other)).status,
+    ).toBe(403);
+    expect(await post(path, { phase: "signup", ...auth }, grant)).toEqual({
+      phase: "verify",
+    });
+    const [mail] = await post("messages?inbox=" + j.identityId);
+    const content = await post("messages/" + mail.id);
+    const code = /code is (\d{6})/.exec(content.text)![1];
+    expect(JSON.stringify(mail)).not.toContain(code);
+    expect(await post(path, { phase: "verify", code }, grant)).toEqual({
+      phase: "logout",
+    });
+    expect((await request(path, { phase: "verify", code }, grant)).status).toBe(
+      409,
+    );
+    expect(await post(path, { phase: "logout" }, grant)).toEqual({
+      phase: "signin",
+    });
+    expect(
+      (await request(path, { phase: "signin", ...auth }, grant)).status,
+    ).toBe(410);
+    const fresh = await start(j);
+    expect(
+      (
+        await post(
+          path,
+          { phase: "signin", ...auth, password: uuid() },
+          fresh.grant,
+        )
+      ).error,
+    ).toBeDefined();
+    expect(await post(path, { phase: "signin", ...auth }, fresh.grant)).toEqual(
+      { phase: "complete" },
+    );
+    const view = await post("browser/" + j.id);
+    expect(view).toMatchObject({
+      status: "success",
+      phase: "complete",
+      retries: 1,
+    });
+    expect(Object.keys(view.timings).sort()).toEqual([
+      "logout",
+      "signin",
+      "signup",
+      "verify",
+    ]);
+    expect(JSON.stringify(view)).not.toContain(auth.password);
+    expect(view.grantHash).toBeUndefined();
+    expect(await post("vault")).toEqual([]);
+    const [record] = await db.select().from(jobs).where(eq(jobs.id, j.id));
+    expect(record.passwordHash).toBeNull();
+  });
+  test("expired grant cannot start or complete another step", async () => {
+    const j = await make("local"),
+      { grant } = await start(j);
+    await db
+      .update(jobs)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(jobs.id, j.id));
+    expect(
+      (
+        await request(
+          "exercise/" + j.id,
+          { phase: "signup", email: j.email, password: uuid() },
+          grant,
+        )
+      ).status,
+    ).toBe(410);
+    expect((await post("browser/" + j.id)).status).toBe("failed");
+  });
+  test.skipIf(!process.env.CHROMIUM_PATH)(
+    "two offline browser fixtures finish one metered journey with a fake model",
+    async () => {
+      const j = await make("cloud");
+      await start(j);
+      let opened = 0,
+        closed = 0;
+      const mock = providers(config, async (url, init) => {
+        if (url.endsWith("/responses")) {
+          const { controls } = JSON.parse(JSON.parse(String(init.body)).input);
+          return Response.json({
+            usage: { input_tokens: 100, output_tokens: 20 },
+            output: [
+              {
+                type: "message",
+                content: [{ text: JSON.stringify({ action: controls[0] }) }],
+              },
+            ],
+          });
+        }
+        if (init.method === "POST") {
+          opened++;
+          return Response.json({ id: uuid(), cdpUrl: "wss://fixture.invalid" });
+        }
+        if (init.method === "PATCH") closed++;
+        return Response.json({
+          status: "stopped",
+          browserCost: "0.001",
+          proxyCost: "0.004",
+          proxyUsedMb: "0.8",
+        });
+      });
+      const agent = worker(db, kek, config, mock, async (d) =>
+        drive(
+          {
+            ...d,
+            handoff: async () => {
+              throw Error("Unexpected handoff");
+            },
+          },
+          async () => {
+            const browser = await chromium.launch({
+              executablePath: process.env.CHROMIUM_PATH,
+            });
+            const page = await browser.newPage({ serviceWorkers: "block" });
+            // Intercept every page request. No provider, model, production app or Clerk traffic.
+            await page.route("**/*", async (route) => {
+              const u = new URL(route.request().url());
+              if (u.pathname === "/fixture") {
+                const { grant, body } = route.request().postDataJSON();
+                const response = await request("exercise/" + j.id, body, grant);
+                return route.fulfill({ json: await response.json() });
+              }
+              if (u.pathname !== "/benchmark/run") return route.abort();
+              return route.fulfill({
+                contentType: "text/html",
+                body: `<form></form><script>
+         const {grant,phase}=JSON.parse(sessionStorage.getItem('exercise:'+new URLSearchParams(location.search).get('id')));
+         const form=document.querySelector('form');
+         function render(step){
+           const label={signup:'Create account',verify:'Verify email',logout:'Sign out',signin:'Sign in'}[step];
+           form.innerHTML=(step==='verify'?'<input name="code" autocomplete="one-time-code">':step==='logout'?'':'<input type="email" name="email"><input type="password" name="password">')+'<button>'+label+'</button>';
+           form.onsubmit=async event=>{
+            event.preventDefault();
+            const body={phase:step,...Object.fromEntries(new FormData(form))};
+            const res=await fetch('/fixture',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({grant,body})});
+            render((await res.json()).phase)
+           }
+         }
+         render(phase);
+        </script>`,
+              });
+            });
+            return browser;
+          },
+        ),
+      );
+      await agent.processJob((await agent.claim())!);
+      const view = await post("browser/" + j.id);
+      expect(view.status).toBe("success");
+      expect([opened, closed]).toEqual([2, 2]);
+      expect(view.meter.calls).toHaveLength(9);
+      expect(summarize([view]).perLogin).toBeCloseTo(0.01018, 7);
+    },
+    30000,
+  );
+  test("private handoff is owner-only, resumes on explicit action and closes on cancellation", async () => {
+    const j = await make("cloud");
+    await start(j);
+    let closed = 0;
+    const mock = providers(config, async (_url, init) => {
+      if (init.method === "POST")
+        return Response.json({ id: uuid(), cdpUrl: "wss://example.invalid" });
+      if (init.method === "PATCH") closed++;
+      return Response.json({
+        status: "stopped",
+        browserCost: ".001",
+        proxyCost: "0",
+        proxyUsedMb: "0",
+      });
+    });
+    const path = "browser/" + j.id;
+    const agent = worker(db, kek, config, mock, async (d) =>
+      d.session("signup", async () => {
+        const wait = d.handoff("Complete private challenge");
+        for (let i = 0; i < 30; i++) {
+          if ((await post(path)).status === "paused") break;
+          await Bun.sleep(10);
+        }
+        expect(
+          (await request(path + "/handoff", { resume: false }, other)).status,
+        ).toBe(403);
+        expect(await post(path + "/handoff", { resume: false })).toEqual({
+          url: "https://viewer.invalid/private",
+        });
+        expect(JSON.stringify(await post(path))).not.toContain(
+          "viewer.invalid",
+        );
+        await post(path + "/handoff", { resume: true });
+        await wait;
+        await post(path + "/cancel", {});
+      }),
+    );
+    await agent.processJob((await agent.claim())!);
+    expect((await post(path)).status).toBe("cancelled");
+    expect(closed).toBe(1);
+  });
+  test("leases bound concurrency, failures close sessions and interrupted jobs never resubmit", async () => {
+    const a = await make("cloud"),
+      b = await make("cloud");
+    await start(a);
+    await start(b);
+    let stops = 0;
+    const mock = providers(config, async (_url, init) => {
+      if (init.method === "POST")
+        return Response.json({ id: uuid(), cdpUrl: "wss://example.invalid" });
+      if (init.method === "PATCH") stops++;
+      return Response.json({
+        status: "stopped",
+        browserCost: "0.001",
+        proxyCost: "0.004",
+        proxyUsedMb: "0.8",
+      });
+    });
+    const w = worker(db, kek, config, mock, async (d) =>
+      d.session("signup", async () => {
+        throw Error("sensitive provider text");
+      }),
+    );
+    const claimed = await w.claim();
+    expect(claimed?.id).toBe(a.id);
+    expect(await w.claim()).toBeUndefined();
+    await w.processJob(claimed!);
+    expect(stops).toBe(1);
+    const failed = await post("browser/" + a.id);
+    expect(failed.status).toBe("failed");
+    expect(JSON.stringify(failed)).not.toContain("sensitive provider text");
+    expect(summarize([failed, { ...failed, status: "success" }])).toMatchObject(
+      { wasted: 0.005, perLogin: 0.01 },
+    );
+    expect((await w.claim())?.id).toBe(b.id);
+    await db
+      .update(jobs)
+      .set({ leaseUntil: new Date(0) })
+      .where(eq(jobs.id, b.id));
+    await w.recover();
+    expect((await post("browser/" + b.id)).reason).toBe("Interrupted worker");
+    expect(await w.claim()).toBeUndefined();
+  });
+});

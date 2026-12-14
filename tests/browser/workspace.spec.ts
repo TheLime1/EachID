@@ -73,9 +73,9 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
-  await expect(page.getByText("Your own domain", { exact: true })).toBeVisible();
-  await expect(page.getByText("To be announced")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Read the setup guide" })).toHaveAttribute("href", "/docs");
+  await expect(page.getByText("Free forever", { exact: true })).toBeVisible();
+  await expect(page.getByText("Coming soon")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Set up your agent" })).toHaveAttribute("href", "/docs#website-accounts");
   await page.getByText("Do I need my own domain?").click();
   await expect(page.getByText(/lime1.gaming@eachid\.email/)).toBeVisible();
   await page.keyboard.press("Enter");
@@ -83,7 +83,12 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );
-  await page.getByRole("link", { name: "See how to connect" }).click();
+  await page.getByRole("link", { name: "Explore the benchmark" }).click();
+  await expect(page).toHaveURL(/\/benchmark$/);
+  await expect(page.getByRole("heading",{level:1})).toContainText("Benchmark");
+  await expect(page.getByRole("link",{name:"Start a test"})).toHaveAttribute("href","/workspace?view=Browser");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+  await page.getByRole("navigation",{name:"Footer navigation"}).getByRole("link",{name:"Domains"}).click();
   await expect(page).toHaveURL(/\/#domains$/);
   await expect(page.locator("#domains")).toBeInViewport();
   await page.getByRole("button", { name: "Open menu" }).click();

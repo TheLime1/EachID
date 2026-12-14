@@ -33,7 +33,14 @@ For an EachID address, reuse the approved connection at `https://api.eachid.dev/
 
 1. Call `list_identities` and match the requested address or agent name. For an existing account, use its actual login address. If several addresses fit and the user has no clear preference, ask which one to use before submitting the form.
 2. For a new account, use a suitable existing mailbox. With `vault:save` access, compare `check_account_mailboxes({service})` → `linkedMailboxIds` with the inbox IDs. Use a consistent service hostname. Each mailbox can hold one saved login per service. A missing entry says nothing about registration on the site.
-3. If a new mailbox is needed, confirm its address and use the EachID skill to create it on a verified domain. Keep the selected mailbox throughout signup. Do not rotate addresses to get around account limits.
+3. When the requested task needs a new inbox, call `provision_inboxes` with a short service name, count and fresh UUID as idempotencyKey, including for the first inbox. Respect explicit names and addresses. Use the saved or only domain. For choose_domain ask once and send the choice with remember=true. For connect_domain guide the user to Domains. For explicit_names request names. Reuse the same key and inputs on retries.
+4. For authorized parallel tests, assign each returned inbox to a separate browser context and agent. Track results independently. Keep each mailbox throughout its task. Do not rotate addresses to get around account limits.
+
+## Local and Cloud
+
+Local is free forever. Use your browser and your own parallel sub-agents. For an EachID benchmark, call `request_browser_task` with mode local, task benchmark, identityId and a fresh UUID as idempotencyKey. Open the returned exercise in the signed-in user's browser. Use a disposable password, match the subject to the exercise ID, verify, sign out, and sign in again. Keep test credentials out of Vault.
+
+When the user requests Cloud, use mode cloud and task benchmark, signup or signin. Supply the approved HTTPS website without credentials, query or fragment for external tasks. Direct the owner to Browser to approve the site and Vault use. Cloud is private. A proposal cannot start a paid browser. Use `get_browser_task` with the returned id for progress or `cancel_browser_task` when requested. If paused, report the reason and continue privately with the user before any new request.
 
 ## Create a new account
 

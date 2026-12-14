@@ -1,3 +1,6 @@
+import { allocate, preferences } from "./provision";
+import { provision } from "@eachid/contracts/browser";
+import { browserRoutes, exercise } from "./browser";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { Hono, type Context, type ErrorHandler } from "hono";
@@ -30,6 +33,8 @@ export type Session = {
   orgRole: string | null | undefined;
 };
 type Dependencies = {
+  cloudOwner?: string;
+  viewer?: (session: string) => Promise<string>;
   db: Database;
   authenticate: (request: Request) => Promise<Session | null>;
   githubUsername?: (userId: string) => Promise<string | null>;
@@ -129,6 +134,8 @@ const messageMetadata = {
 export function createApp({
   db,
   authenticate,
+  cloudOwner,
+  viewer,
   githubUsername,
   mcpAuth,
   origins,
@@ -166,7 +173,7 @@ export function createApp({
     return c.json({ status: "ok" });
   });
   if (frontendOrigin) {
-    for (const path of ["/", "/workspace", "/docs"]) {
+    for (const path of ["/", "/workspace", "/docs", "/benchmark", "/pricing"]) {
       app.get(path, (c) => c.redirect(new URL(path, frontendOrigin).href, 302));
     }
   }
@@ -187,7 +194,7 @@ export function createApp({
   app.use("*", (c, next) => c.req.path === "/internal/email" ? next() : normalLimit(c, next));
   // The internal workspace router accepts a verified session through Hono's
   // in-process bindings. No request header can supply that binding.
-  type WorkspaceEnv = AppEnv & { Bindings: { session: Session } };
+  type WorkspaceEnv = AppEnv & { Bindings: { session: Session; mcp?: boolean } };
   const workspaceApi = new Hono<WorkspaceEnv>();
   workspaceApi.onError(handleError);
   app.route("/", mcpRoutes(origins, async (userId, request) => {
@@ -195,7 +202,7 @@ export function createApp({
     if (!["GET", "POST", "PATCH"].includes(request.method))
       return new Response(null, { status: 405 });
     return workspaceApi.fetch(request, {
-      session: { userId, orgId: null, orgRole: null },
+      session: { userId, orgId: null, orgRole: null }, mcp: true,
     });
   }, mcpAuth));
   const bot = siteBot(db, kek);
@@ -203,6 +210,11 @@ export function createApp({
   app.get("/web-bot-auth/directory", bot.directoryResponse);
   app.route("/", documentationAgentRoutes(bot.readBlog));
   app.route("/", agentAccountRoutes(db));
+  // A per-exercise grant never enters the workspace session router.
+  app.post("/v1/exercise/:id", async (c) =>
+    c.json(await exercise(db, kek, idParam(c.req.param("id")),
+      c.req.header("Authorization"), await readJson(c.req.raw, z.unknown()))),
+  );
   app.all("/v1/*", async (c) => {
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);
@@ -264,6 +276,51 @@ export function createApp({
 
   workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c) }));
 
+  workspaceApi.use("/v1/inboxes/*", async (c, next) => {
+    if (!c.get("isPersonal"))
+      return c.json({ error: "Use your personal workspace" }, 403);
+    return next();
+  });
+  workspaceApi.get("/v1/inboxes/preferences", async (c) =>
+    c.json(await preferences(db, c.get("workspaceId"), await inboxPrefix(c))),
+  );
+  workspaceApi.patch("/v1/inboxes/preferences", async (c) =>
+    c.json(
+      await preferences(
+        db,
+        c.get("workspaceId"),
+        await inboxPrefix(c),
+        await readJson(
+          c.req.raw,
+          z.strictObject({
+            domain: z.string().max(253).nullable(),
+            automatic: z.boolean(),
+          }),
+        ),
+      ),
+    ),
+  );
+  workspaceApi.post("/v1/inboxes/provision", async (c) =>
+    c.json(
+      await allocate(
+        db,
+        c.get("workspaceId"),
+        await inboxPrefix(c),
+        await readJson(c.req.raw, provision),
+      ),
+    ),
+  );
+  workspaceApi.route(
+    "/v1/browser",
+    browserRoutes(
+      db,
+      cloudOwner,
+      frontendOrigin ?? origins[0],
+      viewer,
+      readJson,
+      idParam,
+    ),
+  );
   workspaceApi.post("/v1/agents", async (c) => {
     if (!c.get("isPersonal")) return c.json({ error: "Use your personal workspace" }, 403);
     const { name, color = "lime", email } = await readJson(

@@ -99,6 +99,7 @@ test("public Markdown advertises discovery, preference, direct URL and estimated
     ["/docs", "/developer.md"],
     ["/docs/api", "/api.md"],
     ["/pricing/", "/pricing.md"],
+    ["/benchmark/", "/benchmark.md"],
     ["/blog", "/blog.md"],
     ["/blog/eachid-vs-agentmail", "/blog/eachid-vs-agentmail.md"],
   ]) {

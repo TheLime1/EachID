@@ -3,6 +3,7 @@ import { articleMarkdown } from "./blog-markdown";
 import overview from "./public/index.md" with { type: "text" };
 import guide from "./public/developer.md" with { type: "text" };
 import auth from "./public/auth.md" with { type: "text" };
+import benchmark from "./public/benchmark.md" with {type:"text"};
 import pricing from "./public/pricing.md" with { type: "text" };
 import skill from "../../skills/eachid/SKILL.md" with { type: "text" };
 import accounts from "../../skills/eachid-accounts/SKILL.md" with { type: "text" };
@@ -40,6 +41,7 @@ const documents = [
   ...sections("EachID", "/index.md", overview),
   ...sections("Developer guide", "/developer.md", guide),
   ...sections("Authentication", "/auth.md", auth),
+  ...sections("Benchmark","/benchmark.md",benchmark),
   ...sections("Pricing", "/pricing.md", pricing),
   ...sections(
     "EachID skill",

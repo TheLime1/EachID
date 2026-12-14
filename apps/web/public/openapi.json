@@ -1791,7 +1791,9 @@
       "get": {
         "summary": "Get your assigned eachid.email prefix",
         "description": "Reserves the lowercase verified GitHub username on first use. Returns null without a linked GitHub account or outside a personal workspace. This does not create an inbox.",
-        "tags": ["Agents"],
+        "tags": [
+          "Agents"
+        ],
         "responses": {
           "200": {
             "description": "Workspace prefix",
@@ -1799,16 +1801,28 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["prefix"],
+                  "required": [
+                    "prefix"
+                  ],
                   "properties": {
-                    "prefix": { "type": ["string", "null"], "example": "lime1" }
+                    "prefix": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "example": "lime1"
+                    }
                   }
                 }
               }
             }
           },
-          "401": { "$ref": "#/components/responses/InvalidSession" },
-          "409": { "description": "The GitHub prefix is reserved by another workspace." }
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "409": {
+            "description": "The GitHub prefix is reserved by another workspace."
+          }
         }
       }
     },
@@ -1906,6 +1920,257 @@
           }
         }
       }
+    },
+    "/v1/inboxes/preferences": {
+      "get": {
+        "summary": "List eligible domains and inbox preferences",
+        "tags": [
+          "Browser"
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace result"
+          },
+          "403": {
+            "description": "Personal workspace access required"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Set the default domain and automatic naming",
+        "tags": [
+          "Browser"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "domain": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "automatic": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "domain",
+                  "automatic"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace result"
+          },
+          "403": {
+            "description": "Personal workspace access required"
+          }
+        }
+      }
+    },
+    "/v1/inboxes/provision": {
+      "post": {
+        "summary": "Allocate numbered inboxes with independent results",
+        "tags": [
+          "Browser"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 25,
+                    "default": 1
+                  },
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "addresses": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "email"
+                    }
+                  },
+                  "domain": {
+                    "type": "string"
+                  },
+                  "remember": {
+                    "type": "boolean"
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "service",
+                  "idempotencyKey"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace result"
+          },
+          "403": {
+            "description": "Personal workspace access required"
+          }
+        }
+      }
+    },
+    "/v1/browser": {
+      "get": {
+        "summary": "List private browser tasks and availability",
+        "tags": [
+          "Browser"
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace result"
+          },
+          "403": {
+            "description": "Personal workspace access required"
+          }
+        }
+      },
+      "post": {
+        "summary": "Prepare a local exercise or request Cloud approval",
+        "tags": [
+          "Browser"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "task": {
+                    "type": "string",
+                    "enum": [
+                      "benchmark",
+                      "signup",
+                      "signin"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "cloud"
+                    ]
+                  },
+                  "identityId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "website": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "task",
+                  "mode",
+                  "identityId",
+                  "idempotencyKey"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace result"
+          },
+          "403": {
+            "description": "Personal workspace access required"
+          }
+        }
+      }
+    },
+    "/v1/browser/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "required": true
+        }
+      ],
+      "get": {
+        "summary": "Check task status and metering",
+        "tags": [
+          "Browser"
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace result"
+          },
+          "403": {
+            "description": "Personal workspace access required"
+          }
+        }
+      }
+    },
+    "/v1/browser/{id}/cancel": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "required": true
+        }
+      ],
+      "post": {
+        "summary": "Cancel a browser task",
+        "tags": [
+          "Browser"
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace result"
+          },
+          "403": {
+            "description": "Personal workspace access required"
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -1932,6 +2197,10 @@
     {
       "name": "Agent accounts",
       "description": "Register an independent profile. Its token cannot access workspace data."
+    },
+    {
+      "name": "Browser",
+      "description": "Allocate separate inboxes and coordinate private account exercises. Cloud requires owner approval in the workspace."
     }
   ]
 }

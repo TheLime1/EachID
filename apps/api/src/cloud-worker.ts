@@ -1,0 +1,293 @@
+import { and, eq, isNotNull, lt, sql, inArray } from "drizzle-orm";
+import type { Database } from "./types";
+import { browserJobs as jobs, workspaces } from "./schema";
+import { clearSecrets, expireJobs, type Job } from "./browser";
+import { drive, Pause, type Driver } from "./cloud-drive";
+import { providers, pending, type CloudConfig } from "./cloud-provider";
+
+export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
+  const {
+    OPENAI_API_KEY: openaiKey,
+    BROWSER_USE_API_KEY: browserKey,
+    CLOUD_OWNER_CLERK_USER_ID: owner,
+  } = env;
+  if (
+    env.CLOUD_BROWSER_ENABLED !== "true" ||
+    !openaiKey ||
+    !browserKey ||
+    !owner?.startsWith("user_")
+  )
+    return;
+  const limit = Number(env.CLOUD_BROWSER_CONCURRENCY ?? 3);
+  return {
+    owner,
+    openaiKey,
+    browserKey,
+    concurrency:
+      Number.isInteger(limit) && limit >= 1 && limit <= 10 ? limit : 3,
+    proxyCountry: env.BROWSER_PROXY_COUNTRY ?? "us",
+    testOrigins: (env.AUTHORIZED_TEST_ORIGINS ?? "").split(",").filter(Boolean),
+  };
+}
+
+export function worker(
+  db: Database,
+  kek: CryptoKey,
+  config: CloudConfig,
+  provider = providers(config),
+  execute: (d: Driver) => Promise<void> = drive,
+) {
+  const running = new Set<Promise<void>>();
+  async function claim() {
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(124550, 2)`);
+      const active = await tx.select().from(jobs).where(isNotNull(jobs.lease));
+      if (active.length >= config.concurrency) return;
+      const [owner] = await tx
+        .select()
+        .from(workspaces)
+        .where(eq(workspaces.clerkUserId, config.owner));
+      if (!owner) return;
+      const [job] = await tx
+        .select()
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.workspaceId, owner.id),
+            eq(jobs.mode, "cloud"),
+            eq(jobs.status, "queued"),
+          ),
+        )
+        .orderBy(jobs.createdAt)
+        .limit(1)
+        .for("update", { skipLocked: true });
+      if (!job) return;
+      // Parallel external tests require an explicitly configured testing origin.
+      if (
+        job.task !== "benchmark" &&
+        active.some(
+          (other) =>
+            other.task !== "benchmark" &&
+            new URL(other.target).origin === new URL(job.target).origin &&
+            (!config.testOrigins.includes(new URL(job.target).origin) ||
+              other.identityId === job.identityId),
+        )
+      )
+        return;
+      const now = new Date();
+      const [claimed] = await tx
+        .update(jobs)
+        .set({
+          status: "running",
+          startedAt: now,
+          phaseAt: now,
+          lease: crypto.randomUUID(),
+          leaseUntil: new Date(Date.now() + 60000),
+        })
+        .where(eq(jobs.id, job.id))
+        .returning();
+      return claimed;
+    });
+  }
+  async function processJob(job: Job) {
+    const signal = new AbortController(),
+      where = and(eq(jobs.id, job.id), eq(jobs.lease, job.lease!));
+    const check = async () => {
+      signal.signal.throwIfAborted();
+      const [current] = await db
+        .select()
+        .from(jobs)
+        .where(and(where, eq(jobs.status, "running")));
+      if (!current) throw Error("Stopped");
+      return current;
+    };
+    const handoff = async (reason: string) => {
+      await check();
+      await db
+        .update(jobs)
+        .set({ status: "paused", reason })
+        .where(and(where, eq(jobs.status, "running")));
+      while (!signal.signal.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const [current] = await db
+          .select({ status: jobs.status })
+          .from(jobs)
+          .where(where);
+        if (current?.status === "running") return;
+        if (current?.status !== "paused") break;
+      }
+      throw Error("Handoff ended");
+    };
+    const timer = setTimeout(() => signal.abort(), 300000);
+    let busy = false;
+    const heartbeat = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const [row] = await db
+          .update(jobs)
+          .set({ leaseUntil: new Date(Date.now() + 60000) })
+          .where(and(where, inArray(jobs.status, ["running", "paused"])))
+          .returning({ id: jobs.id });
+        if (!row) signal.abort();
+      } catch {
+        signal.abort();
+      } finally {
+        busy = false;
+      }
+    }, 2000);
+    const saveMeter = async () => {
+      await db
+        .update(jobs)
+        .set({ meter: job.meter, sessions: job.sessions })
+        .where(where);
+    };
+    const session: Driver["session"] = async (phase, run) => {
+      await check();
+      const remote = await provider
+        .start(
+          job.id,
+          phase,
+          job.task === "benchmark" ||
+            config.testOrigins.includes(new URL(job.target).origin),
+        )
+        .catch(async (err) => {
+          job.meter.incomplete = true;
+          await saveMeter();
+          throw err;
+        });
+      const i = job.sessions.push(remote.id) - 1;
+      job.meter.sessions.push(pending(phase));
+      try {
+        await saveMeter();
+        await check();
+        return await run(remote.cdpUrl);
+      } finally {
+        job.meter.sessions[i] = await provider
+          .stop(remote.id, phase)
+          .catch(() => pending(phase));
+        await saveMeter();
+      }
+    };
+    let status: "success" | "failed" = "success",
+      reason: string | null = null;
+    try {
+      await execute({
+        db,
+        kek,
+        job,
+        provider,
+        session,
+        check,
+        handoff,
+        saveMeter,
+        signal: signal.signal,
+      });
+      const current = await check();
+      if (job.task === "benchmark" && current.phase !== "complete")
+        throw Error("Incomplete");
+    } catch (e) {
+      status = "failed";
+      reason =
+        e instanceof Pause
+          ? e.message
+          : signal.signal.aborted
+            ? "Session ended or timed out"
+            : "Browser or model unavailable";
+    } finally {
+      clearInterval(heartbeat);
+      clearTimeout(timer);
+      await db.transaction(async (tx) => {
+        await tx
+          .update(jobs)
+          .set({
+            ...clearSecrets,
+            status,
+            reason,
+            endedAt: new Date(),
+            ...(status === "success" ? { phase: "complete" as const } : {}),
+          })
+          .where(and(where, inArray(jobs.status, ["running", "paused"])));
+        await tx
+          .update(jobs)
+          .set({ lease: null, leaseUntil: null })
+          .where(where);
+      });
+    }
+  }
+  async function recover() {
+    await expireJobs(db);
+    // Never repeat a possibly submitted form. Close orphaned sessions and reconcile costs.
+    await db
+      .update(jobs)
+      .set({
+        ...clearSecrets,
+        status: "failed",
+        reason: "Interrupted worker",
+        endedAt: new Date(),
+        lease: null,
+        leaseUntil: null,
+      })
+      .where(
+        and(
+          inArray(jobs.status, ["running", "paused"]),
+          lt(jobs.leaseUntil, new Date()),
+        ),
+      );
+    await db
+      .update(jobs)
+      .set({ lease: null, leaseUntil: null })
+      .where(lt(jobs.leaseUntil, new Date()));
+    const rows = await db
+      .select()
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.mode, "cloud"),
+          inArray(jobs.status, ["cancelled", "paused", "success", "failed"]),
+          sql`${jobs.lease} is null and ${jobs.meter}->'sessions' @> '[{"pending":true}]'::jsonb`,
+        ),
+      )
+      .limit(10);
+    for (const job of rows) {
+      for (const [i, s] of job.meter.sessions.entries()) {
+        if (s.pending)
+          job.meter.sessions[i] = await provider
+            .stop(job.sessions[i], s.phase)
+            .catch(() => s);
+      }
+      await db
+        .update(jobs)
+        .set({ meter: job.meter })
+        .where(eq(jobs.id, job.id));
+    }
+  }
+  function start() {
+    let busy = false,
+      last = 0;
+    const timer = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        if (Date.now() - last > 60000) {
+          last = Date.now();
+          await recover();
+        }
+        while (running.size < config.concurrency) {
+          const job = await claim();
+          if (!job) break;
+          const work = processJob(job)
+            .catch(() => console.error("Cloud job interrupted"))
+            .finally(() => running.delete(work));
+          running.add(work);
+        }
+      } catch {
+        console.error("Cloud worker unavailable");
+      } finally {
+        busy = false;
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }
+  return { claim, processJob, recover, start };
+}

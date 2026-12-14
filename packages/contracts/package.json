@@ -10,6 +10,7 @@
   },
   "exports": {
     ".": "./index.ts",
+    "./browser": "./browser.ts",
     "./mcp": "./mcp.ts",
     "./profile-auth": "./profile-auth.ts",
     "./verification": "./verification.ts"

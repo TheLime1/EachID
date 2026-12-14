@@ -28,6 +28,11 @@ class WorkspaceError extends Error {}
 // Only reviewed messages may cross the workspace boundary into an agent's context.
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
+  "Cloud is coming soon",
+  "Choose an active domain",
+  "Supply one name or address per inbox",
+  "Use an HTTPS website without credentials, query or fragment",
+  "Use your local agent for this site",
   "Invalid inbox filters",
   "Identity not found",
   "This mailbox already has an account for this service",
@@ -91,18 +96,21 @@ export async function callWorkspaceTool(
       case "check_account_mailboxes": {
         const args = parse(mcpTools[name].schema, input);
         const service = accountService(args.service);
-        if (!service) throw new WorkspaceError("Invalid service name or website");
-        const rows = await request<Array<{identityId:string}>>(
+        if (!service)
+          throw new WorkspaceError("Invalid service name or website");
+        const rows = await request<Array<{ identityId: string }>>(
           "vault?service=" + encodeURIComponent(service.key),
         );
-        return { linkedMailboxIds: rows.map(row=>row.identityId) };
+        return { linkedMailboxIds: rows.map((row) => row.identityId) };
       }
       case "save_account": {
         const args = parse(mcpTools[name].schema, input);
-        const { id, identityId, label } = await request<{id:string;identityId:string;label:string}>(
-          "vault", "POST", args,
-        );
-        return { id, identityId, service:label };
+        const { id, identityId, label } = await request<{
+          id: string;
+          identityId: string;
+          label: string;
+        }>("vault", "POST", args);
+        return { id, identityId, service: label };
       }
       case "list_identities": {
         parse(mcpTools[name].schema, input);
@@ -110,6 +118,21 @@ export async function callWorkspaceTool(
           withInboxUrl,
         );
       }
+      case "provision_inboxes":
+        return request(
+          "inboxes/provision",
+          "POST",
+          parse(mcpTools[name].schema, input),
+        );
+      case "request_browser_task":
+        return request("browser", "POST", parse(mcpTools[name].schema, input));
+      case "get_browser_task":
+        return request("browser/" + parse(mcpTools[name].schema, input).id);
+      case "cancel_browser_task":
+        return request(
+          "browser/" + parse(mcpTools[name].schema, input).id + "/cancel",
+          "POST",
+        );
       case "create_agent": {
         const { idempotencyKey, ...body } = parse(mcpTools[name].schema, input);
         return withInboxUrl(
@@ -119,7 +142,10 @@ export async function callWorkspaceTool(
       case "update_agent": {
         const { id, name: label, color } = parse(mcpTools[name].schema, input);
         if (!label && !color)
-          throw new ToolInputError(ErrorCode.InvalidParams, "Supply a name or color");
+          throw new ToolInputError(
+            ErrorCode.InvalidParams,
+            "Supply a name or color",
+          );
         return withInboxUrl(
           await request<{ id: string }>("identities/" + id, "PATCH", {
             name: label,

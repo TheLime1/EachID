@@ -71,9 +71,9 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 
 | Scope | Tools |
 | --- | --- |
-| `inboxes:read` | list_identities |
+| `inboxes:read` | list_identities, get_browser_task |
 | `mail:read` | list_messages, search_messages, read_message, get_otp, get_verification_link |
-| `inboxes:write` | create_agent, update_agent |
+| `inboxes:write` | create_agent, update_agent, provision_inboxes, request_browser_task, cancel_browser_task |
 | `domains:write` | prepare_domain, verify_domain |
 | `vault:save` | check_account_mailboxes, save_account |
 
@@ -101,6 +101,18 @@ The documentation agent fetches the public blog index using the [IETF draft](htt
 
 - [ ] Support password changes for accounts the agent owns, with the user's authorization and secure credential storage.
 - [ ] Add a forgotten-password flow when the password is lost or rejected. Confirm the intended service and account before requesting recovery. Keep passwords and reset tokens out of transcripts and logs.
+
+## Browser tasks and login benchmark
+
+`/benchmark` is public. Sign in at `/workspace?view=Browser` to prepare a local exercise, choose a default domain, or inspect private results. The default Local plan needs no provider keys. `provision_inboxes` returns one result per requested mailbox, with a maximum of 25 per API call. A swarm can make independent requests. Preserve the UUID across retries. Automatic naming is on by default.
+
+An exercise grant covers one test account for up to 15 minutes. Signup delivers a five-minute code directly into the encrypted inbox. Sign-out invalidates the grant. Local sign-in opens a fresh exercise authorization without terminating the user's Clerk session. Cloud opens a second disposable browser. Test passwords are hashed and excluded from Vault. Use a unique disposable password.
+
+Cloud is off unless the API has both sealed `OPENAI_API_KEY` and `BROWSER_USE_API_KEY`, a verified `CLOUD_OWNER_CLERK_USER_ID`, and `CLOUD_BROWSER_ENABLED=true`. Keep this switch off in development and CI. Configure `FRONTEND_ORIGIN=https://eachid.dev` for production. Never put provider keys in public build variables. The OpenAI project key needs Responses write access only. Browser Use receives its own key. Set `CLOUD_BROWSER_CONCURRENCY` from 1 to 10 (default 3) and `BROWSER_PROXY_COUNTRY` to a supported two-letter country (default us). Only include expressly permitted testing origins in `AUTHORIZED_TEST_ORIGINS`, a comma-separated list for provider challenge support. Other sites require user intervention for challenges.
+
+Only workspace approval can queue a task. MCP can propose, inspect and cancel tasks. The worker claims jobs across replicas using PostgreSQL locks. A private challenge can be completed in Browser during the five-minute time budget. Browser time remains billable while paused. Interrupted jobs fail without replaying submissions. A cleanup sweep reconciles stopped session costs and expired leases. The worker supports standard email/password forms and same-origin numeric verification. Federated or unusual flows may require handoff. Use the Local plan for sites requiring persistent sessions.
+
+The scorecard aggregates the most recent 100 tasks. Cost per full login divides spend across finished Cloud benchmark attempts (including failures) by completed Cloud journeys. Model estimates use the rate version saved at run creation. Browser and proxy figures use stopped-session USD charges. Per-step shares of session charges are estimates by duration. Monitor provider billing for incomplete usage, especially after provider outages. Tests use fixtures and a disposable `TEST_DATABASE_URL` without live Cloud calls.
 
 ## Encryption and recovery
 

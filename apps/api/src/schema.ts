@@ -1,5 +1,7 @@
+import type { BrowserTask, Meter, RunStatus, Phase } from "@eachid/contracts/browser";
 import { sql } from "drizzle-orm";
 import {
+  jsonb, integer,
   boolean,
   check,
   foreignKey,
@@ -30,6 +32,8 @@ export const botSigningKeys = pgTable("bot_signing_keys", {
 
 export const workspaces = pgTable("workspaces", {
   id: uuid().primaryKey().defaultRandom(),
+  defaultDomain: text("default_domain"),
+  automaticInbox: boolean("automatic_inbox").notNull().default(true),
   clerkOrganizationId: text("clerk_organization_id").unique(),
   clerkUserId: text("clerk_user_id").unique(),
 }, (t) => [
@@ -168,5 +172,63 @@ export const vaultEntries = pgTable(
       foreignColumns: [identities.workspaceId, identities.id],
     }),
     unique("vault_mailbox_service").on(t.workspaceId, t.identityId, t.serviceKey),
+  ],
+);
+
+
+export const inboxBatches = pgTable(
+  "inbox_batches",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    key: uuid().notNull(),
+    request: text().notNull(),
+    results: jsonb().$type<{ id?: string; error?: string }[]>().notNull(),
+  },
+  (t) => [unique().on(t.workspaceId, t.key)],
+);
+
+const date = (name: string) => timestamp(name, { withTimezone: true });
+export const browserJobs = pgTable(
+  "browser_jobs",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    requestKey: uuid("request_key").notNull(),
+    identityId: uuid("identity_id").notNull(),
+    email: text().notNull(),
+    mode: text().$type<"local" | "cloud">().notNull(),
+    task: text().$type<BrowserTask>().notNull(),
+    target: text().notNull(),
+    status: text().$type<RunStatus>().notNull(),
+    phase: text().$type<Phase>().notNull(),
+    reason: text(),
+    retries: integer().notNull().default(0),
+    createdAt: createdAt(),
+    startedAt: date("started_at"),
+    endedAt: date("ended_at"),
+    phaseAt: date("phase_at"),
+    timings: jsonb()
+      .$type<Partial<Record<Phase, number>>>()
+      .notNull()
+      .default({}),
+    meter: jsonb().$type<Meter>().notNull(),
+    lease: uuid(),
+    leaseUntil: date("lease_until"),
+    grantHash: text("grant_hash"),
+    expiresAt: date("expires_at"),
+    passwordHash: text("password_hash"),
+    codeHash: text("code_hash"),
+    codeUntil: date("code_until"),
+    vaultId: uuid("vault_id"),
+    sessions: jsonb().$type<string[]>().notNull().default([]),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.requestKey),
+    index("browser_queue").on(t.status, t.createdAt),
+    index("browser_history").on(t.workspaceId, t.createdAt),
   ],
 );

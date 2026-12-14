@@ -9,6 +9,7 @@
 - [Codex setup](https://eachid.dev/docs#codex-setup) — Configure the server, sign in and verify the inbox count.
 - [Developer guide](https://eachid.dev/developer.md) — Connect other clients, create inboxes, find messages, verify signups, and configure a domain.
 - [Authentication](https://eachid.dev/auth.md) — OAuth protects workspace tools. Independent client credentials grant profile access only.
+- [AI agent login benchmark](https://eachid.dev/benchmark.md) — Test signup, email verification and sign-in.
 - [Pricing](https://eachid.dev/pricing.md) — Workspace plans and domain setup.
 - [Sign-in help](https://eachid.dev/docs#sign-in-help) — Check your client settings and workspace permissions.
 

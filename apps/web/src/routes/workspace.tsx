@@ -1,3 +1,5 @@
+import { BrowserPanel } from "../components/browser-panel";
+import browserCss from "../browser.css?url";
 import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
 import { ClerkProvider, SignIn, UserButton, useAuth, useUser } from "@clerk/react";
 import {
@@ -18,6 +20,7 @@ import {
   Inbox,
   KeyRound,
   LayoutDashboard,
+  Monitor,
   LoaderCircle,
   Plus,
   Bot,
@@ -44,6 +47,7 @@ const sections = {
   Agents: Bot,
   Domains: Globe2,
   Vault: KeyRound,
+  Browser: Monitor,
 };
 type Section = keyof typeof sections;
 type WorkspaceSearch = {
@@ -62,7 +66,7 @@ export const Route = createFileRoute("/workspace")({
       { name: "robots", content: "noindex, nofollow, noarchive" },
       { name: "theme-color", content: "#070809" },
     ],
-    links: [{ rel: "stylesheet", href: workspaceCss }],
+    links: [{ rel: "stylesheet", href: workspaceCss }, { rel: "stylesheet", href: browserCss }],
   }),
   validateSearch: (s): WorkspaceSearch => {
     const search: WorkspaceSearch = {
@@ -238,7 +242,9 @@ function WorkspaceLayout() {
           <AgentSetup />
           <UserButton />
         </header>
-        {view === "Messages" ? (
+        {view === "Browser" ? (
+          <BrowserPanel inboxes={inboxes.data ?? []} />
+        ) : view === "Messages" ? (
           <WorkspaceInbox
             api={api}
             getToken={getToken}
@@ -268,7 +274,7 @@ function Panel({
   inboxes,
   prefix,
 }: {
-  view: Exclude<Section, "Messages">;
+  view: Exclude<Section, "Messages" | "Browser">;
   inboxes: UseQueryResult<Identity[]>;
   prefix: UseQueryResult<{ prefix: string | null }>;
 }) {

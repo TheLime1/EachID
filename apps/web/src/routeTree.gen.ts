@@ -10,10 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BenchmarkRouteImport } from './routes/benchmark'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
+import { Route as BenchmarkRunRouteImport } from './routes/benchmark_.run'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as DocsApiRouteImport } from './routes/docs_.api'
@@ -21,6 +23,11 @@ import { Route as DocsApiRouteImport } from './routes/docs_.api'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BenchmarkRoute = BenchmarkRouteImport.update({
+  id: '/benchmark',
+  path: '/benchmark',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlogRoute = BlogRouteImport.update({
@@ -43,6 +50,11 @@ const WorkspaceRoute = WorkspaceRouteImport.update({
   path: '/workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BenchmarkRunRoute = BenchmarkRunRouteImport.update({
+  id: '/benchmark_/run',
+  path: '/benchmark/run',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BlogIndexRoute = BlogIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -61,19 +73,23 @@ const DocsApiRoute = DocsApiRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/benchmark': typeof BenchmarkRoute
   '/blog': typeof BlogRouteWithChildren
   '/docs': typeof DocsRoute
   '/pricing': typeof PricingRoute
   '/workspace': typeof WorkspaceRoute
+  '/benchmark/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/docs/api': typeof DocsApiRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/benchmark': typeof BenchmarkRoute
   '/docs': typeof DocsRoute
   '/pricing': typeof PricingRoute
   '/workspace': typeof WorkspaceRoute
+  '/benchmark/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/docs/api': typeof DocsApiRoute
   '/blog': typeof BlogIndexRoute
@@ -81,10 +97,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/benchmark': typeof BenchmarkRoute
   '/blog': typeof BlogRouteWithChildren
   '/docs': typeof DocsRoute
   '/pricing': typeof PricingRoute
   '/workspace': typeof WorkspaceRoute
+  '/benchmark_/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/docs_/api': typeof DocsApiRoute
   '/blog/': typeof BlogIndexRoute
@@ -93,29 +111,35 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/benchmark'
     | '/blog'
     | '/docs'
     | '/pricing'
     | '/workspace'
+    | '/benchmark/run'
     | '/blog/$slug'
     | '/docs/api'
     | '/blog/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/benchmark'
     | '/docs'
     | '/pricing'
     | '/workspace'
+    | '/benchmark/run'
     | '/blog/$slug'
     | '/docs/api'
     | '/blog'
   id:
     | '__root__'
     | '/'
+    | '/benchmark'
     | '/blog'
     | '/docs'
     | '/pricing'
     | '/workspace'
+    | '/benchmark_/run'
     | '/blog/$slug'
     | '/docs_/api'
     | '/blog/'
@@ -123,10 +147,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BenchmarkRoute: typeof BenchmarkRoute
   BlogRoute: typeof BlogRouteWithChildren
   DocsRoute: typeof DocsRoute
   PricingRoute: typeof PricingRoute
   WorkspaceRoute: typeof WorkspaceRoute
+  BenchmarkRunRoute: typeof BenchmarkRunRoute
   DocsApiRoute: typeof DocsApiRoute
 }
 
@@ -137,6 +163,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/benchmark': {
+      id: '/benchmark'
+      path: '/benchmark'
+      fullPath: '/benchmark'
+      preLoaderRoute: typeof BenchmarkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog': {
@@ -165,6 +198,13 @@ declare module '@tanstack/react-router' {
       path: '/workspace'
       fullPath: '/workspace'
       preLoaderRoute: typeof WorkspaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/benchmark_/run': {
+      id: '/benchmark_/run'
+      path: '/benchmark/run'
+      fullPath: '/benchmark/run'
+      preLoaderRoute: typeof BenchmarkRunRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog/': {
@@ -205,10 +245,12 @@ const BlogRouteWithChildren = BlogRoute._addFileChildren(BlogRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BenchmarkRoute: BenchmarkRoute,
   BlogRoute: BlogRouteWithChildren,
   DocsRoute: DocsRoute,
   PricingRoute: PricingRoute,
   WorkspaceRoute: WorkspaceRoute,
+  BenchmarkRunRoute: BenchmarkRunRoute,
   DocsApiRoute: DocsApiRoute,
 }
 export const routeTree = rootRouteImport

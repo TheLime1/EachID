@@ -1,0 +1,2 @@
+export const benchmarkPrompt =
+  "Use EachID Accounts and my local browser to run one EachID login benchmark. Choose an unused EachID inbox or provision one named Benchmark with provision_inboxes. Request a local benchmark through request_browser_task and open its exercise URL in my signed-in browser. Generate a unique disposable password privately, verify the matching message, sign out and sign in again. Keep secrets private. Report the timings and result from get_browser_task.";

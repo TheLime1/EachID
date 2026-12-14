@@ -1,16 +1,11 @@
----
-agent:
-  endpoint: "https://eachid.dev/.well-known/search?q={query}"
-  method: GET
-  documentation: https://eachid.dev/developer.md
-  instructions: Search public documentation using the q parameter.
----
 # EachID pricing
 
-## Workspace plans
+## Local · Free forever
 
-Workspace pricing has not been announced. Check [pricing](https://eachid.dev/pricing) for updates. Reading the [developer guide](https://eachid.dev/docs) and using the public MCP documentation tool require no account.
+Run Codex, Claude or another agent in your browser. Run sub-agents in parallel with separate inboxes. You supply the computer, agent subscription, browser and optional proxies. Handle private challenges yourself. [Set up your agent](https://eachid.dev/docs#website-accounts).
 
-## Your own domain
+## Cloud · Coming soon
 
-[Connect a domain or subdomain](https://eachid.dev/docs#verify-a-domain) once. After verification, all new inboxes on that hostname receive mail without additional setup.
+Approve managed concurrent sessions with GPT-6 Luna on high reasoning. Cloud provides disposable stealth browsers, residential proxies and supported CAPTCHA handling for authorized tests. Your computer can be turned off. Access is private and prices have not been announced.
+
+Both plans include EachID email verification, encrypted Vault and [custom domains](https://eachid.dev/docs#verify-a-domain). Try the [AI agent login benchmark](https://eachid.dev/benchmark).

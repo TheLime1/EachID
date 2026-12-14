@@ -258,6 +258,8 @@ export default {
           ? "/api.md"
         : /^\/docs\/?$/.test(path)
           ? "/developer.md"
+          : /^\/benchmark\/?$/.test(path)
+            ? "/benchmark.md"
           : /^\/pricing\/?$/.test(path)
             ? "/pricing.md"
             : /^\/blog(?:\/[a-z0-9-]+)?\/?$/.test(path)
@@ -277,7 +279,7 @@ export default {
         headers: { Location: url.href, Vary: "Accept" },
       });
     }
-    const asset = markdown ? page : page && path !== "/" ? path + "/" : path;
+    const asset = path==="/benchmark/run" ? "/benchmark/run/" : markdown ? page : page && path !== "/" ? path + "/" : path;
     const origin = await env.ASSETS.fetch(
       asset && asset !== path
         ? new Request(new URL(asset, url), request)
@@ -288,7 +290,7 @@ export default {
       origin,
     );
     const headers = response.headers;
-    if (/^\/workspace(?:\/|$)/.test(path)) {
+    if (/^\/(?:workspace|benchmark\/run)(?:\/|$)/.test(path)) {
       headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
       headers.set("Cache-Control", "private, no-store");
       headers.set("Content-Signal", privatePolicy);
@@ -329,7 +331,7 @@ export default {
             ? "/docs/api"
           : file === "/developer.md"
             ? "/docs"
-            : /^\/(?:pricing|blog(?:\/[a-z0-9-]+)?)\.md$/.test(file)
+            : /^\/(?:pricing|benchmark|blog(?:\/[a-z0-9-]+)?)\.md$/.test(file)
               ? file.slice(0, -3)
               : undefined;
       if (canonical)

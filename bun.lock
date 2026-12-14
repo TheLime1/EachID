@@ -27,6 +27,7 @@
         "@sentry/bun": "^11.23.0",
         "drizzle-orm": "latest",
         "hono": "latest",
+        "playwright-core": "1.65.2",
         "postal-mime": "^4.2.1",
         "postgres": "^4.2.0",
         "sanitize-html": "^2.18.2",

@@ -41,6 +41,8 @@ const config = defineConfig({
         { path: "/docs" },
         { path: "/docs/api" },
         { path: "/pricing" },
+        { path: "/benchmark" },
+        { path: "/benchmark/run" },
         { path: "/workspace" },
         { path: "/blog" },
         ...posts.map((post) => ({ path: articlePath(post) })),

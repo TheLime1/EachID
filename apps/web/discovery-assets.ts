@@ -11,7 +11,7 @@ function writeBlog(root: string) {
   const xml = (s: string) =>
     s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const declaration = '<?xml version="1.0" encoding="UTF-8"?>\n';
-  const paths = ["/", "/pricing", "/docs", "/auth.md", "/blog"];
+  const paths = ["/", "/pricing", "/benchmark", "/docs", "/auth.md", "/blog"];
   const urls = paths.map(
     (path) => "  <url><loc>" + site + path + "</loc></url>",
   );
@@ -122,6 +122,7 @@ export function generateDiscoveryAssets() {
     "developer.md",
     "auth.md",
     "pricing.md",
+    "benchmark.md",
     "blog.md",
   ].map((file) => readFileSync(join(wellKnown, "..", file), "utf8"));
   const combined = [...guides, ...published.map(({ markdown }) => markdown)]
