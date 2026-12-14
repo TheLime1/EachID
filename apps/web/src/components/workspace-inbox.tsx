@@ -22,57 +22,49 @@ import type { Identity, Message } from "./workspace-overview";
 
 type Connection = { api: string; getToken: TokenProvider };
 
-export function InboxShortcuts({ api, getToken }: Connection) {
+export function InboxShortcuts({
+  api,
+  getToken,
+  onOpen,
+}: Connection & { onOpen: (message: Message) => void }) {
   const unread = usePage<Message>({ api, getToken }, "messages", {
     params: { unread: "true" },
     size: 8,
     poll: 15000,
   });
-  const [opened, setOpened] = useState<Message>();
   return (
-    <>
-      <section className="inbox-shortcuts" aria-label="Unread inbox">
-        <div className="ws-kicker">
-          Inbox{" "}
-          <span aria-label={unread.total + " unread"}>
-            {unread.total || ""}
-          </span>
-        </div>
-        <div>
-          {unread.error ? (
-            <button className="ws-link" onClick={() => void unread.refetch()}>
-              Retry inbox
-            </button>
-          ) : (
-            !unread.isLoading && !unread.items.length && <p>All caught up</p>
-          )}
-          {unread.items.map((m) => (
-            <button
-              type="button"
-              className="unread-link"
-              key={m.id}
-              onClick={() => setOpened(m)}
-            >
-              {m.mailbox && <AgentIcon agent={m.mailbox} />}
-              <span>
-                <strong>{m.senderName || m.sender}</strong>
-                <small>{m.subject || "(No subject)"}</small>
-              </span>
-              <time dateTime={m.receivedAt}>{received(m.receivedAt)}</time>
-            </button>
-          ))}
-        </div>
-      </section>
-      {opened && (
-        <Reader
-          api={api}
-          getToken={getToken}
-          message={opened}
-          agent={opened.mailbox}
-          onClose={() => setOpened(undefined)}
-        />
-      )}
-    </>
+    <section className="inbox-shortcuts" aria-label="Unread inbox">
+      <div className="ws-kicker">
+        Inbox{" "}
+        <span aria-label={unread.total + " unread"}>
+          {unread.total || ""}
+        </span>
+      </div>
+      <div>
+        {unread.error ? (
+          <button className="ws-link" onClick={() => void unread.refetch()}>
+            Retry inbox
+          </button>
+        ) : (
+          !unread.isLoading && !unread.items.length && <p>All caught up</p>
+        )}
+        {unread.items.map((m) => (
+          <button
+            type="button"
+            className="unread-link"
+            key={m.id}
+            onClick={() => onOpen(m)}
+          >
+            {m.mailbox && <AgentIcon agent={m.mailbox} />}
+            <span>
+              <strong>{m.senderName || m.sender}</strong>
+              <small>{m.subject || "(No subject)"}</small>
+            </span>
+            <time dateTime={m.receivedAt}>{received(m.receivedAt)}</time>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -159,7 +151,7 @@ function FormattedMail({ html }: { html: string }) {
   );
 }
 
-function Reader({
+export function MessageReader({
   api,
   getToken,
   message,
@@ -517,7 +509,7 @@ export function WorkspaceInbox({
       </section>
       <Pager list={mail} />
       {selected && (
-        <Reader
+        <MessageReader
           key={selected.id}
           api={api}
           getToken={getToken}

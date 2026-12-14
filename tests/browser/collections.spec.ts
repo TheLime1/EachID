@@ -236,9 +236,28 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await capture("icon-picker");
   await page.getByRole("button", { name: "gamepad" }).click();
   await page.getByRole("button", { name: "Close editor" }).click();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page.locator(".ws-metric")).toHaveCount(3);
   const side = page.getByRole("region", { name: "Unread inbox" });
   await side.getByRole("button", { name: /Latest fixture/ }).click();
   await expect(page.getByText("Message opened")).toBeVisible();
+  // Radix disables background pointer events. Include the cards in hit testing
+  // so a card painted over the dialog can't pass as an unobstructed reader.
+  const cardLayers = () => page.locator(".ws-metric").evaluateAll((cards) =>
+    cards.map((card) => {
+      const { x, y, width, height } = card.getBoundingClientRect();
+      const style = (card as HTMLElement).style;
+      const previous = style.pointerEvents;
+      style.pointerEvents = "auto";
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      style.pointerEvents = previous;
+      return top?.closest(".mail-reader") ? "reader" : top?.closest(".mail-shade") ? "shade" : "uncovered";
+    }),
+  );
+  await capture("overview-reader");
+  expect(await cardLayers()).toEqual(["shade", "reader", "reader"]);
+  await page.getByRole("button", { name: "Expand reader" }).click();
+  expect(await cardLayers()).toEqual(["reader", "reader", "reader"]);
   await page.getByRole("button", { name: "Close message" }).click();
   await expect(side).toContainText("All caught up");
   await page.getByRole("link", { name: "Inbox", exact: true }).click();

@@ -55,7 +55,7 @@ import { WorkspaceEditor } from "../components/workspace-editor";
 import { WorkspaceGate as Gate } from "../components/workspace-gate";
 import { WorkspaceOverview } from "../components/workspace-overview";
 import type { Identity, Message } from "../components/workspace-overview";
-import { WorkspaceInbox, InboxShortcuts } from "../components/workspace-inbox";
+import { WorkspaceInbox, InboxShortcuts, MessageReader } from "../components/workspace-inbox";
 import { AgentTag, IconPicker, ColorMenu } from "../components/agent-tag";
 import workspaceCss from "../workspace.css?url";
 
@@ -230,6 +230,7 @@ function DeveloperWorkspace() {
 }
 function WorkspaceLayout() {
   const { getToken } = useAuth();
+  const [shortcutMessage, setShortcutMessage] = useState<Message>();
   const { view, inbox, domain, task, plan } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { user } = useUser();
@@ -270,7 +271,7 @@ function WorkspaceLayout() {
             );
           })}
         </nav>
-        <InboxShortcuts api={api} getToken={getToken} />
+        <InboxShortcuts api={api} getToken={getToken} onOpen={setShortcutMessage} />
         <a
           className="ws-docs"
           href="/docs"
@@ -327,6 +328,16 @@ function WorkspaceLayout() {
           <Panel key={[view, domain].join(":")} view={view} prefix={prefix} />
         )}
       </div>
+      {/* Keep the dialog outside the sticky sidebar's stacking context. */}
+      {shortcutMessage && (
+        <MessageReader
+          api={api}
+          getToken={getToken}
+          message={shortcutMessage}
+          agent={shortcutMessage.mailbox}
+          onClose={() => setShortcutMessage(undefined)}
+        />
+      )}
     </div>
   );
 }
