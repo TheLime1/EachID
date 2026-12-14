@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, Check, Globe2, Layers2, Plus } from "lucide-react";
+import { ArrowRight, Check, Globe2, Layers2, Plus, X } from "lucide-react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { withIntegrationMarks } from "../components/integration-name";
 import { publicHead } from "../seo";
@@ -10,7 +10,7 @@ export const Route = createFileRoute("/pricing")({
     const head = publicHead(
       "/pricing",
       "Workspace Pricing · EachID",
-      "Compare the free Local plan with managed Cloud browsers for AI agent sign-ups and logins.",
+      "Local is free forever. Cloud is $9 per month. Compare agent inboxes, custom domains and managed browser access.",
       "/pricing.md",
     );
     return {
@@ -31,7 +31,8 @@ const offerings = [
     features: [
       "Your Codex, Claude or other agent",
       "Parallel runs with your own sub-agents",
-      "EachID inboxes and email verification",
+      "Unlimited agents, inboxes and domains",
+      "Email verification",
       "Encrypted Vault for approved logins",
       "Bring your own browser and proxies",
       "Handle private challenges yourself",
@@ -42,19 +43,20 @@ const offerings = [
   {
     name: "Cloud",
     Icon: Globe2,
-    status: "Coming soon",
+    status: "$9",
     description:
       "Approve a task and close your laptop. EachID manages the browser until the task ends.",
     features: [
       "GPT-6 Luna with high reasoning",
       "One managed browser per user",
-      "EachID inboxes and email verification",
+      "Unlimited agents, inboxes and domains",
+      "Email verification",
       "Encrypted Vault for approved logins",
       "Stealth browsers and residential proxies",
       "CAPTCHA handling",
     ],
-    link: "/benchmark",
-    action: "Explore the benchmark",
+    link: "/workspace?view=Overview&plan=cloud",
+    action: "Get Cloud",
   },
 ];
 
@@ -72,8 +74,8 @@ const questions = [
     "Cloud runs one task at a time for each user. Approved tasks wait in order and start automatically when a browser is available. You can cancel while waiting.",
   ],
   [
-    "How much will Cloud cost?",
-    "Pricing is still being tested. Cloud access is private for now.",
+    "How does Cloud billing work?",
+    "Cloud costs $9 USD per month through Whop. Use your verified EachID email at checkout. Manage your subscription or cancel renewal in Whop. Local stays free.",
   ],
   [
     "Do I need my own domain?",
@@ -148,6 +150,103 @@ function PriceArt({ globe }: { globe: boolean }) {
   );
 }
 
+const providers = [
+  {
+    name: "EachID",
+    plan: "Cloud",
+    icon: "/images/eachid-logo.svg",
+    price: "$9",
+  },
+  {
+    name: "AgentMail",
+    plan: "Developer",
+    icon: "/images/agentmail.png",
+    price: "$20",
+    url: "https://www.agentmail.to/pricing",
+  },
+  {
+    name: "Mails.ai",
+    plan: "Pro",
+    icon: "/images/mails-ai.png",
+    price: "$20",
+    url: "https://mails.ai/pricing",
+  },
+];
+const features = [
+  ["Unlimited agent inboxes", true, "10 inboxes", "5 agents"],
+  ["Custom domain support", true, true, true],
+  ["Unlimited inboxes on the free plan", true, "3 inboxes", "1 agent"],
+  ["MCP integration", true, true, true],
+] as const;
+
+function Comparison() {
+  return (
+    <section className="plan-compare" aria-labelledby="compare-heading">
+      <h2 id="compare-heading">
+        How EachID compares<span>.</span>
+      </h2>
+      <p>One inbox per agent, without a per-inbox fee.</p>
+      <div className="compare-frame">
+        <table aria-labelledby="compare-heading">
+          <thead>
+            <tr>
+              <th scope="col">Plan</th>
+              {providers.map(({ name, plan, icon }) => (
+                <th key={name} scope="col">
+                  <img src={icon} alt="" width="26" height="26" />
+                  {name}
+                  <small>{plan}</small>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Monthly price</th>
+              {providers.map((p) => (
+                <td key={p.name} className="compare-price">
+                  {p.price}
+                </td>
+              ))}
+            </tr>
+            {features.map(([label, ...values]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                {values.map((value, i) => (
+                  <td key={providers[i].name}>
+                    {value === true ? (
+                      <Check
+                        className="compare-yes"
+                        role="img"
+                        aria-label="Included"
+                      />
+                    ) : (
+                      <>
+                        <X
+                          className="compare-no"
+                          role="img"
+                          aria-label="Limited"
+                        />
+                        <small>{value}</small>
+                      </>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="compare-fine">
+        Monthly USD prices before add-ons. Inbox limits use each provider’s own
+        units. EachID is for receiving mail. Checked December 2026 against{" "}
+        <a href={providers[1].url}>AgentMail</a> and{" "}
+        <a href={providers[2].url}>Mails.ai</a>.
+      </p>
+    </section>
+  );
+}
+
 function Pricing() {
   return (
     <div className="public-site pricing">
@@ -167,7 +266,10 @@ function Pricing() {
                 <h2>
                   <Icon size={19} aria-hidden /> {name}
                 </h2>
-                <p className="rate">{status}</p>
+                <p className="rate">
+                  {status}
+                  {name === "Cloud" && <span> / month</span>}
+                </p>
                 <p className="rate-detail">{description}</p>
                 <ul>
                   {features.map((feature) => (
@@ -184,6 +286,7 @@ function Pricing() {
             ),
           )}
         </div>
+        <Comparison />
         <section className="pricing-faq">
           <h2>Frequently asked questions</h2>
           {questions.map(([question, answer]) => (
@@ -197,6 +300,9 @@ function Pricing() {
               </div>
             </details>
           ))}
+          <a className="price-benchmark" href="/benchmark">
+            Explore the benchmark <ArrowRight size={16} />
+          </a>
         </section>
       </main>
       <SiteFooter />

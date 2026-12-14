@@ -28,6 +28,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   }));
   let read = false;
   const exportsRequested: string[] = [];
+  let checked = false;
   const msg = {
     id: "first",
     sender: "sender@example.test",
@@ -53,6 +54,16 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       return route.fulfill({ contentType: "text/javascript", body: bundle });
     if (!path.startsWith("/v1/")) return route.continue();
     const json = (value: unknown) => route.fulfill({ json: value });
+    if (path === "/v1/browser/subscription") {
+      expect(req.method()).toBe("POST");
+      expect(req.postDataJSON()).toEqual({});
+      if (checked) return json({ active: true, linked: true });
+      checked = true;
+      return json({
+        active: false,
+        checkout: "https://whop.com/checkout/fixture/",
+      });
+    }
     if (path === "/v1/inbox-prefix") return json({ prefix: "demo" });
     if (path === "/v1/domains") return json([]);
     if (path === "/v1/inboxes/preferences")
@@ -117,6 +128,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   });
   await page.goto("/workspace?view=Agents");
   await expect(page.locator(".agent-row")).toHaveCount(25);
+  await expect(page.locator(".ws-content")).toHaveJSProperty("offsetLeft", 232);
   await capture("agents");
   await expect(page.getByRole("link", { name: "Browser" })).toHaveCount(0);
   await page.getByRole("button", { name: "Next page" }).first().click();
@@ -138,7 +150,26 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await expect(side).toContainText("All caught up");
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await expect(page.locator(".mail-row")).toContainText("Latest fixture");
+  await page.setViewportSize({ width: 1100, height: 580 });
   await page.getByRole("button", { name: "Filter by agent" }).click();
+  await expect(page.locator(".picker-items button")).toHaveCount(9);
+  await expect
+    .poll(() =>
+      page
+        .locator(".picker-popup")
+        .evaluate((el) =>
+          [el, ...el.querySelectorAll("*")]
+            .filter(
+              (node) =>
+                /auto|scroll/.test(getComputedStyle(node).overflowY) &&
+                node.scrollHeight > node.clientHeight,
+            )
+            .map((node) => node.className),
+        ),
+    )
+    .toEqual(["picker-items"]);
+  await capture("picker-scroll");
+  await page.setViewportSize({ width: 1280, height: 850 });
   await page
     .getByRole("searchbox", { name: "Search agents" })
     .fill("agent1249");
@@ -174,6 +205,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     const waiting = page.waitForEvent("download");
     await submit.click();
     const file = await waiting;
+    await expect(
+      page.getByText("Vault download started").first(),
+    ).toBeVisible();
     expect(file.suggestedFilename()).toBe("eachid-vault." + format);
     expect(readFileSync(await file.path(), "utf8")).toBe(
       "fixture-download-" + format,
@@ -217,4 +251,14 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       ),
     ).toBe(true);
   }
+  await page.goto("/workspace?view=Overview&plan=cloud");
+  await page.getByRole("button", { name: "Check subscription" }).click();
+  await expect(
+    page.getByRole("link", { name: "Subscribe on Whop" }),
+  ).toHaveAttribute("href", "https://whop.com/checkout/fixture/");
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.locator(".cloud-plan")).toContainText("Cloud is active");
+  await expect(
+    page.getByRole("link", { name: "Subscribe on Whop" }),
+  ).toHaveCount(0);
 });

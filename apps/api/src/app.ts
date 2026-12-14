@@ -3,6 +3,7 @@ import { reverificationError } from "@clerk/backend/internal";
 import { exportVault, openEntry } from "./vault-export";
 import { provision } from "@eachid/contracts/browser";
 import { browserRoutes, exercise } from "./browser";
+import type { Billing } from "./whop";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { Hono, type Context, type ErrorHandler } from "hono";
@@ -37,6 +38,7 @@ export type Session = {
 };
 type Dependencies = {
   cloudUsers?: string[];
+  billing?: Billing;
   viewer?: (session: string) => Promise<string>;
   db: Database;
   authenticate: (request: Request) => Promise<Session | null>;
@@ -155,6 +157,7 @@ export function createApp({
   db,
   authenticate,
   cloudUsers,
+  billing,
   viewer,
   githubUsername,
   mcpAuth,
@@ -339,6 +342,7 @@ export function createApp({
       viewer,
       readJson,
       idParam,
+      billing,
     ),
   );
   workspaceApi.post("/v1/agents", async (c) => {

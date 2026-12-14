@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Eye, EyeOff, Trash2 } from "lucide-react";
 import { accountService } from "@eachid/contracts";
@@ -140,6 +141,7 @@ function AccountRow({
     setError("");
     try {
       await workspaceRequest(api, getToken, path, "DELETE");
+      toast.success("Vault entry removed");
       await refresh();
     } catch {
       setError("Couldn’t remove this entry. Refresh and try again.");
@@ -208,6 +210,7 @@ function AccountRow({
                 try {
                   await navigator.clipboard.writeText(secret);
                   setCopied(true);
+                  toast.success("Copied to clipboard");
                 } catch {
                   setError("Copy unavailable. Select the text to copy it.");
                 }

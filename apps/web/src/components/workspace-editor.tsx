@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import {
   accountService,
@@ -67,7 +68,6 @@ export function WorkspaceEditor({
     workspaceRequest<T>(api, getToken, path, method, body);
   const [operationError, setOperationError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) {
@@ -75,7 +75,6 @@ export function WorkspaceEditor({
     }
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
-    setNotice("");
     setOperationError("");
     // Keep secret values out of the React Query mutation cache.
     setSaving(true);
@@ -104,7 +103,7 @@ export function WorkspaceEditor({
             key: crypto.randomUUID(),
           };
         }
-        const identity = await workspaceRequest<Identity>(
+        await workspaceRequest<Identity>(
           api,
           getToken,
           path,
@@ -117,10 +116,9 @@ export function WorkspaceEditor({
         setMailbox("");
         setIcon(undefined);
         setNameText("");
-        setNotice(
-          identity.email +
-            " is ready to receive mail. No additional DNS changes are needed.",
-        );
+        toast.success("Agent created", {
+          description: "Your inbox is ready to receive mail.",
+        });
       } else {
         if (view === "Vault") {
           const service = accountService(String(values.service));
@@ -130,6 +128,7 @@ export function WorkspaceEditor({
         }
         const created = await call<{ id: string }>(path, "POST", values);
         if (view === "Domains") {
+          toast.success("Domain added");
           await onSaved();
           form.reset();
           requestAnimationFrame(() =>
@@ -137,7 +136,7 @@ export function WorkspaceEditor({
           );
           return;
         }
-        setNotice("Login saved to your Vault.");
+        toast.success("Login saved to your Vault");
         if (view === "Vault") setFormVersion((version) => version + 1);
       }
       if (!createAttempt.current) form.reset();
@@ -292,11 +291,6 @@ export function WorkspaceEditor({
       {operationError && (
         <p className="ws-feedback" role="alert">
           {operationError}
-        </p>
-      )}
-      {notice && (
-        <p className="ws-feedback" role="status">
-          {notice}
         </p>
       )}
     </section>

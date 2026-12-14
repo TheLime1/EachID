@@ -1,5 +1,6 @@
 import { providers } from "./cloud-provider";
 import { cloudConfig, worker } from "./cloud-worker";
+import { whopBilling } from "./whop";
 import { createClerkClient } from "@clerk/backend";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -37,7 +38,14 @@ const clerk = createClerkClient({
 const db = drizzle(postgres(required("DATABASE_URL"), { max: 8 }), { schema });
 const kek = await importVaultKey(required("VAULT_KEK_BASE64"));
 const cloud = cloudConfig(process.env);
+const billing = cloud && process.env.WHOP_API_KEY
+  ? whopBilling(process.env.WHOP_API_KEY, async (id) => {
+      const email = (await clerk.users.getUser(id)).primaryEmailAddress;
+      return email?.verification?.status === "verified" ? email.emailAddress : null;
+    })
+  : undefined;
 const app = createApp({
+  billing,
   cloudUsers: cloud?.users,
   viewer: cloud ? providers(cloud).viewer : undefined,
   db,
@@ -91,7 +99,7 @@ const app = createApp({
       : null;
   },
 });
-if (cloud) worker(db, kek, cloud).start();
+if (cloud) worker(db, kek, { ...cloud, billing }).start();
 export default {
   port: Number(process.env.PORT ?? 3100),
   hostname: "0.0.0.0",

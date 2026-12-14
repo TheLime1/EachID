@@ -32,6 +32,7 @@ export const botSigningKeys = pgTable("bot_signing_keys", {
 
 export const workspaces = pgTable("workspaces", {
   id: uuid().primaryKey().defaultRandom(),
+  whopUserId: text("whop_user_id").unique(),
   defaultDomain: text("default_domain"),
   automaticInbox: boolean("automatic_inbox").notNull().default(true),
   clerkOrganizationId: text("clerk_organization_id").unique(),

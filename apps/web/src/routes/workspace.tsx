@@ -1,3 +1,4 @@
+import { Toaster, toast } from "sonner";
 import { TaskReview, InboxSettings } from "../components/task-review";
 import { Pager, SearchBox, usePage } from "../components/collections";
 import collectionCss from "../collections.css?url";
@@ -69,6 +70,7 @@ type WorkspaceSearch = {
   inbox?: string;
   domain?: string;
   task?: string;
+  plan?: "cloud";
   create?: string;
 };
 function isSection(value: unknown): value is Section {
@@ -104,6 +106,7 @@ export const Route = createFileRoute("/workspace")({
       search.inbox = s.inbox;
     }
     if (s.view === "Agents" && s.create === "new") search.create = "new";
+    if (s.view === "Overview" && s.plan === "cloud") search.plan = "cloud";
     if (
       s.view === "Overview" &&
       typeof s.task === "string" &&
@@ -225,7 +228,7 @@ function DeveloperWorkspace() {
 }
 function WorkspaceLayout() {
   const { getToken } = useAuth();
-  const { view, inbox, domain, task } = Route.useSearch();
+  const { view, inbox, domain, task, plan } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { user } = useUser();
   const prefix = useQuery({
@@ -277,6 +280,13 @@ function WorkspaceLayout() {
         </a>
       </aside>
       <div className="ws-content">
+        <Toaster
+          theme="dark"
+          position="bottom-right"
+          closeButton
+          visibleToasts={4}
+          toastOptions={{ className: "ws-toast" }}
+        />
         <header className="ws-bar">
           <span className="ws-breadcrumb">
             Workspace <ChevronRight size={13} />{" "}
@@ -285,6 +295,7 @@ function WorkspaceLayout() {
           <AgentSetup />
           <UserButton />
         </header>
+        {plan === "cloud" && <CloudPlan />}
         {task && <TaskReview key={task} id={task} />}
         {view === "Messages" ? (
           <WorkspaceInbox
@@ -300,6 +311,96 @@ function WorkspaceLayout() {
         )}
       </div>
     </div>
+  );
+}
+function CloudPlan() {
+  const { getToken } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [plan, setPlan] = useState<{
+    active: boolean;
+    checkout?: string;
+    linked?: boolean;
+  }>();
+  async function check() {
+    setBusy(true);
+    setError("");
+    try {
+      const status = await workspaceRequest<NonNullable<typeof plan>>(
+        api,
+        getToken,
+        "/v1/browser/subscription",
+        "POST",
+        {},
+      );
+      setPlan(status);
+      if (status.active) toast.success("Cloud is active");
+    } catch (e) {
+      setPlan(undefined);
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="ws-card cloud-plan" aria-label="Cloud subscription">
+      <h2>EachID Cloud · $9 / month</h2>
+      {plan?.active ? (
+        <p role="status">
+          Cloud is active. Ask your agent for a Cloud task and review its
+          request here before it runs.
+        </p>
+      ) : (
+        <>
+          <p>
+            Check for a subscription using your verified EachID email on Whop.
+            Use the same email at checkout, then return here to activate Cloud.
+          </p>
+          {plan?.checkout && (
+            <p role="status">
+              No active subscription found. If you just paid, check again before
+              subscribing.
+            </p>
+          )}
+          {plan?.linked && (
+            <p role="status">
+              Your linked subscription is inactive. Renew it in Whop to
+              continue.
+            </p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div>
+            {plan?.checkout && !busy && (
+              <a
+                className="primary"
+                href={plan.checkout}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Subscribe on Whop <ArrowUpRight size={15} />
+              </a>
+            )}
+            <button
+              className={plan ? "secondary" : "primary"}
+              onClick={check}
+              disabled={busy}
+            >
+              {busy ? "Checking…" : plan ? "Check again" : "Check subscription"}
+            </button>
+          </div>
+        </>
+      )}
+      {plan?.linked && (
+        <a
+          className="ws-link"
+          href="https://whop.com/orders/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Manage on Whop <ArrowUpRight size={15} />
+        </a>
+      )}
+    </section>
   );
 }
 function errorText(error: unknown) {
@@ -619,6 +720,7 @@ function DirectoryTag({ agent }: { agent: Identity }) {
         "PATCH",
         change,
       );
+      toast.success("Agent updated");
       await Promise.all(
         ["identities", "messages", "vault"].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),

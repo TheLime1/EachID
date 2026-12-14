@@ -42,7 +42,7 @@
   scale: -1 1;
 }
 .price-intro h1 {
-  font: 600 clamp(53px, 6.2vw, 80px)/1 var(--display);
+  font: 600 clamp(53px, 6.2vw, 80px) / 1 var(--display);
   letter-spacing: -0.062em;
 }
 .price-intro h1 span {
@@ -85,7 +85,7 @@
     gap: 0;
   }
 }
-.price-panel:first-child {
+.price-panel:last-child {
   border-color: #c0ff1840;
   background:
     radial-gradient(ellipse 90% 50% at 85% 0%, #baff1624, transparent),
@@ -117,7 +117,7 @@
   color: var(--lime);
 }
 .rate {
-  font: 580 clamp(33px, 3.35vw, 45px)/1.1 var(--display);
+  font: 580 clamp(33px, 3.35vw, 45px) / 1.1 var(--display);
   letter-spacing: -0.055em;
   margin: 36px 0 12px;
 }
@@ -147,22 +147,23 @@
   margin-top: auto;
   gap: 12px;
 }
-.price-panel + .price-panel a {
+.price-panel:first-child a {
   background: linear-gradient(#24262a, #1a1b1f);
   color: var(--ink);
   border: 1px solid #ffffff1f;
   box-shadow: inset 0 1px #ffffff0c;
 }
-.price-panel + .price-panel a:hover {
+.price-panel:first-child a:hover {
   border-color: #ffffff50;
 }
 .pricing-faq {
   margin: clamp(70px, 8vw, 112px) auto 0;
   max-width: 760px;
 }
+.plan-compare h2,
 .pricing-faq h2 {
   text-align: center;
-  font: 580 clamp(30px, 3.5vw, 44px)/1.1 var(--display);
+  font: 580 clamp(30px, 3.5vw, 44px) / 1.1 var(--display);
   letter-spacing: -0.05em;
   margin-bottom: 32px;
   text-wrap: balance;
@@ -256,5 +257,157 @@
     gap: 12px;
     margin: 22px 0 28px;
     padding-top: 22px;
+  }
+}
+
+.rate span {
+  font:
+    450 16px/1.4 "Geist Variable",
+    sans-serif;
+  color: #b3b5bd;
+  letter-spacing: -0.02em;
+}
+.plan-compare {
+  margin: clamp(72px, 8vw, 112px) auto 0;
+  text-align: center;
+}
+.plan-compare h2 {
+  margin-bottom: 12px;
+}
+.plan-compare h2 span,
+.price-benchmark {
+  color: var(--lime);
+}
+.plan-compare p {
+  color: #b7b9b7;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.compare-frame {
+  margin: 34px auto 16px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #ffffff20;
+  background: linear-gradient(155deg, #131518, #0b0c0e 65%);
+}
+.plan-compare table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 15px;
+}
+.plan-compare :is(td, th) {
+  padding: 18px 8px;
+  vertical-align: middle;
+  text-align: center;
+  font-weight: 500;
+}
+.plan-compare th:first-child {
+  width: 34%;
+  text-align: left;
+  padding-left: clamp(14px, 3vw, 32px);
+  color: #d5d6d8;
+}
+.plan-compare thead th {
+  font-size: 17px;
+  font-weight: 600;
+  padding-block: 26px;
+  letter-spacing: -0.02em;
+}
+.plan-compare img {
+  display: block;
+  margin: 0 auto 9px;
+  border-radius: 6px;
+}
+.plan-compare tbody :is(th, td) {
+  border-top: 1px solid #ffffff12;
+}
+.plan-compare tbody tr:hover {
+  background: #ffffff03;
+}
+.plan-compare tr > :nth-child(2) {
+  background: #baff180a;
+  box-shadow:
+    inset 1px 0 #baff181c,
+    inset -1px 0 #baff181c;
+  color: var(--lime);
+}
+.plan-compare thead th:nth-child(2) {
+  background: linear-gradient(#baff1819, #baff180a);
+  border-top: 2px solid var(--lime);
+}
+.plan-compare small {
+  display: block;
+  color: #a6a9b0;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 4px;
+  letter-spacing: 0;
+}
+.plan-compare svg {
+  display: block;
+  margin: auto;
+  padding: 4px;
+  border-radius: 50%;
+  stroke-width: 2.6;
+}
+.compare-yes {
+  background: #ffffff0a;
+  color: #d9dbe0;
+}
+.plan-compare td:nth-child(2) svg {
+  background: #c0ff181a;
+  color: var(--lime);
+}
+.compare-no {
+  color: #a6a9b0;
+}
+.plan-compare .compare-price {
+  font: 600 23px/1.1 var(--display);
+  letter-spacing: -0.04em;
+}
+.plan-compare .compare-fine {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: left;
+}
+.compare-fine a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--ink);
+}
+.price-benchmark {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: fit-content;
+  margin: 32px auto 0;
+  font-size: 14px;
+}
+@media (max-width: 790px) {
+  .plan-compare {
+    margin-inline: -8px;
+  }
+  .plan-compare table,
+  .plan-compare thead th {
+    font-size: clamp(11px, 3.1vw, 14px);
+    line-height: 1.4;
+  }
+  .plan-compare th:first-child {
+    width: 31%;
+    padding-left: 10px;
+  }
+  .plan-compare :is(td, th) {
+    padding: 14px 2px;
+  }
+  .plan-compare small {
+    font-size: clamp(10px, 2.8vw, 12px);
+  }
+  .plan-compare .compare-price {
+    font-size: 19px;
+  }
+  .compare-frame {
+    border-radius: 14px;
   }
 }

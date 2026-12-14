@@ -74,7 +74,18 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   await expect(page.getByText("Free forever", { exact: true })).toBeVisible();
-  await expect(page.getByText("Coming soon")).toBeVisible();
+  await expect(page.locator(".rate").last()).toHaveText("$9 / month");
+  await expect(page.getByRole("link", {name: "Get Cloud"})).toHaveAttribute("href", "/workspace?view=Overview&plan=cloud");
+  await expect(page.getByRole("table")).toContainText("AgentMail");
+  await expect(page.getByRole("table")).toContainText("Mails.ai");
+  if (process.env.EACHID_UI_PREVIEWS) {
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({width, height:780});
+      await page.locator(".plan-compare").screenshot({path: process.env.EACHID_UI_PREVIEWS + "/pricing-" + width + ".png"});
+    }
+    await page.setViewportSize({width:360,height:780});
+  }
+  await expect(page.getByText("Coming soon")).toHaveCount(0);
   await expect(page.getByText("One managed browser per user")).toBeVisible();
   await expect(page.getByText(/managed concurrent|both plans support parallel/i)).toHaveCount(0);
   await page.getByText("What happens if I request another Cloud task?").click();

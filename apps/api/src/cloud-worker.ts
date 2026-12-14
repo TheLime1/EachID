@@ -1,4 +1,5 @@
 import {
+  or,
   and,
   eq,
   isNotNull,
@@ -9,6 +10,7 @@ import {
   notInArray,
 } from "drizzle-orm";
 import type { Database } from "./types";
+import type { Billing } from "./whop";
 import { browserJobs as jobs, workspaces } from "./schema";
 import { clearSecrets, expireJobs, type Job } from "./browser";
 import { drive, Pause, type Driver } from "./cloud-drive";
@@ -55,7 +57,7 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
 export function worker(
   db: Database,
   kek: CryptoKey,
-  config: CloudConfig,
+  config: CloudConfig & { billing?: Billing },
   provider = providers(config),
   execute: (d: Driver) => Promise<void> = drive,
 ) {
@@ -84,7 +86,10 @@ export function worker(
         .innerJoin(workspaces, eq(workspaces.id, jobs.workspaceId))
         .where(
           and(
-            inArray(workspaces.clerkUserId, config.users),
+            or(
+              inArray(workspaces.clerkUserId, config.users),
+              config.billing ? isNotNull(workspaces.whopUserId) : undefined,
+            ),
             eq(jobs.mode, "cloud"),
             eq(jobs.status, "queued"),
             notInArray(
@@ -217,6 +222,18 @@ export function worker(
     let status: "success" | "failed" = "success",
       reason: string | null = null;
     try {
+      // Recheck after queueing, before allocating any billable resources.
+      const [owner] = await db
+        .select({ id: workspaces.clerkUserId, whop: workspaces.whopUserId })
+        .from(workspaces)
+        .where(eq(workspaces.id, job.workspaceId));
+      if (
+        !owner?.id ||
+        (!config.users.includes(owner.id) &&
+          (!owner.whop ||
+            !(await config.billing?.active(owner.whop).catch(() => false))))
+      )
+        throw new ProviderError("Cloud subscription could not be verified");
       await execute({
         db,
         kek,
@@ -310,7 +327,7 @@ export function worker(
       .innerJoin(workspaces, eq(jobs.workspaceId, workspaces.id))
       .where(
         and(
-          inArray(workspaces.clerkUserId, config.users),
+          isNotNull(workspaces.clerkUserId),
           eq(jobs.mode, "cloud"),
           inArray(jobs.status, ["cancelled", "failed"]),
           sql`${jobs.lease} is null and ${jobs.endedAt} > now() - interval '24 hours'`,

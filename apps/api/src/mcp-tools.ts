@@ -28,7 +28,8 @@ class WorkspaceError extends Error {}
 // Only reviewed messages may cross the workspace boundary into an agent's context.
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
-  "Cloud is coming soon",
+  "Activate Cloud at https://eachid.dev/workspace?view=Overview&plan=cloud",
+  "Cloud subscription required",
   "Choose an active domain",
   "Supply one name or address per inbox",
   "Use an HTTPS website without credentials, query or fragment",

@@ -13,8 +13,10 @@
     "deploy": "bun build-edge.ts && cf deploy --prebuilt"
   },
   "dependencies": {
+    "@clerk/react": "^6.20.1",
     "@clerk/tanstack-react-start": "^1.7.28",
     "@eachid/contracts": "workspace:*",
+    "@eachid/sdk": "workspace:*",
     "@fontsource-variable/geist": "latest",
     "@fontsource-variable/jetbrains-mono": "latest",
     "@fontsource-variable/space-grotesk": "latest",
@@ -34,11 +36,10 @@
     "radix-ui": "^1.8.2",
     "react": "latest",
     "react-dom": "latest",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "latest",
-    "zustand": "latest",
-    "@clerk/react": "^6.20.1",
-    "@eachid/sdk": "workspace:*"
+    "zustand": "latest"
   },
   "devDependencies": {
     "@cloudflare/build-output-utils": "1.0.0",

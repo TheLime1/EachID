@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useState } from "react";
 import { useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
@@ -139,7 +140,8 @@ export function InboxSettings() {
               },
             );
             await prefs.refetch();
-            setError("Saved.");
+            setError("");
+            toast.success("Inbox preferences saved");
           } catch (err) {
             setError(
               err instanceof Error ? err.message : "Could not save defaults.",

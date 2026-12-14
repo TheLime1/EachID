@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useAuth, useReverification } from "@clerk/react";
 import { apiOrigin } from "@eachid/sdk";
 import {
@@ -5,6 +6,7 @@ import {
   FileSpreadsheet,
   FileText,
   LoaderCircle,
+  LockKeyholeOpen,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -82,6 +84,9 @@ export function VaultExport({
         document.body.append(link);
         link.click();
         link.remove();
+        toast.success("Vault download started", {
+          description: "Keep the unencrypted file private.",
+        });
       } finally {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
@@ -114,10 +119,13 @@ export function VaultExport({
           <Dialog.Close className="mail-icon" aria-label="Close export">
             <X size={18} />
           </Dialog.Close>
+          <div className="export-icon">
+            <LockKeyholeOpen size={22} aria-hidden />
+          </div>
           <Dialog.Title>Export all Vault entries</Dialog.Title>
           <Dialog.Description>
-            Download websites, usernames or emails, and passwords from all
-            pages, even when a search filter is active.
+            Export websites, usernames or emails, and passwords from all pages.
+            Filters won’t limit the download.
           </Dialog.Description>
           <fieldset>
             <legend>File format</legend>
@@ -125,6 +133,7 @@ export function VaultExport({
               <label key={kind}>
                 <input
                   type="radio"
+                  aria-label={kind === "csv" ? "CSV" : "Text (.txt)"}
                   name="format"
                   checked={format === kind}
                   onChange={() => {
@@ -133,11 +142,16 @@ export function VaultExport({
                   }}
                 />
                 {kind === "csv" ? (
-                  <FileSpreadsheet size={18} />
+                  <FileSpreadsheet size={21} />
                 ) : (
-                  <FileText size={18} />
+                  <FileText size={21} />
                 )}
-                {kind === "csv" ? "CSV" : "Text (.txt)"}
+                <span>
+                  {kind === "csv" ? "CSV" : "Text (.txt)"}
+                  <small>
+                    {kind === "csv" ? "For imports" : "For reading"}
+                  </small>
+                </span>
               </label>
             ))}
           </fieldset>
@@ -146,9 +160,9 @@ export function VaultExport({
             <div>
               <strong>Anyone with this file can read your passwords.</strong>
               <p>
-                Keep it private and delete it after use.
+                Delete it after use.
                 {format === "csv" &&
-                  " Import CSV as text. Spreadsheet apps can run formulas or change passwords."}
+                  " Import CSV as text to avoid formulas and unwanted changes."}
               </p>
             </div>
           </div>

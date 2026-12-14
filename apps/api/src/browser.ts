@@ -13,6 +13,7 @@ import {
   vaultEntries,
 } from "./schema";
 import type { Database, AppEnv } from "./types";
+import { linkSubscription, linkedUser, type Billing } from "./whop";
 import { encryptValue } from "./crypto";
 
 export type Job = typeof jobs.$inferSelect;
@@ -138,11 +139,18 @@ export function browserRoutes(
   viewer: ((session: string) => Promise<string>) | undefined,
   read: <S extends z.ZodType>(req: Request, s: S) => Promise<z.output<S>>,
   uuid: (s: string) => string,
+  billing?: Billing,
 ) {
   const api = new Hono<
     AppEnv & { Bindings: { session: { userId: string }; mcp?: boolean } }
   >();
   const allowed = new Set(cloudUsers);
+  async function hasAccess(userId: string, workspace: string) {
+    if (allowed.has(userId)) return true;
+    if (!billing) return false;
+    const id = await linkedUser(db, workspace);
+    return id ? billing.active(id) : false;
+  }
   const owned = (id: string, w: string) =>
     and(eq(jobs.id, uuid(id)), eq(jobs.workspaceId, w));
   const link = (job: Job) => ({
@@ -158,6 +166,24 @@ export function browserRoutes(
       return c.json({ error: "Use your personal workspace" }, 403);
     return next();
   });
+  api.post("/subscription", async (c) => {
+    if (c.env.mcp) return deny("Workspace approval required");
+    const { userId } = c.env.session,
+      w = c.get("workspaceId");
+    if (allowed.has(userId)) return c.json({ active: true });
+    if (!billing)
+      return c.json(
+        { error: "Cloud checkout is unavailable. No payment was taken." },
+        503,
+      );
+    const id = await linkedUser(db, w);
+    if (id) return c.json({ active: await billing.active(id), linked: true });
+    const match = await billing.match(userId);
+    if (!match) return c.json({ active: false, checkout: billing.checkout });
+    if (!(await linkSubscription(db, w, match)))
+      return deny("Refresh and try again", 409);
+    return c.json({ active: true, linked: true });
+  });
   api.get("/", async (c) => {
     await expireJobs(db);
     const rows = await db
@@ -167,7 +193,7 @@ export function browserRoutes(
       .orderBy(desc(jobs.createdAt))
       .limit(100);
     return c.json({
-      cloud: allowed.has(c.env.session.userId),
+      cloud: await hasAccess(c.env.session.userId, c.get("workspaceId")),
       runs: rows.map(visible),
     });
   });
@@ -175,8 +201,10 @@ export function browserRoutes(
     const input = await read(c.req.raw, browserRequest),
       w = c.get("workspaceId");
     const { mode, task, identityId, idempotencyKey: requestKey } = input;
-    if (mode === "cloud" && !allowed.has(c.env.session.userId))
-      return deny("Cloud is coming soon");
+    if (mode === "cloud" && !(await hasAccess(c.env.session.userId, w)))
+      return deny(
+        "Activate Cloud at https://eachid.dev/workspace?view=Overview&plan=cloud",
+      );
     if (task !== "benchmark" && mode === "local")
       return deny("Use your local agent for this site", 422);
     const target =
@@ -230,16 +258,24 @@ export function browserRoutes(
       .from(jobs)
       .where(owned(c.req.param("id"), c.get("workspaceId")));
     if (!row) return deny("Job not found", 404);
-    if (row.mode === "cloud" && !allowed.has(c.env.session.userId))
-      return deny("Cloud is coming soon");
+    if (
+      row.mode === "cloud" &&
+      !allowed.has(c.env.session.userId) &&
+      !(await linkedUser(db, row.workspaceId))
+    )
+      return deny("Cloud subscription required");
     return c.json(link(row));
   });
   api.post("/:id/cancel", async (c) => {
     const where = owned(c.req.param("id"), c.get("workspaceId"));
     const [job] = await db.select().from(jobs).where(where);
     if (!job) return deny("Job not found", 404);
-    if (job.mode === "cloud" && !allowed.has(c.env.session.userId))
-      return deny("Cloud is coming soon");
+    if (
+      job.mode === "cloud" &&
+      !allowed.has(c.env.session.userId) &&
+      !(await linkedUser(db, job.workspaceId))
+    )
+      return deny("Cloud subscription required");
     const [row] = await db
       .update(jobs)
       .set({
@@ -258,7 +294,11 @@ export function browserRoutes(
     return c.json(link(row ?? job));
   });
   api.post("/:id/handoff", async (c) => {
-    if (c.env.mcp || !allowed.has(c.env.session.userId) || !viewer)
+    if (
+      c.env.mcp ||
+      !viewer ||
+      !(await hasAccess(c.env.session.userId, c.get("workspaceId")))
+    )
       return deny("Workspace approval required");
     const { resume } = await read(
       c.req.raw,
@@ -306,7 +346,11 @@ export function browserRoutes(
         const { workspaceId: w, identityId, task } = job;
         const inbox = await activeInbox(tx, w, identityId);
         if (job.mode === "cloud") {
-          if (!allowed.has(c.env.session.userId) || !approval.approveVault)
+          if (
+            !approval.approveVault ||
+            (!allowed.has(c.env.session.userId) &&
+              (!billing || !(await linkedUser(tx, w))))
+          )
             return deny("Workspace approval required");
           if (job.status !== "pending")
             return deny("Task already processed", 409);
@@ -460,20 +504,18 @@ export async function exercise(
           ".\n\nThis code expires in five minutes. Use it only in the EachID benchmark.",
         "message",
       );
-      await tx
-        .insert(messages)
-        .values({
-          id: messageId,
-          identityId: j.identityId,
-          deliveryId: "benchmark-" + id,
-          ...envelope,
-          sender,
-          fromAddress: sender,
-          senderName: "EachID Benchmark",
-          subject: "Verify your benchmark account · " + id.slice(0, 8),
-          truncated: false,
-          receivedAt: now,
-        });
+      await tx.insert(messages).values({
+        id: messageId,
+        identityId: j.identityId,
+        deliveryId: "benchmark-" + id,
+        ...envelope,
+        sender,
+        fromAddress: sender,
+        senderName: "EachID Benchmark",
+        subject: "Verify your benchmark account · " + id.slice(0, 8),
+        truncated: false,
+        receivedAt: now,
+      });
       next = "verify";
     } else if (input.phase === "verify") {
       if (!j.codeUntil || j.codeUntil <= now) return fail("Code expired", true);

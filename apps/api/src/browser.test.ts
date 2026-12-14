@@ -5,6 +5,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app";
+import { whopBilling } from "./whop";
 import { importVaultKey } from "./crypto";
 import { worker, cloudConfig } from "./cloud-worker";
 import { providers, price } from "./cloud-provider";
@@ -30,6 +31,37 @@ const config = {
   testOrigins: [],
   concurrency: 1,
 };
+
+test("Whop only matches a verified address on the EachID Cloud plan and redacts failures", async () => {
+  let email: string | null = null;
+  let calls = 0;
+  const billing = whopBilling(
+    "fixture-key",
+    async () => email,
+    async (url, init) => {
+      calls++;
+      const params = new URL(url).searchParams;
+      expect(params.get("account_id")).toBe("biz_UdLFzGa6Wnoeyp");
+      expect(params.get("product_ids")).toBe("prod_zFr6c4F5nFLS1");
+      expect(params.get("variant_ids")).toBe("plan_FUHJ2XbWelrzk");
+      expect(params.get("membership_status")).toBe("active");
+      expect(init.redirect).toBe("error");
+      if (params.has("user_ids")) throw Error("fixture-key");
+      return Response.json({
+        data: [{ user: { id: "user_demo", email: "buyer@example.test" } }],
+      });
+    },
+  );
+  await expect(billing.match("subject")).rejects.toThrow("Verify your primary");
+  expect(calls).toBe(0);
+  email = "other@example.test";
+  await expect(billing.match("subject")).rejects.toThrow("could not confirm");
+  email = "Buyer@example.test";
+  expect(await billing.match("subject")).toBe("user_demo");
+  await expect(billing.active("user_demo")).rejects.toThrow(
+    "Could not verify Cloud access",
+  );
+});
 
 test("feature switch, destination checks, and model accounting", () => {
   expect(cloudConfig({})).toBeUndefined();
@@ -334,33 +366,29 @@ describe.skipIf(!url)("isolated browser jobs", () => {
             }),
           )
           .returning();
-        await db
-          .insert(schema.vaultEntries)
-          .values(
-            rows.map((r) => ({
-              workspaceId,
-              id: uuid(),
-              label: "demo",
-              serviceKey: "demo",
-              identityId: r.id,
-              ...stub,
-              createdAt: at,
-            })),
-          );
-        await db
-          .insert(schema.messages)
-          .values(
-            rows.map((r) => ({
-              identityId: r.id,
-              id: uuid(),
-              deliveryId: uuid(),
-              subject: "fixture",
-              sender: "example",
-              ...stub,
-              receivedAt: at,
-              truncated: false,
-            })),
-          );
+        await db.insert(schema.vaultEntries).values(
+          rows.map((r) => ({
+            workspaceId,
+            id: uuid(),
+            label: "demo",
+            serviceKey: "demo",
+            identityId: r.id,
+            ...stub,
+            createdAt: at,
+          })),
+        );
+        await db.insert(schema.messages).values(
+          rows.map((r) => ({
+            identityId: r.id,
+            id: uuid(),
+            deliveryId: uuid(),
+            subject: "fixture",
+            sender: "example",
+            ...stub,
+            receivedAt: at,
+            truncated: false,
+          })),
+        );
       }
       const directory = "identities?page=50&q=fixture&forService=";
       expect((await post(directory + "Demo")).items[0].linked).toBe(true);
@@ -703,6 +731,91 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       wasted: 0.003,
     });
     expect([creates, stops]).toEqual([1, 1]);
+  });
+  test("a verified subscription is unique and revocation prevents queued execution", async () => {
+    const subject = "user_" + uuid(),
+      second = "user_" + uuid();
+    const id = "user_" + uuid();
+    let active = true,
+      launched = false;
+    const billing = {
+      match: async () => id,
+      active: async (value: string) => active && value === id,
+      checkout: "https://whop.com/checkout/fixture/",
+    };
+    const paid = createApp({
+      db,
+      kek,
+      billing,
+      cloudUsers: config.users,
+      ingestSecret: uuid(),
+      origins: ["https://eachid.dev"],
+      authenticate: async (r) => ({
+        userId: r.headers.get("Authorization")!.slice(7),
+        orgId: null,
+        orgRole: null,
+      }),
+    });
+    const link = (user: string) =>
+      paid.request("/v1/browser/subscription", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + user },
+      });
+    const where = inArray(workspaces.clerkUserId, [subject, second]);
+    try {
+      expect((await request("browser/subscription", {}, subject)).status).toBe(
+        503,
+      );
+      expect(await (await link(subject)).json()).toEqual({
+        active: true,
+        linked: true,
+      });
+      expect((await link(second)).status).toBe(409);
+      const [account] = await db
+        .select()
+        .from(workspaces)
+        .where(eq(workspaces.clerkUserId, subject));
+      const [row] = await db
+        .insert(jobs)
+        .values({
+          workspaceId: account.id,
+          requestKey: uuid(),
+          identityId: uuid(),
+          email: "fixture@example.test",
+          mode: "cloud",
+          task: "benchmark",
+          target: "https://eachid.dev/benchmark",
+          status: "queued",
+          phase: "signup",
+          meter: { version: "test", calls: [], sessions: [] },
+          queuedAt: new Date(),
+        })
+        .returning();
+      const queue = worker(
+        db,
+        kek,
+        { ...config, billing },
+        providers(config, async () => {
+          throw Error("Unexpected provider request");
+        }),
+        async () => {
+          launched = true;
+        },
+      );
+      const claimed = await queue.claim();
+      expect(claimed?.id).toBe(row.id);
+      active = false;
+      await queue.processJob(claimed!);
+      expect(launched).toBe(false);
+      const [finished] = await db
+        .select()
+        .from(jobs)
+        .where(eq(jobs.id, row.id));
+      expect(finished.status).toBe("failed");
+      expect(finished.reason).toContain("subscription");
+    } finally {
+      await db.delete(workspaces).where(where);
+    }
   });
   test("two replicas share ten slots, skip busy users and start the next eligible user", async () => {
     const users = Array.from({ length: 11 }, () => "user_" + uuid());

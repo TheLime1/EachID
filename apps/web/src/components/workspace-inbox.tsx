@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
@@ -179,6 +180,7 @@ function Reader({
   const remove = useMutation({
     mutationFn: () => workspaceRequest(api, getToken, path, "DELETE"),
     onSuccess: async () => {
+      toast.success("Message deleted");
       onClose();
       client.removeQueries({ queryKey: ["message", message.id] });
       await Promise.all(
