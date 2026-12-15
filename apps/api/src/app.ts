@@ -5,8 +5,9 @@ import { adminRoutes, type Directory } from "./admin";
 import { inventoryRoutes } from "./inventory";
 import { allocate, preferences } from "./provision";
 import { forwardingRoutes } from "./forwarding";
-import { reverificationError } from "@clerk/backend/internal";
-import { exportVault, openEntry } from "./vault-export";
+import { vaultRoutes } from "./vault";
+import { readJson, idParam } from "./request";
+import { identityView, matches } from "./directory";
 import { passwordRoutes } from "./password-changes";
 import { provision } from "@eachid/contracts/browser";
 import { hasPromotionalText } from "@eachid/contracts/verification";
@@ -19,7 +20,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { accountInput, inventoryStatus, accountService, inboxColors, inboxIcon, suggestIcon, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
+import { accountService, inboxColors, inboxIcon, suggestIcon, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
 import { decryptValue, encryptValue } from "./crypto";
 import { safeMailHtml } from "./mail-content";
 import { domainRoutes, managedDomain } from "./domains";
@@ -33,7 +34,7 @@ import {
   identities,
   inboxPrefixes,
   messages,
-  vaultEntries, inventory,
+  vaultEntries,
   workspaces,
 } from "./schema";
 import type { AppEnv, Database } from "./types";
@@ -94,44 +95,7 @@ const delivery = z
   })
   .strict();
 
-async function readJson<S extends z.ZodType>(
-  request: Request,
-  schema: S,
-): Promise<z.output<S>> {
-  if (
-    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
-    "application/json"
-  )
-    throw new HTTPException(415, { message: "Expected application/json" });
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    throw new HTTPException(400, { message: "Invalid JSON" });
-  }
-  const result = schema.safeParse(body);
-  if (!result.success)
-    throw new HTTPException(400, { message: "Invalid request body" });
-  return result.data;
-}
-
-function idParam(value: string) {
-  if (!z.uuid().safeParse(value).success)
-    throw new HTTPException(400, { message: "Invalid ID" });
-  return value;
-}
-
 const digest = (s: string) => createHash("sha256").update(s).digest();
-const identityView = {
-  isForwarding: identities.isForwarding,
-  id: identities.id,
-  name: identities.name,
-  email: identities.email,
-  agent: identities.agent,
-  color: identities.color,
-  icon: identities.icon,
-  domain: sql<string>`split_part(${identities.email}, '@', 2)`,
-};
 const pageFilters = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000),
   size: z.coerce.number().int().min(1).max(100).default(25),
@@ -145,16 +109,6 @@ function filters(raw: Record<string,string>) {
   if (!parsed.success) throw new HTTPException(400,{message:"Invalid page filters"});
   return { ...parsed.data, offset: (parsed.data.page-1)*parsed.data.size };
 }
-const matches = (term:string | undefined, columns: unknown[]) => term
-  ? or(...columns.map(column => sql`strpos(lower(${column}), lower(${term})) > 0`)) : undefined;
-
-const vaultMetadata = {
-  id: vaultEntries.id,
-  revision: vaultEntries.revision,
-  label: vaultEntries.label,
-  identityId: vaultEntries.identityId,
-  createdAt: vaultEntries.createdAt,
-};
 // Older deliveries only retained the reverse path. Decode recognizable SRS0
 // addresses for display/search only. Neither source proves who sent a message.
 const visibleSender = sql<string>`coalesce(${messages.fromAddress}, regexp_replace(${messages.sender},
@@ -206,6 +160,7 @@ export function createApp({
     if (/^\/(v1|oauth|mcp)(\/|$)/.test(c.req.path)) {
       c.header("Content-Signal", "search=no, ai-train=no");
       c.header("X-Robots-Tag", "noindex, noarchive");
+      c.header("X-Content-Type-Options", "nosniff");
     }
   });
   app.get("/health", async (c) => {
@@ -327,7 +282,7 @@ export function createApp({
   }
 
   workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c), ...(ownerId && c.get("isPersonal") && !c.env.mcp && c.env.session.userId===ownerId ? {owner:true}: {}) }));
-  workspaceApi.route("/v1/forwarding", forwardingRoutes<WorkspaceEnv>(db, readJson, inboxPrefix,
+  workspaceApi.route("/v1/forwarding", forwardingRoutes<WorkspaceEnv>(db, inboxPrefix,
     outlook && frontendOrigin ? { ...outlook, frontendOrigin } : undefined));
 
   workspaceApi.use("/v1/inboxes/*", async (c, next) => {
@@ -373,8 +328,6 @@ export function createApp({
       db,
       cloudUsers,
       frontendOrigin ?? origins[0],
-      readJson,
-      idParam,
       billing,
     ),
   );
@@ -688,115 +641,7 @@ export function createApp({
       : c.json({ accepted: true }, status);
   });
 
-  workspaceApi.route("/v1", passwordRoutes(db, kek, frontendOrigin ?? origins[0], readJson, idParam));
-  workspaceApi.get("/v1/vault", async (c) => {
-    if (!c.get("isAdmin"))
-      return c.json({ error: "Organization administrator required" }, 403);
-    const standalone=c.req.query("standalone")==="1"?isNull(vaultEntries.identityId):undefined;
-    const filter = c.req.query("service");
-    const service = filter === undefined ? undefined : accountService(filter);
-    if (service === null) return c.json({ error: "Invalid service name or website" }, 400);
-    if (c.req.query("page") !== undefined) {
-      const {size,offset,q} = filters(c.req.query());
-      const join = and(eq(identities.id,vaultEntries.identityId),eq(identities.workspaceId,vaultEntries.workspaceId));
-      const where = and(eq(vaultEntries.workspaceId,c.get("workspaceId")),
-        standalone, service ? eq(vaultEntries.serviceKey,service.key) : undefined,
-        matches(q,[vaultEntries.label,identities.email,identities.name,identities.agent]));
-      const [items,[counts]] = await Promise.all([
-        db.select({...vaultMetadata,mailbox:identityView}).from(vaultEntries).leftJoin(identities,join)
-          .where(where).orderBy(desc(vaultEntries.createdAt),desc(vaultEntries.id)).limit(size).offset(offset),
-        db.select({total:sql<number>`count(*)::int`}).from(vaultEntries).leftJoin(identities,join).where(where),
-      ]);
-      return c.json({items,...counts});
-    }
-    return c.json(
-      await db
-        .select(vaultMetadata)
-        .from(vaultEntries)
-        .where(and(eq(vaultEntries.workspaceId, c.get("workspaceId")),
-          standalone, service ? eq(vaultEntries.serviceKey, service.key) : undefined))
-        .orderBy(vaultEntries.createdAt),
-    );
-  });
-  workspaceApi.post("/v1/vault", async (c) => {
-    const data = await readJson(c.req.raw, accountInput.extend({status:inventoryStatus.optional()}));
-    const service = accountService(data.service);
-    if (!service) return c.json({ error: "Invalid service name or website" }, 400);
-    const id = crypto.randomUUID();
-    const workspaceId = c.get("workspaceId");
-    const record = await db.transaction(async (tx) => {
-      const [mailbox] = await tx.select({id: identities.id, email: identities.email, isForwarding: identities.isForwarding})
-        .from(identities).where(and(eq(identities.workspaceId,workspaceId),
-          eq(identities.id,data.identityId))).for("share");
-      if (!mailbox) throw new HTTPException(404, {message:"Identity not found"});
-      if (mailbox.isForwarding && !data.username)
-        throw new HTTPException(422, {message:"Provide the original login for the Forward inbox"});
-      const value = JSON.stringify({
-        username: data.username || mailbox.email, password: data.password,
-        identityId: mailbox.id, service: service.key,
-      });
-      const envelope = await encryptValue(kek, workspaceId, id, value, "vault");
-      const [saved] = await tx.insert(vaultEntries)
-        .values({ id, workspaceId, label: service.label, identityId: mailbox.id, serviceKey: service.key, ...envelope })
-        .onConflictDoNothing({ target: [vaultEntries.workspaceId, vaultEntries.identityId, vaultEntries.serviceKey] })
-        .returning(vaultMetadata);
-      if(saved){
-        // Only the forwarded delivery address may double as routing metadata.
-        // Keep ordinary credentials exclusively in the encrypted record.
-        const login=mailbox.isForwarding && data.username && z.email().safeParse(data.username).success ? data.username.toLowerCase() : null;
-        await tx.update(inventory).set({username:login,method:"password",status:data.status,updatedAt:sql`now()`})
-          .where(and(eq(inventory.workspaceId,workspaceId),eq(inventory.identityId,mailbox.id),eq(inventory.serviceKey,service.key)));
-      }
-      return saved;
-    });
-    if (!record) return c.json({ error: "This mailbox already has an account for this service" },409);
-    c.set("activityIds", [data.identityId]);
-    return c.json(record, 201);
-  });
-  workspaceApi.post("/v1/vault/export", async (c) => {
-    if (c.env.mcp || !c.get("isAdmin"))
-      return c.json({ error: "Workspace administrator session required" }, 403);
-    const { format } = await readJson(c.req.raw, z.strictObject({
-      format: z.enum(["csv", "txt"]), confirmPlaintext: z.literal(true),
-    }));
-    if (!c.env.session.recentlyVerified)
-      return c.json(reverificationError("strict"), 403);
-    const file = await exportVault(db, kek, c.get("workspaceId"), format);
-    if (!file) return c.body(null, 204);
-    c.header("Content-Type", file.type);
-    c.header("Content-Disposition", `attachment; filename="eachid-vault.${format}"`);
-    c.header("Cache-Control", "private, no-store");
-    c.header("X-Content-Type-Options", "nosniff");
-    return c.body(file.stream());
-  });
-  workspaceApi.get("/v1/vault/:id", async (c) => {
-    if (!c.get("isAdmin"))
-      return c.json({ error: "Organization administrator required" }, 403);
-    const [row] = await db
-      .select()
-      .from(vaultEntries)
-      .where(
-        and(
-          eq(vaultEntries.workspaceId, c.get("workspaceId")),
-          eq(vaultEntries.id, idParam(c.req.param("id"))),
-        ),
-      );
-    if (!row) return c.json({ error: "Entry not found" }, 404);
-    if (row.identityId) c.set("activityIds", [row.identityId]);
-    return c.json(await openEntry(kek, row));
-  });
-  workspaceApi.delete("/v1/vault/:id", async (c) => {
-    const [row] = await db
-      .delete(vaultEntries)
-      .where(
-        and(
-          eq(vaultEntries.workspaceId, c.get("workspaceId")),
-          eq(vaultEntries.id, idParam(c.req.param("id"))),
-        ),
-      )
-      .returning({ id: vaultEntries.id, identityId: vaultEntries.identityId });
-    if (row?.identityId) c.set("activityIds", [row.identityId]);
-    return row ? c.body(null, 204) : c.json({ error: "Entry not found" }, 404);
-  });
+  workspaceApi.route("/v1", passwordRoutes(db, kek, frontendOrigin ?? origins[0]));
+  workspaceApi.route("/v1/vault",vaultRoutes(db,kek));
   return app;
 }

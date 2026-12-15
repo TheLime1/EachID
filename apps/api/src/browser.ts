@@ -1,3 +1,4 @@
+import { readJson as read, idParam as uuid } from "./request";
 import { randomBytes, randomInt, createHash } from "node:crypto";
 import { and, eq, desc, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -229,8 +230,6 @@ export function browserRoutes(
   db: Database,
   cloudUsers: string[] = [],
   origin: string,
-  read: <S extends z.ZodType>(req: Request, s: S) => Promise<z.output<S>>,
-  uuid: (s: string) => string,
   billing?: Billing,
 ) {
   const api = new Hono<

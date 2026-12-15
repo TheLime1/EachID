@@ -270,9 +270,27 @@ Verify the raw body with an SDK, deduplicate the event ID and respond with a 2xx
 
 ## Vault
 
-[Vault](https://eachid.dev/workspace?view=Vault) tracks pending, active, suspended and closed accounts. Choose **Add account**, select a mailbox and enter the service. Choose **Password** to save a password, or record a passwordless or single sign-on login.
+[Vault](https://eachid.dev/workspace?view=Vault) tracks one account per website per mailbox. Use **Add account** for a password, passwordless or single sign-on login. Agents use `record_account` for registrations, `save_account` for logins and `get_account_status` to check one account.
 
-Agents can check a registration with `get_account_status`, add one with `record_account` or store an approved login with `save_account`. Never paste credentials into chat.
+### Find logins for QA
+
+Ask your agent to run `list_vault_accounts` with a `service` or mailbox ID (`inbox`). It returns account, credential and mailbox IDs. A null `credentialId` means there’s no saved password.
+
+- `GET /v1/inventory?service=qa.example.com` includes passwordless accounts. Filter by `inbox`, account `id` or credential `vaultId`.
+- `GET /v1/vault?service=qa.example.com&page=1` lists saved login metadata. Add `inbox` to narrow by mailbox ID or email. The credential ID is `id`.
+- `GET /v1/vault/{id}` returns one login by credential ID.
+- `POST /v1/vault/reveal` returns usernames and passwords for a service, mailbox, or up to 100 `credentialIds` or `accountIds`. ID batches succeed or fail together.
+
+Use a recently verified administrator session for batch reads. Keep passwords out of logs and chat.
+
+```python Python
+from eachid import EachID
+
+client = EachID(token=get_token)
+batch = client.reveal_accounts(service="qa.example.com", confirm_plaintext=True)
+```
+
+For the next page, pass `nextCursor` as `after` with the same filters. Stop when it’s null.
 
 ### Password changes and recovery
 

@@ -1,3 +1,4 @@
+import { readJson as read, idParam as uuid } from "./request";
 import { reverificationError } from "@clerk/backend/internal";
 import {
   accountInput,
@@ -115,8 +116,6 @@ export function passwordRoutes(
   db: Database,
   kek: CryptoKey,
   origin: string,
-  read: <S extends z.ZodType>(req: Request, schema: S) => Promise<z.output<S>>,
-  uuid: (value: string) => string,
 ) {
   const api = new Hono<Env>();
   api.patch("/vault/:id/password", async (c) => {

@@ -178,6 +178,27 @@ describe.skipIf(!url)("Account inventory", () => {
         ).json();
       const saved = await save(service);
       expect(saved.id).toBeTruthy();
+      const list = "list_vault_accounts";
+      expect((await call(list, { service }, "limited")).status).toBe(403);
+      const refs = {
+        total: 1,
+        items: [
+          {
+            accountId: pending.id,
+            credentialId: saved.id,
+            identityId: inbox,
+            method: "password",
+            status: "active",
+            service,
+          },
+        ],
+      };
+      expect(await tool(list, { service })).toEqual(refs);
+      expect(await tool(list, { inbox })).toEqual(refs);
+      expect(await tool(list, { service: "unrelated.test", inbox })).toEqual({
+        items: [],
+        total: 0,
+      });
       expect(await tool("get_account_status", account)).toEqual({
         tracked: true,
         method: "password",
@@ -195,6 +216,7 @@ describe.skipIf(!url)("Account inventory", () => {
         ...update,
         hasPassword: false,
       });
+      expect((await tool(list, { service })).items[0].credentialId).toBeNull();
       await save("new.test");
       expect((await rest(item, "DELETE")).status).toBe(200);
       const final = await (await rest(path + "?page=1&size=10")).json();

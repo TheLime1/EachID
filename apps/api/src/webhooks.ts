@@ -1,3 +1,4 @@
+import { readJson } from "./request";
 import { randomBytes, createHmac } from "node:crypto";
 import { resolve4 } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -51,7 +52,11 @@ function endpoint(value: string) {
 }
 const testInterval = 15;
 
-export function webhookRoutes(db: Database, kek: CryptoKey, send: typeof post = post) {
+export function webhookRoutes(
+  db: Database,
+  kek: CryptoKey,
+  send: typeof post = post,
+) {
   const api = new Hono<AppEnv & { Bindings: { mcp?: boolean } }>();
   api.use("*", async (c, next) => {
     if (!c.get("isPersonal") || !c.get("isAdmin") || c.env.mcp)
@@ -59,6 +64,19 @@ export function webhookRoutes(db: Database, kek: CryptoKey, send: typeof post = 
     return next();
   });
   api.get("/", async (c) => {
+    // Fetch the last attempt in the same snapshot, regardless of webhook count.
+    const last = db
+      .select({
+        attempts: deliveries.attempts,
+        delivered: deliveries.delivered,
+        nextAt: deliveries.nextAt,
+        createdAt: deliveries.createdAt,
+      })
+      .from(deliveries)
+      .where(eq(deliveries.webhookId, webhooks.id))
+      .orderBy(desc(deliveries.createdAt), desc(deliveries.id))
+      .limit(1)
+      .as("last_attempt");
     const hooks = await db
       .select({
         id: webhooks.id,
@@ -66,8 +84,15 @@ export function webhookRoutes(db: Database, kek: CryptoKey, send: typeof post = 
         identityId: webhooks.identityId,
         email: identities.email,
         createdAt: webhooks.createdAt,
+        last: {
+          attempts: last.attempts,
+          delivered: last.delivered,
+          nextAt: last.nextAt,
+          createdAt: last.createdAt,
+        },
       })
       .from(webhooks)
+      .leftJoinLateral(last, sql`true`)
       .leftJoin(
         identities,
         and(
@@ -76,34 +101,18 @@ export function webhookRoutes(db: Database, kek: CryptoKey, send: typeof post = 
         ),
       )
       .where(eq(webhooks.workspaceId, c.get("workspaceId")));
-    return c.json(
-      await Promise.all(
-        hooks.map(async (hook) => {
-          const [last] = await db
-            .select({
-              attempts: deliveries.attempts,
-              delivered: deliveries.delivered,
-              nextAt: deliveries.nextAt,
-              createdAt: deliveries.createdAt,
-            })
-            .from(deliveries)
-            .where(eq(deliveries.webhookId, hook.id))
-            .orderBy(desc(deliveries.createdAt))
-            .limit(1);
-          return { ...hook, last: last ?? null };
-        }),
-      ),
-    );
+    return c.json(hooks);
   });
   api.post("/", async (c) => {
-    const parsed = z
-      .strictObject({
+    const parsed = await readJson(
+      c.req.raw,
+      z.strictObject({
         url: z.string().max(2048),
         identityId: z.uuid().optional(),
-      })
-      .safeParse(await c.req.json().catch(() => null));
-    const url = parsed.success && endpoint(parsed.data.url);
-    if (!parsed.success || !url)
+      }),
+    );
+    const url = endpoint(parsed.url);
+    if (!url)
       return c.json(
         {
           error:
@@ -111,7 +120,7 @@ export function webhookRoutes(db: Database, kek: CryptoKey, send: typeof post = 
         },
         400,
       );
-    const { identityId } = parsed.data,
+    const { identityId } = parsed,
       workspaceId = c.get("workspaceId");
     if (identityId) {
       const [row] = await db

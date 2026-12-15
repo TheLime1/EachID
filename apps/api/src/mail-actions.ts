@@ -1,3 +1,4 @@
+import { readJson } from "./request";
 import { Hono } from "hono";
 import { and, eq, gte, isNull, sql, asc, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -22,11 +23,10 @@ export function mailActions(
       id ? eq(identities.id, id) : undefined,
     );
   api.post("/read-all", async (c) => {
-    const input = z
-      .strictObject({ inbox: z.uuid().optional() })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!input.success) return c.json({ error: "Invalid mailbox" }, 400);
-    const { inbox } = input.data;
+    const { inbox } = await readJson(
+      c.req.raw,
+      z.strictObject({ inbox: z.uuid().optional() }),
+    );
     const owned = db
       .select({ id: identities.id })
       .from(identities)
@@ -42,11 +42,12 @@ export function mailActions(
   });
   api.post("/wait", async (c) => {
     const start = Date.now();
-    const input = mcpTools.wait_for_email.schema.safeParse(
-      await c.req.json().catch(() => null),
-    );
-    if (!input.success) return c.json({ error: "Invalid wait filters" }, 400);
-    const { inbox, sender: from, timeoutSeconds, since } = input.data;
+    const {
+      inbox,
+      sender: from,
+      timeoutSeconds,
+      since,
+    } = await readJson(c.req.raw, mcpTools.wait_for_email.schema);
     const after = since ? new Date(since) : new Date(start);
     if (+after < start - 3600000 || +after > start + 5000)
       return c.json({ error: "Use a start time within the last hour" }, 400);

@@ -1,4 +1,11 @@
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import {
+  accountLink as credential,
+  matches,
+  mailboxSelector,
+  mailboxFilter,
+} from "./directory";
+import { readJson } from "./request";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -14,7 +21,9 @@ import {
 import type { AppEnv, Database } from "./types";
 
 const filters = inventoryDetails.partial().extend({
-  inbox: z.uuid().optional(),
+  inbox: mailboxSelector.optional(),
+  id: z.uuid().optional(),
+  vaultId: z.uuid().optional(),
   service: inventoryInput.shape.service.optional(),
   q: z.string().trim().max(254).default(""),
   page: z.coerce.number().int().min(1).max(1000000).default(1),
@@ -36,11 +45,6 @@ const mailbox = {
   isForwarding: inbox.isForwarding,
 };
 const username = z.string().trim().min(1).max(254).nullish();
-const credential = and(
-  eq(vault.workspaceId, records.workspaceId),
-  eq(vault.identityId, records.identityId),
-  eq(vault.serviceKey, records.serviceKey),
-);
 const linked = and(
   eq(inbox.workspaceId, records.workspaceId),
   eq(inbox.id, records.identityId),
@@ -58,24 +62,29 @@ export function inventoryRoutes(db: Database) {
     const parsed = filters.safeParse(c.req.query());
     if (!parsed.success)
       return c.json({ error: "Invalid account filters" }, 400);
-    const { inbox: id, service, status, method, page, size, q } = parsed.data;
+    const {
+      inbox: mailboxKey,
+      service,
+      status,
+      method,
+      page,
+      size,
+      q,
+      id,
+      vaultId,
+    } = parsed.data;
     const normalized = service && accountService(service);
     if (service && !normalized)
       return c.json({ error: "Invalid service name or website" }, 400);
-    if (id) c.set("activityIds", [id]);
     const where = and(
       eq(records.workspaceId, c.get("workspaceId")),
-      id ? eq(records.identityId, id) : undefined,
+      mailboxFilter(mailboxKey),
+      id ? eq(records.id, id) : undefined,
+      vaultId ? eq(vault.id, vaultId) : undefined,
       normalized ? eq(records.serviceKey, normalized.key) : undefined,
       status ? eq(records.status, status) : undefined,
       method ? eq(records.method, method) : undefined,
-      q
-        ? or(
-            ...[records.service, inbox.name, inbox.email].map(
-              (col) => sql`strpos(lower(${col}),lower(${q})) > 0`,
-            ),
-          )
-        : undefined,
+      matches(q, [records.service, inbox.name, inbox.email]),
     );
     const [items, [counts]] = await Promise.all([
       db
@@ -100,17 +109,15 @@ export function inventoryRoutes(db: Database) {
         .leftJoin(vault, credential)
         .where(where),
     ]);
+    if (items.length)
+      c.set("activityIds", [...new Set(items.map((row) => row.identityId))]);
     return c.json({ items, total: counts.total });
   });
   api.post("/", async (c) => {
-    const parsed = inventoryInput
-      .extend({ username })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success)
-      return c.json({ error: "Invalid account entry" }, 400);
+    const data = await readJson(c.req.raw, inventoryInput.extend({ username }));
     const workspaceId = c.get("workspaceId");
-    const { identityId, status, method } = parsed.data;
-    const service = accountService(parsed.data.service);
+    const { identityId, status, method } = data;
+    const service = accountService(data.service);
     if (!service)
       return c.json({ error: "Invalid service name or website" }, 400);
     const [target] = await db
@@ -126,7 +133,7 @@ export function inventoryRoutes(db: Database) {
         identityId,
         status,
         method,
-        username: parsed.data.username,
+        username: data.username,
         serviceKey: service.key,
         service: service.label,
       })
@@ -147,11 +154,11 @@ export function inventoryRoutes(db: Database) {
   });
   api.patch("/:id", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
-    const parsed = inventoryDetails
-      .extend({ username })
-      .safeParse(await c.req.json().catch(() => null));
-    if (!id.success || !parsed.success)
-      return c.json({ error: "Invalid account update" }, 400);
+    const data = await readJson(
+      c.req.raw,
+      inventoryDetails.extend({ username }),
+    );
+    if (!id.success) return c.json({ error: "Invalid account update" }, 400);
     const entry = await db.transaction(async (tx) => {
       const where = and(
         eq(records.workspaceId, c.get("workspaceId")),
@@ -159,7 +166,7 @@ export function inventoryRoutes(db: Database) {
       );
       const [updated] = await tx
         .update(records)
-        .set({ ...parsed.data, updatedAt: sql`now()` })
+        .set({ ...data, updatedAt: sql`now()` })
         .where(where)
         .returning({ id: records.id });
       if (!updated) return;

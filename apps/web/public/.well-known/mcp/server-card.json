@@ -724,6 +724,47 @@
       }
     },
     {
+      "name": "list_vault_accounts",
+      "description": "Find Vault account, credential and mailbox IDs for a service or mailbox. Returns registration status and sign-in method, never passwords or usernames. Use credentialId for an authorized handoff. It is null if there is no saved login.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Service name or website. Prefer the same hostname for every login."
+          },
+          "inbox": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Optional inbox ID from list_identities"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "eachid.dev/scope": "vault:save"
+      }
+    },
+    {
       "name": "get_account_status",
       "description": "Look up the registration status, sign-in method and whether a Vault password exists for one service and mailbox. No login secrets or mail. A missing entry does not prove the site has no account.",
       "inputSchema": {

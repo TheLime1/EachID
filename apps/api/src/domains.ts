@@ -1,3 +1,4 @@
+import { readJson } from "./request";
 import { randomBytes } from "node:crypto";
 import { domainToASCII } from "node:url";
 import { and, asc, count, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
@@ -362,9 +363,8 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
 
   app.post("/", async (c) => {
     if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
-    const body = z.object({ name: z.string().max(1024) }).strict()
-      .safeParse(await c.req.json().catch(() => null));
-    const name = body.success && normalizeDomain(body.data.name);
+    const body = await readJson(c.req.raw, z.strictObject({ name: z.string().max(1024) }));
+    const name = normalizeDomain(body.name);
     if (!name) return c.json({ error: "Provide a valid domain name" }, 400);
     if (reserved(name)) return c.json({ error: "Reserved managed inbox domain" }, 422);
     const workspaceId = c.get("workspaceId");

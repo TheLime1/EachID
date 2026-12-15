@@ -203,12 +203,12 @@ class EachID:
     def list_inventory(
         self, *, page: int = 1, size: int = 25, q: str | None = None, inbox: str | None = None,
         status: InventoryStatus | None = None, method: InventoryMethod | None = None,
-        service: str | None = None,
+        service: str | None = None, account_id: str | None = None, credential_id: str | None = None,
     ) -> Record:
         """List account metadata. Use service for an exact normalized lookup."""
         return self._request("inventory", page=page, size=size, q=q,
-                             inbox=_uuid(inbox) if inbox is not None else None,
-                             status=status, method=method, service=service)
+                             inbox=inbox if inbox is None or "@" in inbox else _uuid(inbox),
+                             id=account_id, vaultId=credential_id, status=status, method=method, service=service)
 
     def create_inventory_entry(self, identity_id: str, service: str, *,
                                status: InventoryStatus, method: InventoryMethod,
@@ -231,15 +231,32 @@ class EachID:
         """Remove a record only when it has no linked Vault login."""
         return self._request("inventory/" + _uuid(entry_id), "DELETE")
 
-    def list_vault(self, *, service: str | None = None, page: int = 1,
+    def list_vault(self, *, service: str | None = None, inbox: str | None = None,
+                   account_id: str | None = None, credential_id: str | None = None, page: int = 1,
                    size: int = 25, q: str | None = None, standalone: bool = False) -> Record:
         return self._request("vault", service=service, page=page, size=size, q=q,
+                             inbox=inbox, accountId=account_id, id=credential_id,
                              standalone=1 if standalone else None)
 
     def save_account(self, identity_id: str, service: str, *, password: str,
                      username: str | None = None, status: InventoryStatus | None = None) -> Record:
         return self._request("vault", "POST", _fields(identityId=_uuid(identity_id), service=service,
                                                        username=username, password=password, status=status))
+
+    def reveal_accounts(
+        self, *, confirm_plaintext: Literal[True], service: str | None = None,
+        inbox: str | None = None, credential_ids: Sequence[str] | None = None,
+        account_ids: Sequence[str] | None = None, size: int | None = None,
+        after: str | None = None,
+    ) -> Record:
+        """Requires a recently verified admin session. Keep returned credentials in memory."""
+        if confirm_plaintext is not True or not (service or inbox or credential_ids or account_ids):
+            raise ValueError("Select Vault logins and confirm plaintext access.")
+        return self._request("vault/reveal", "POST", _fields(
+            confirmPlaintext=True, service=service, inbox=inbox, size=size, after=after,
+            credentialIds=None if credential_ids is None else [_uuid(v) for v in credential_ids],
+            accountIds=None if account_ids is None else [_uuid(v) for v in account_ids],
+        ))
 
     def reveal_account(self, entry_id: str) -> Record:
         """Return a decrypted login. Never log the result."""

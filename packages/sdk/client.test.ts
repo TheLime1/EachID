@@ -69,6 +69,8 @@ test("mailbox reuse, message waits and read receipts, standalone Vault and month
     expect(await api.markAllAsRead(inbox)).toEqual({ updated: 3 });
     await api.markAllAsRead();
     await api.listVault({ standalone: true });
+    await api.listVault({ inbox, service:"qa.test" });
+    await api.revealAccounts({ accountIds:[idempotencyKey], confirmPlaintext:true });
     const login = { service: "demo.test", identityId: inbox, password: "fixture", status: "pending" } as const;
     await api.saveAccount(login);
     await api.cloudUsage("2026-12");
@@ -79,6 +81,8 @@ test("mailbox reuse, message waits and read receipts, standalone Vault and month
       ["POST", "/v1/messages/read-all", { inbox }],
       ["POST", "/v1/messages/read-all", {}],
       ["GET", "/v1/vault?page=1&standalone=1", null],
+      ["GET", "/v1/vault?page=1&inbox="+inbox+"&service=qa.test", null],
+      ["POST", "/v1/vault/reveal", {accountIds:[idempotencyKey], confirmPlaintext:true}],
       ["POST", "/v1/vault", login],
       ["GET", "/v1/browser/usage?month=2026-12", null],
     ]);

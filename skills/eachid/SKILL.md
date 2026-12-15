@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, save logins and request approved password changes or account recovery.
 ---
 
@@ -88,6 +88,8 @@ For a requested signup, email verification, sign-in, password change, recovery o
 ## Save a login
 
 Use `check_account_mailboxes` with a consistent service hostname and compare `linkedMailboxIds` with `list_identities`. Vault holds one login per service per mailbox. Reuse a suitable mailbox across different services unless the user prefers separate inboxes.
+
+For a requested Vault handoff, call `list_vault_accounts` with the exact `service` or `inbox` UUID. Use `page` and `size` for more results. Share only the requested `accountId`, `credentialId` and mailbox `identityId` with the owner. A null `credentialId` means no password is saved. For QA, let the owner’s authenticated runner retrieve the selected logins via `POST /v1/vault/reveal`. Never ask for tokens or put passwords in chat.
 
 Use `get_account_status` with `identityId` and `service` for one Vault record. With permission, add an untracked registration using `record_account` with those fields, `method` (password, passwordless, sso or unknown) and `status` (pending or active). Never include credentials. Only mark confirmed accounts active. Direct corrections to [Vault](https://eachid.dev/workspace?view=Vault). A Vault save automatically records the account.
 

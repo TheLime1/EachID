@@ -50,7 +50,32 @@ type Contact = {
   username?: string;
   status?: InventoryDetails["status"];
 };
+export type VaultReveal = { confirmPlaintext: true } & (
+  | ((
+      | { service: string; inbox?: string }
+      | { inbox: string; service?: string }
+    ) & {
+      size?: number;
+      after?: string;
+      credentialIds?: never;
+      accountIds?: never;
+    })
+  | ((
+      | { credentialIds: string[]; accountIds?: never }
+      | { accountIds: string[]; credentialIds?: never }
+    ) & { service?: string; inbox?: string; size?: never; after?: never })
+);
+export type VaultLogin = {
+  id: string;
+  accountId: string;
+  identityId: string;
+  email: string;
+  service: string;
+  username: string;
+  password: string;
+};
 type Entry = {
+  accountId: string | null;
   id: string;
   label: string;
   revision: number;
@@ -285,20 +310,34 @@ export class EachID {
     return this.call<void>("messages/" + key(id), "DELETE");
   }
   listInventory(
-    query: Filters & Partial<InventoryDetails> & { service?: string } = {},
+    query: Filters &
+      Partial<InventoryDetails> & {
+        service?: string;
+        id?: string;
+        vaultId?: string;
+      } = {},
   ) {
-    const { page, size, q, inbox, status, method, service } = query;
+    const { page, size, q, inbox, status, method, service, id, vaultId } =
+      query;
     return this.call<Page<InventoryEntry>>("inventory", "GET", undefined, {
       page,
       size,
       q,
-      inbox: inbox === undefined ? undefined : key(inbox),
+      inbox: inbox === undefined || inbox.includes("@") ? inbox : key(inbox),
+      id: id && key(id),
+      vaultId: vaultId && key(vaultId),
       status,
       method,
       service,
     });
   }
-  createInventoryEntry({ identityId, service, status, method, username }: InventoryInput) {
+  createInventoryEntry({
+    identityId,
+    service,
+    status,
+    method,
+    username,
+  }: InventoryInput) {
     return this.call<InventoryEntry>("inventory", "POST", {
       identityId: key(identityId),
       service,
@@ -309,7 +348,11 @@ export class EachID {
   }
   updateInventoryEntry(
     id: string,
-    { status, method, username }: InventoryDetails & Pick<InventoryInput, "username">,
+    {
+      status,
+      method,
+      username,
+    }: InventoryDetails & Pick<InventoryInput, "username">,
   ) {
     return this.call<InventoryEntry>("inventory/" + key(id), "PATCH", {
       status,
@@ -321,15 +364,35 @@ export class EachID {
   deleteInventoryEntry(id: string) {
     return this.call<{ id: string }>("inventory/" + key(id), "DELETE");
   }
-  listVault(query: Search & { service?: string; standalone?: boolean } = {}) {
-    return this.call<Page<Entry>>("vault", "GET", undefined, {
-      page: 1,
-      ...query,
-      standalone: query.standalone ? 1 : undefined,
-    });
+  listVault(
+    query: Filters & {
+      service?: string;
+      standalone?: boolean;
+      id?: string;
+      accountId?: string;
+    } = {},
+  ) {
+    return this.call<Page<Entry & { mailbox: Mailbox | null }>>(
+      "vault",
+      "GET",
+      undefined,
+      {
+        page: 1,
+        ...query,
+        standalone: query.standalone ? 1 : undefined,
+      },
+    );
   }
   saveAccount(input: Contact) {
     return this.call<Entry>("vault", "POST", input);
+  }
+  /** Requires a recently verified admin session. Never log the returned items. */
+  revealAccounts(input: VaultReveal) {
+    return this.call<{ items: VaultLogin[]; nextCursor: string | null }>(
+      "vault/reveal",
+      "POST",
+      input,
+    );
   }
   revealAccount(id: string) {
     return this.call<

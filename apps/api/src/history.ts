@@ -23,6 +23,7 @@ const actions: Record<string, string> = {
   "PATCH inventory/:id": "update_account_status",
   "DELETE inventory/:id": "remove_inventory_entry",
   "DELETE vault/:id": "remove_login",
+  "POST vault/reveal": "reveal_logins",
   "POST vault/export": "export_vault",
   "PATCH vault/:id/password": "update_password",
   "POST password-changes/:id/review": "review_password_change",

@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
 description: Create, verify, sign in to or link website accounts in the browser. Change a password, recover a lost login and update the saved EachID Vault password with the owner’s approval. Use eachid for mailbox and domain administration.
 ---
 
@@ -94,6 +94,10 @@ For a resumed signup, identify the pending step and original mailbox. Keep the o
 For a request to connect through OAuth, use the linking flow below. For a standalone sign-in, check the current account using a visible profile or account menu. Reuse the correct session. If another account is active, use the account chooser or confirm the intended switch before ending a session.
 
 Choose **Sign in** and use the original sign-in method. Prefer password manager autofill, the user's provider session or private entry. Existing credentials must come from the user or an authorized credential store. EachID MCP cannot retrieve saved passwords. Stop on rejected credentials and let the user decide about recovery. Never generate replacement credentials or create a second account during sign-in.
+
+## Find Vault account IDs
+
+For a requested Vault handoff, call `list_vault_accounts` with the exact `service` or `inbox` UUID. Use `page` and `size` for more results. Share only the requested `accountId`, `credentialId` and mailbox `identityId` with the owner. A null `credentialId` means no password is saved. For QA, let the owner’s authenticated runner retrieve the selected logins via `POST /v1/vault/reveal`. Never ask for tokens or put passwords in chat.
 
 ## Change a password or recover a login
 

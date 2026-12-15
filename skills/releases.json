@@ -1,12 +1,13 @@
 {
-  "version": "1.4.0",
-  "summary": "Wait for expected mail, reuse mailboxes, manage accounts in Vault and report Cloud credits.",
+  "version": "1.5.0",
+  "summary": "Find Vault account, credential and mailbox IDs for an authorized QA handoff without sharing login secrets.",
   "skills": [
     {
       "name": "eachid",
       "topic": "skill",
-      "digest": "sha256:7f005464fba81483e69c40a3dd2fa93275d9aadb0497a727f30b0cec8979f0fb",
+      "digest": "sha256:023868cd08d667098816303d832d580069c859c6f731941e30916ee4c86706fb",
       "previous": [
+        "sha256:7f005464fba81483e69c40a3dd2fa93275d9aadb0497a727f30b0cec8979f0fb",
         "sha256:02b91108e271bce5fa29e58915f1aa56038e862c1f3d3d0464659b17639aa75c",
         "sha256:f58c8c0faaa17f1183702745d3db8fb1d050b19b8f6271cac13fa964de1c36df",
         "sha256:ca74d100199f56a905c41190337beeb0d75b98226a1fd678eb264115736a6494",
@@ -21,8 +22,9 @@
     {
       "name": "eachid-accounts",
       "topic": "accounts",
-      "digest": "sha256:cbcf5681e1e9cacaf8932bd37aea29c6b3379d9b6d4a9887d959a9b1e2b6cc06",
+      "digest": "sha256:6776393f58078ab4ba1b16f29926b378c122ab18dd63cc4ac6862b9cdf3762f3",
       "previous": [
+        "sha256:cbcf5681e1e9cacaf8932bd37aea29c6b3379d9b6d4a9887d959a9b1e2b6cc06",
         "sha256:cc8ee4396ef0f5d0327074718ecb1278529cdd5dd228af09b46a1c5e523db196",
         "sha256:63df116a785dd95d5002674f620b0c33a170533790d79097d09532aaf356bb3e",
         "sha256:f8471b27a709e565a3f3d8d8105d583d8a402b5b773d54805dac4a5bcdd1eca8",

@@ -1,3 +1,4 @@
+import { readJson as read } from "./request";
 import { accountService, sharedDomain } from "@eachid/contracts";
 import { and, eq, lt, gt, or } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -14,10 +15,9 @@ const finish = z.strictObject({
   state: z.string().regex(/^eachid-outlook-[\w-]{43}$/),
   code: z.string().min(1).max(8192),
 });
-type Read = <S extends z.ZodType>(request: Request, schema: S) => Promise<z.output<S>>;
 
 export function forwardingRoutes<E extends AppEnv & { Bindings: { mcp?: boolean } }>(
-  db: Database, read: Read, prefix: (c: Context<E>) => Promise<string | null>, outlook?: OutlookConfig,
+  db: Database, prefix: (c: Context<E>) => Promise<string | null>, outlook?: OutlookConfig,
 ) {
   const app = new Hono<E>();
   async function destination(c: Context<E>) {

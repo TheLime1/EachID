@@ -147,6 +147,37 @@ export async function callWorkspaceTool(
         );
         return { linkedMailboxIds: rows.map((row) => row.identityId) };
       }
+      case "list_vault_accounts": {
+        const args = parse(mcpTools[name].schema, input);
+        const query = new URLSearchParams();
+        for (const [key, value] of Object.entries(args))
+          query.set(key, String(value));
+        type Account = {
+          id: string;
+          vaultId: string | null;
+          identityId: string;
+          service: string;
+          status: string;
+          method: string;
+        };
+        const { items, total } = await request<{
+          items: Account[];
+          total: number;
+        }>("inventory?" + query);
+        return {
+          items: items.map(
+            ({ id, vaultId, identityId, service, status, method }) => ({
+              accountId: id,
+              credentialId: vaultId,
+              identityId,
+              service,
+              status,
+              method,
+            }),
+          ),
+          total,
+        };
+      }
       case "get_account_status":
       case "record_account": {
         type Summary = { method: string; status: string; hasPassword: boolean };

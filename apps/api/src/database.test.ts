@@ -682,6 +682,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const hook=await (await request("/v1/webhooks","owner","POST",dest,{})).json();
     expect(hook.secret).toBeString();
     const hooks=await (await request("/v1/webhooks","owner","GET",undefined,{})).text();
+    expect(JSON.parse(hooks)).toContainEqual(expect.objectContaining({id:hook.id,last:null}));
     expect(hooks).not.toContain(hook.secret);
     expect(hooks).not.toContain("private-path");
     expect((await request("/internal/email",ingestSecret,"POST",message)).status).toBe(201);
@@ -699,6 +700,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     await db.update(schema.deliveries).set({nextAt:new Date(0)}).where(eq(schema.deliveries.webhookId,hook.id));
     expect(await deliverNext(db,vaultKey,receive)).toBe(true);
     expect(verified).toBe(true);
+    const delivered = await (await request("/v1/webhooks","owner","GET",undefined,{})).json();
+    expect(delivered.find((h:{id:string})=>h.id===hook.id)?.last).toMatchObject({delivered:true,attempts:2});
     expect(payloads).toHaveLength(2);
     expect(payloads[0]).toBe(payloads[1]);
     expect(Object.keys(JSON.parse(payloads[0])).sort()).toEqual(["id","identityId","messageId","receivedAt","type"]);
@@ -942,5 +945,204 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const encrypted=await encryptValue(vaultKey,cipher.workspaceId,oldId,value,"vault");
     await db.insert(vaultEntries).values({id:oldId,workspaceId:cipher.workspaceId,label:"Legacy",...encrypted});
     expect((await (await request("/v1/vault/"+oldId,"owner")).json()).value).toBe(value);
+  });
+  test("Vault hands off only the requested logins across a QA mailbox pool", async () => {
+    const base = "/v1/vault";
+    const path = base + "/reveal";
+    const service = "qa.example.test";
+    const filter = { service, confirmPlaintext: true };
+    const post = (body: object, who = "owner") =>
+      request(path, who, "POST", body, {});
+    const reveal = async (body: object) => {
+      const response = await post({ ...body, confirmPlaintext: true });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      return response.json();
+    };
+    const list = (query: string) =>
+      request(base + "?" + query, "owner", "GET", undefined, {});
+    expect((await post(filter, "mcp-owner,vault:save")).status).toBe(401);
+    expect((await request(path, "member", "POST", filter)).status).toBe(403);
+    const stale = await post(filter, "no-org");
+    expect(stale.status).toBe(403);
+    expect((await stale.json()).clerk_error.reason).toBe(
+      "reverification-error",
+    );
+    expect(
+      (
+        await request(path, "owner", "POST", filter, {
+          "Content-Type": "text/plain",
+        })
+      ).status,
+    ).toBe(415);
+    for (const invalid of [
+      { service },
+      { ...filter, confirmPlaintext: false },
+      { confirmPlaintext: true },
+      { ...filter, size: 101 },
+      { ...filter, workspaceId: other },
+      { ...filter, inbox: "bad" },
+      { ...filter, credentialIds: [] },
+      {
+        ...filter,
+        accountIds: Array.from({ length: 101 }, () => crypto.randomUUID()),
+      },
+    ])
+      expect((await post(invalid)).status).toBe(400);
+    for (const query of [
+      "inbox=bad",
+      "sevice=qa.test",
+      "service=a&service=b",
+      "page=0",
+    ])
+      expect((await list(query)).status).toBe(400);
+
+    const createPool = async (who: string, count: number) => {
+      await request(base, who, "GET", undefined, {});
+      const [ws] = await db
+        .select()
+        .from(workspaces)
+        .where(eq(workspaces.clerkUserId, who + "-" + suffix));
+      return db
+        .insert(identities)
+        .values(
+          Array.from({ length: count }, () => ({
+            workspaceId: ws.id,
+            name: "QA",
+            agent: "QA",
+            email: crypto.randomUUID() + ".qa@eachid.email",
+          })),
+        )
+        .returning();
+    };
+    const pool = await createPool("owner", 10);
+    const [foreign] = await createPool("other", 1);
+    const save = async (identityId: string, site: string, who = "owner") => {
+      const res = await request(
+        base,
+        who,
+        "POST",
+        {
+          identityId,
+          service: site,
+          username: "fixture-user-" + identityId,
+          password: "fixture-password-" + identityId,
+        },
+        {},
+      );
+      expect(res.status).toBe(201);
+      const row = await res.json();
+      expect(res.headers.get("Location")).toBe(base + "/" + row.id);
+      expect(row.accountId).toBeTruthy();
+      return { id: row.id as string, accountId: row.accountId as string };
+    };
+    const saved = await Promise.all(pool.map((row) => save(row.id, service)));
+    const extra = await save(pool[0].id, "other.example.test");
+    const outside = await save(foreign.id, service, "other");
+    const ids = saved.map((r) => r.id);
+    const page = await (
+      await list("page=1&service=https://www.QA.example.test/login")
+    ).json();
+    expect(page.total).toBe(10);
+    expect(JSON.stringify(page)).not.toMatch(/fixture-|ciphertext|wrappedKey/);
+    expect(
+      await (await list("accountId=" + saved[0].accountId)).json(),
+    ).toMatchObject([saved[0]]);
+    expect(
+      await (
+        await list("inbox=" + pool[0].email + "&service=" + service)
+      ).json(),
+    ).toMatchObject([saved[0]]);
+    expect(await (await list("id=" + outside.id)).json()).toEqual([]);
+    for (const query of [
+      "id=" + saved[0].accountId,
+      "vaultId=" + ids[0],
+      "inbox=" + pool[0].email + "&service=" + service,
+    ]) {
+      const result = await request(
+        "/v1/inventory?" + query,
+        "owner",
+        "GET",
+        undefined,
+        {},
+      );
+      expect(await result.json()).toMatchObject({
+        total: 1,
+        items: [{ id: saved[0].accountId, vaultId: ids[0] }],
+      });
+    }
+    const first = await reveal({ service, size: 4 });
+    const rest = await reveal({ service, after: first.nextCursor });
+    expect(first.items).toHaveLength(4);
+    expect(rest.items).toHaveLength(6);
+    expect(rest.nextCursor).toBeNull();
+    expect([...first.items, ...rest.items].map((row) => row.id)).toEqual(
+      [...ids].sort(),
+    );
+    expect(
+      (await reveal({ inbox: pool[0].email.toUpperCase() })).items,
+    ).toHaveLength(2);
+    const login = {
+      ...saved[0],
+      identityId: pool[0].id,
+      service,
+      email: pool[0].email,
+      username: "fixture-user-" + pool[0].id,
+      password: "fixture-password-" + pool[0].id,
+    };
+    expect(await reveal({ service, inbox: pool[0].id })).toEqual({
+      items: [login],
+      nextCursor: null,
+    });
+    expect((await reveal({ accountIds: [saved[0].accountId] })).items).toEqual([
+      login,
+    ]);
+    expect(
+      (await reveal({ credentialIds: [ids[1], ids[0]] })).items[1],
+    ).toEqual(login);
+    expect((await reveal({ inbox: foreign.id })).items).toEqual([]);
+    for (const selector of [
+      { credentialIds: [ids[0], outside.id] },
+      { accountIds: [saved[0].accountId, outside.accountId] },
+      { service, credentialIds: [extra.id] },
+    ]) {
+      const result = await post({ ...selector, confirmPlaintext: true });
+      expect(result.status).toBe(404);
+      expect(await result.text()).not.toContain("fixture-");
+    }
+    for (const invalid of [
+      { credentialIds: [ids[0], ids[0].toUpperCase()] },
+      { credentialIds: ids, accountIds: [saved[0].accountId] },
+      { credentialIds: ids, size: 1 },
+    ])
+      expect((await post({ ...filter, ...invalid })).status).toBe(400);
+    await request(base + "/" + ids[0], "owner", "DELETE", undefined, {});
+    expect(
+      (await post({ ...filter, accountIds: [saved[0].accountId] })).status,
+    ).toBe(404);
+    const history = await db
+      .select()
+      .from(schema.activities)
+      .where(eq(schema.activities.workspaceId, pool[0].workspaceId));
+    expect(
+      history.some(
+        (r) =>
+          r.action === "reveal_logins" &&
+          r.identityId === pool[0].id &&
+          r.success,
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(history)).not.toMatch(/fixture-|qa\.example\.test/);
+    await db
+      .update(vaultEntries)
+      .set({ ciphertext: "bad" })
+      .where(eq(vaultEntries.id, ids[1]));
+    const failed = await post(filter);
+    expect(failed.status).toBe(500);
+    expect(await failed.text()).not.toContain("fixture-");
+    const all = [...pool, foreign].map((r) => r.id);
+    await db.delete(vaultEntries).where(inArray(vaultEntries.identityId, all));
+    await db.delete(identities).where(inArray(identities.id, all));
   });
 });

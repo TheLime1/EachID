@@ -165,6 +165,16 @@ const tools = {
     scope: "vault:save",
     schema: accountInput.pick({ service: true }),
   },
+  list_vault_accounts: {
+    description: "Find Vault account, credential and mailbox IDs for a service or mailbox. Returns registration status and sign-in method, never passwords or usernames. Use credentialId for an authorized handoff. It is null if there is no saved login.",
+    scope:"vault:save",
+    schema: z.strictObject({
+      service: accountInput.shape.service.optional(),
+      inbox: page.inbox,
+      page: z.number().int().min(1).max(1000000).optional(),
+      size: z.number().int().min(1).max(100).optional(),
+    }).refine(({service,inbox})=>!!(service||inbox)),
+  },
   get_account_status: {
     description: "Look up the registration status, sign-in method and whether a Vault password exists for one service and mailbox. No login secrets or mail. A missing entry does not prove the site has no account.",
     scope: "vault:save",
@@ -275,6 +285,7 @@ export const serverCard = {
       name === "get_browser_task" ||
       name === "get_password_change" ||
       name === "get_account_status" ||
+      name === "list_vault_accounts" ||
       name === "find_recovery_email" ||
       name === "check_account_mailboxes";
     return {

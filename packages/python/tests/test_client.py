@@ -145,6 +145,18 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(self.client.delete_inventory_entry(KEY), {"id": KEY})
         self.assert_request("DELETE", "inventory/" + KEY)
 
+    def test_vault_selection(self):
+        self.client.list_vault(inbox=ID, account_id=KEY)
+        self.assert_request("GET", "vault", inbox=ID, accountId=KEY, page="1", size="25")
+        self.client.reveal_accounts(confirm_plaintext=True, credential_ids=[KEY, ID])
+        self.assert_request("POST", "vault/reveal", {"confirmPlaintext": True, "credentialIds": [KEY, ID]})
+        self.client.reveal_accounts(confirm_plaintext=True, service="qa.test", inbox="qa@example.test", after=KEY)
+        self.assert_request("POST", "vault/reveal", {
+            "confirmPlaintext": True, "service": "qa.test", "inbox": "qa@example.test", "after": KEY,
+        })
+        with self.assertRaises(ValueError):
+            self.client.reveal_accounts(confirm_plaintext=True)
+
     def test_password_revision_and_reverification(self):
         self.client.list_vault(service="example.org")
         self.assert_request("GET", "vault", service="example.org", page="1", size="25")
