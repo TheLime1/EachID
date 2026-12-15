@@ -29,7 +29,7 @@ export function accountService(input: string) {
 export const accountInput = z.strictObject({
   service: z.string().trim().min(1).max(2048).describe("Service name or website. Prefer the same hostname for every login."),
   identityId: z.uuid().describe("Mailbox ID from list_identities"),
-  username: z.string().trim().max(254).optional().describe("Optional service username. Defaults to the mailbox email."),
+  username: z.string().trim().max(254).optional().describe("Required for the Forward inbox. Otherwise defaults to the mailbox email."),
   password: z.string().min(1).max(8192).describe("Password for the approved account. Never print or log it."),
 });
 
@@ -55,6 +55,7 @@ export type InboxColor = (typeof inboxColors)[number];
 
 export const identitySchema = z.object({
   id: z.string(),
+  isForwarding: z.boolean().optional(),
   name: z.string(),
   email: z.email(),
   agent: z.string(),

@@ -58,6 +58,131 @@
 .ws-heading-actions .secondary {
   padding: 10px;
 }
+.editor-dialog.forwarding-dialog {
+  width: min(532px, 100% - 24px);
+  box-shadow: 0 32px 110px #000a;
+}
+.forwarding-dialog .ws-card {
+  padding: clamp(16px, 4vw, 26px);
+  border-radius: inherit;
+}
+.forwarding-dialog .ws-card > h2 {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding-right: 42px;
+}
+.forwarding-dialog .forward-destination code,
+.forwarding-dialog .forward-source > div {
+  overflow-wrap: anywhere;
+}
+.forwarding-dialog fieldset {
+  min-width: 0;
+  border: 0;
+}
+.forwarding-dialog fieldset > section {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.forwarding-dialog h3 {
+  font-size: 16px;
+}
+.forwarding-dialog .ws-card p {
+  margin: 6px 0 12px;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.forward-destination,
+.forward-source,
+.forward-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.forward-controls {
+  flex-wrap: wrap;
+}
+.forward-controls h3,
+.forward-destination > div,
+.forward-source > div {
+  min-width: 0;
+  margin-right: auto;
+}
+.forward-destination {
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: var(--highlight);
+  border: 1px solid #c0ff1826;
+}
+.forward-destination > svg {
+  color: var(--lime);
+  flex: none;
+}
+.forwarding-dialog small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 420;
+}
+.forwarding-dialog .forward-destination button {
+  padding: 8px;
+  min-height: 32px;
+}
+.forward-controls select {
+  flex: 1 0 140px;
+  background: var(--bg);
+  border: 1px solid #383b42;
+  border-radius: 7px;
+  height: 40px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+.forward-source {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.forward-source:last-child {
+  padding-bottom: 0;
+}
+.forwarding-dialog strong {
+  font-size: 14px;
+  font-weight: 520;
+}
+.forwarding-dialog .ws-link {
+  font-size: 13px;
+  gap: 4px;
+}
+.forward-source button.ws-link {
+  color: #d2d5de;
+}
+.forward-source button.ws-link:hover {
+  color: var(--lime);
+}
+.forwarding-dialog .workspace-form input[readonly] {
+  opacity: .7;
+}
+@media (max-width: 565px) {
+  .forwarding-link span {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .forward-controls :is(.primary, .secondary) {
+    flex: 1 0 100%;
+  }
+  .forward-source {
+    flex-wrap: wrap;
+  }
+  .forward-source > div {
+    width: 100%;
+  }
+}
+@media (max-width: 350px) {
+  .ws-page-heading:has(.forwarding-link) {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
 .ws-shell .cloud-plan {
   margin: clamp(16px, 3vw, 36px) clamp(16px, 4vw, 48px) 0;
   border: 1px solid #c0ff1840;
@@ -539,6 +664,48 @@
 }
 .mail-summary {
   flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.mail-summary > [role="status"] {
+  margin-right: auto;
+}
+.spam-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  color: #ced1da;
+  font-size: 12px;
+}
+.spam-toggle > span {
+  background: #42454d;
+  border-radius: 20px;
+  padding: 3px;
+  width: 28px;
+}
+.spam-toggle > span::before {
+  content: "";
+  display: block;
+  width: 11px;
+  height: 11px;
+  background: var(--ink);
+  border-radius: 50%;
+}
+.spam-toggle[aria-checked=true] > span {
+  background: var(--lime);
+}
+.spam-toggle[aria-checked=true] > span::before {
+  margin-left: auto;
+  background: var(--bg);
+}
+.mail-subject small {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 .unread-toggle {
   border: 1px solid var(--line);

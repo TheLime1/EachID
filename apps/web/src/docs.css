@@ -408,7 +408,7 @@
   color: var(--lime);
   font: 600 19px/1.2 var(--display);
 }
-.guide-fields input {
+.guide-fields :is(input, select) {
   flex: 1;
   min-width: min(100%, 190px);
   height: 42px;
@@ -417,6 +417,10 @@
   border: 1px solid #ffffff30;
   background: #060708;
   font: 14px var(--mono);
+}
+.guide-fields select {
+  color-scheme: dark;
+  cursor: pointer;
 }
 .guide-fields button {
   min-height: 42px;
@@ -668,10 +672,10 @@
   .guide-task {
     padding: 16px;
   }
-  .guide-fields input {
+  .guide-fields :is(input, select) {
     font-size: 16px;
   }
-  .guide-fields .primary {
+  .guide-fields :is(.primary, .secondary) {
     width: 100%;
   }
   .code-bar {

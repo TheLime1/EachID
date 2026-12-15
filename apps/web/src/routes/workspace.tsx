@@ -20,7 +20,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -56,6 +56,7 @@ import { WorkspaceGate as Gate } from "../components/workspace-gate";
 import { WorkspaceOverview } from "../components/workspace-overview";
 import type { Identity, Message } from "../components/workspace-overview";
 import { WorkspaceInbox, InboxShortcuts, MessageReader } from "../components/workspace-inbox";
+import { ForwardingDialog, ForwardingLink } from "../components/forwarding-dialog";
 import { AgentTag, IconPicker, ColorMenu } from "../components/agent-tag";
 import workspaceCss from "../workspace.css?url";
 
@@ -74,6 +75,7 @@ type WorkspaceSearch = {
   task?: string;
   plan?: "cloud";
   create?: string;
+  forwarding?: "setup";
 };
 function isSection(value: unknown): value is Section {
   return typeof value === "string" && Object.hasOwn(sections, value);
@@ -107,7 +109,10 @@ export const Route = createFileRoute("/workspace")({
     if (s.view === "Messages" && typeof s.inbox === "string" && s.inbox) {
       search.inbox = s.inbox;
     }
-    if (s.view === "Agents" && s.create === "new") search.create = "new";
+    if (s.view === "Agents" && s.forwarding === "setup") {
+      search.forwarding = "setup";
+      delete search.domain;
+    } else if (s.view === "Agents" && s.create === "new") search.create = "new";
     if (s.view === "Overview" && s.plan === "cloud") search.plan = "cloud";
     if (
       s.view === "Overview" &&
@@ -229,9 +234,26 @@ function DeveloperWorkspace() {
   );
 }
 function WorkspaceLayout() {
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
+  const client = useQueryClient();
+  const spamKey = "eachid.hideSpam." + userId;
+  const [hideSpam, setHideSpam] = useState(() => {
+    try {
+      return localStorage.getItem(spamKey) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  function changeSpamFilter(value: boolean) {
+    setHideSpam(value);
+    try {
+      localStorage.setItem(spamKey, String(value));
+    } catch {
+      // The active session still respects the filter when storage is disabled.
+    }
+  }
   const [shortcutMessage, setShortcutMessage] = useState<Message>();
-  const { view, inbox, domain, task, plan } = Route.useSearch();
+  const { view, inbox, domain, task, plan, forwarding } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { user } = useUser();
   const prefix = useQuery({
@@ -248,6 +270,10 @@ function WorkspaceLayout() {
       ),
     staleTime: Infinity,
   });
+  useEffect(() => {
+    // The first prefix reservation can create Forward after the directory loads.
+    if (prefix.data?.prefix) void client.invalidateQueries({ queryKey: ["identities"] });
+  }, [client, prefix.data?.prefix]);
 
   return (
     <div className="ws-shell">
@@ -271,7 +297,7 @@ function WorkspaceLayout() {
             );
           })}
         </nav>
-        <InboxShortcuts api={api} getToken={getToken} onOpen={setShortcutMessage} />
+        <InboxShortcuts api={api} getToken={getToken} hideSpam={hideSpam} onOpen={setShortcutMessage} />
         <a
           className="ws-docs"
           href="/docs"
@@ -320,14 +346,24 @@ function WorkspaceLayout() {
             api={api}
             getToken={getToken}
             inbox={inbox}
+            hideSpam={hideSpam}
+            onHideSpam={changeSpamFilter}
             onInbox={(id) =>
               void navigate({ search: { view: "Messages", inbox: id } })
             }
           />
         ) : (
-          <Panel key={[view, domain].join(":")} view={view} prefix={prefix} />
+          <Panel key={[view, domain].join(":")} view={view} prefix={prefix} hideSpam={hideSpam} />
         )}
       </div>
+      {forwarding && (
+        <ForwardingDialog
+          api={api}
+          getToken={getToken}
+          prefix={prefix}
+          onClose={() => void navigate({ search: { view: "Agents" }, replace: true })}
+        />
+      )}
       {/* Keep the dialog outside the sticky sidebar's stacking context. */}
       {shortcutMessage && (
         <MessageReader
@@ -462,9 +498,11 @@ function useCollectionLayout(view: Section) {
 function Panel({
   view,
   prefix,
+  hideSpam,
 }: {
   view: Exclude<Section, "Messages">;
   prefix: UseQueryResult<{ prefix: string | null }>;
+  hideSpam: boolean;
 }) {
   const client = useQueryClient();
   const { layout, changeLayout } = useCollectionLayout(view);
@@ -487,9 +525,12 @@ function Panel({
   });
   const messages = usePage<Message>({ api, getToken }, "messages", {
     enabled: view === "Overview",
+    params: hideSpam ? { hideSpam: "true" } : undefined,
     size: 5,
   });
   const inboxes = usePage<Identity>({ api, getToken }, "identities", {
+    // Reserve the first Forward address before requesting directory counts.
+    enabled: !prefix.isPending,
     size: view === "Agents" ? 25 : 1,
   });
   const vault = usePage<AccountEntry>({ api, getToken }, "vault", {
@@ -539,6 +580,7 @@ function Panel({
         )}
         {(view === "Agents" || view === "Vault") && (
           <div className="ws-heading-actions">
+            {view === "Agents" && <ForwardingLink />}
             {view === "Vault" && (
               <VaultExport
                 api={api}
@@ -827,11 +869,15 @@ function DirectoryTag({ agent }: { agent: Identity }) {
           <LoaderCircle size={16} aria-label="Saving agent" />
         ) : (
           <div className="agent-tools">
-            <IconPicker
-              icon={agent.icon ?? "bot"}
-              label={"Change icon for " + agent.name}
-              onSelect={(icon) => void save({ icon })}
-            />
+            {agent.isForwarding ? (
+              <ForwardingLink compact />
+            ) : (
+              <IconPicker
+                icon={agent.icon ?? "bot"}
+                label={"Change icon for " + agent.name}
+                onSelect={(icon) => void save({ icon })}
+              />
+            )}
             <ColorMenu
               agent={agent}
               onSelect={(color) => void save({ color })}

@@ -1,7 +1,9 @@
 import { allocate, preferences } from "./provision";
+import { forwardingRoutes } from "./forwarding";
 import { reverificationError } from "@clerk/backend/internal";
 import { exportVault, openEntry } from "./vault-export";
 import { provision } from "@eachid/contracts/browser";
+import { hasPromotionalText } from "@eachid/contracts/verification";
 import { browserRoutes, exercise, redactMailboxJobs } from "./browser";
 import type { Billing } from "./whop";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -38,6 +40,7 @@ export type Session = {
   orgRole: string | null | undefined;
 };
 type Dependencies = {
+  outlook?: { clientId: string; clientSecret: string };
   cloudUsers?: string[];
   billing?: Billing;
   viewer?: (session: string) => Promise<string>;
@@ -68,6 +71,8 @@ const delivery = z
   .object({
     deliveryId: z.string().regex(/^[a-f0-9]{64}$/),
     recipient: address,
+    originalRecipient: address.optional().catch(undefined),
+    isSpam: z.boolean().optional(),
     // The authenticated Email Worker supplies the SMTP reverse path. Forwarders
     // can rewrite it using SRS, and delivery notifications can use an empty path.
     // This display metadata is never used to authorize delivery or route replies.
@@ -111,6 +116,7 @@ function idParam(value: string) {
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
 const identityView = {
+  isForwarding: identities.isForwarding,
   id: identities.id,
   name: identities.name,
   email: identities.email,
@@ -147,6 +153,8 @@ const visibleSender = sql<string>`coalesce(${messages.fromAddress}, regexp_repla
   '^SRS0[+=-][^=@ ]+=[a-z0-9]{2}=([a-z0-9.-]+)=([^@ ]+)@[^@ ]+$', '\\2@\\1', 'i'))`;
 const messageMetadata = {
   id: messages.id,
+  originalRecipient: messages.originalRecipient,
+  isSpam: messages.isSpam,
   recipient: identities.email,
   sender: visibleSender,
   senderName: messages.senderName,
@@ -155,6 +163,7 @@ const messageMetadata = {
 };
 
 export function createApp({
+  outlook,
   db,
   authenticate,
   cloudUsers,
@@ -292,13 +301,21 @@ export function createApp({
     const prefix = (await githubUsername?.(c.env.session.userId))?.toLowerCase();
     if (!prefix || !/^[a-z0-9_-]{1,39}$/.test(prefix)) return null;
     // Simultaneous first visits can race. Never reassign a previous owner's prefix.
-    await db.insert(inboxPrefixes).values({ workspaceId, prefix }).onConflictDoNothing();
+    await db.transaction(async tx => {
+      const [reserved] = await tx.insert(inboxPrefixes).values({ workspaceId, prefix }).onConflictDoNothing().returning();
+      if (reserved) await tx.insert(identities).values({
+        workspaceId, email: prefix + ".forward@" + sharedDomain, isForwarding: true,
+        name: "Forward", agent: "Forward", icon: "inbox",
+      });
+    });
     const assigned = await lookup();
     if (!assigned) throw new HTTPException(409, { message: "This GitHub prefix is already reserved" });
     return assigned;
   }
 
   workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c) }));
+  workspaceApi.route("/v1/forwarding", forwardingRoutes<WorkspaceEnv>(db, readJson, inboxPrefix,
+    outlook && frontendOrigin ? { ...outlook, frontendOrigin } : undefined));
 
   workspaceApi.use("/v1/inboxes/*", async (c, next) => {
     if (!c.get("isPersonal"))
@@ -455,6 +472,11 @@ export function createApp({
   workspaceApi.patch("/v1/identities/:id", async (c) => {
     const id = idParam(c.req.param("id"));
     const data = await readJson(c.req.raw, editIdentity);
+    if (data.name || data.agent || data.icon) {
+      const [protectedInbox] = await db.select({ id: identities.id }).from(identities)
+        .where(and(eq(identities.workspaceId, c.get("workspaceId")), eq(identities.id, id), eq(identities.isForwarding, true)));
+      if (protectedInbox) throw new HTTPException(409, { message: "Only the Forward inbox color can be changed" });
+    }
     const [row] = await db
       .update(identities)
       .set(data)
@@ -480,6 +502,7 @@ export function createApp({
         .for("update");
       const [row]=await tx.select().from(identities).where(owned).for("update");
       if(!row) return false;
+      if (row.isForwarding) throw new HTTPException(409, { message: "The Forward inbox cannot be deleted" });
       const [linked] = await tx.select({ id: vaultEntries.id }).from(vaultEntries)
         .where(and(eq(vaultEntries.workspaceId, workspaceId), eq(vaultEntries.identityId, row.id))).limit(1);
       if (linked) throw new HTTPException(409, { message: "Remove linked Vault accounts before deleting this mailbox" });
@@ -493,12 +516,16 @@ export function createApp({
   });
 
   workspaceApi.get("/v1/messages", async (c) => {
+    const hint = address.optional().safeParse(c.req.query("originalRecipient"));
+    if (!hint.success) return c.json({ error: "Invalid inbox filters" }, 400);
+    const original = hint.data ? eq(messages.originalRecipient, hint.data) : undefined;
+    const visible = c.req.query("hideSpam") === "true" ? sql`${messages.isSpam} is not true` : undefined;
     if (c.req.query("page") !== undefined) {
       const {q,inbox,unread,offset,size} = filters(c.req.query());
       const join = eq(messages.identityId, identities.id);
-      const where = and(eq(identities.workspaceId,c.get("workspaceId")),
+      const where = and(eq(identities.workspaceId,c.get("workspaceId")), visible, original,
         inbox ? eq(identities.id,inbox) : undefined, unread ? isNull(messages.readAt) : undefined,
-        matches(q,[identities.name,identities.agent,identities.email,visibleSender,messages.senderName,messages.subject]));
+        matches(q,[identities.name,identities.agent,identities.email,visibleSender,messages.senderName,messages.subject,messages.originalRecipient]));
       const [items,[counts]] = await Promise.all([
         db.select({...messageMetadata,readAt:messages.readAt,mailbox:identityView}).from(messages).innerJoin(identities,join)
           .where(where).orderBy(desc(messages.receivedAt),desc(messages.id)).limit(size).offset(offset),
@@ -526,8 +553,10 @@ export function createApp({
         .where(
           and(
             workspace,
+            visible,
+            original,
             inbox ? eq(identities.id, inbox) : undefined,
-            q ? or(...[identities.name, identities.agent, identities.email, visibleSender, messages.senderName, messages.subject]
+            q ? or(...[identities.name, identities.agent, identities.email, visibleSender, messages.senderName, messages.subject, messages.originalRecipient]
               .map(column => sql`strpos(lower(${column}), lower(${q})) > 0`)) : undefined,
             cursor ? sql`(${messages.receivedAt}, ${messages.id}) < ${cursor}` : undefined,
           ),
@@ -564,6 +593,8 @@ export function createApp({
     return c.json({
       id: row.id,
       recipient: row.recipient,
+      originalRecipient: row.originalRecipient,
+      isSpam: row.isSpam,
       sender: row.sender,
       senderName: row.senderName,
       html: c.req.query("format") === "html" ? html : undefined,
@@ -593,7 +624,7 @@ export function createApp({
     const status = await db.transaction(async (tx) => {
       const [local, host] = data.recipient.split("@");
       const [managed] = host === managedDomain || host === sharedDomain ? await tx
-        .select({ id: identities.id, workspaceId: identities.workspaceId })
+        .select({ id: identities.id, workspaceId: identities.workspaceId, isForwarding: identities.isForwarding })
         .from(identities)
         .where(and(eq(identities.email, data.recipient), isNull(identities.domainId)))
         .for("share") : [];
@@ -633,6 +664,8 @@ export function createApp({
           identityId: identity.id,
           deliveryId: data.deliveryId,
           sender: data.sender,
+          originalRecipient: managed?.isForwarding && data.originalRecipient !== data.recipient ? data.originalRecipient : null,
+          isSpam: data.isSpam || hasPromotionalText(data.subject, data.text, data.html),
           fromAddress: data.fromAddress,
           senderName: data.fromAddress ? data.senderName : null,
           rich: Boolean(html),
@@ -685,10 +718,12 @@ export function createApp({
     const id = crypto.randomUUID();
     const workspaceId = c.get("workspaceId");
     const record = await db.transaction(async (tx) => {
-      const [mailbox] = await tx.select({id: identities.id, email: identities.email})
+      const [mailbox] = await tx.select({id: identities.id, email: identities.email, isForwarding: identities.isForwarding})
         .from(identities).where(and(eq(identities.workspaceId,workspaceId),
           eq(identities.id,data.identityId))).for("share");
       if (!mailbox) throw new HTTPException(404, {message:"Identity not found"});
+      if (mailbox.isForwarding && !data.username)
+        throw new HTTPException(422, {message:"Provide the original login for the Forward inbox"});
       const value = JSON.stringify({
         username: data.username || mailbox.email, password: data.password,
         identityId: mailbox.id, service: service.key,

@@ -52,6 +52,7 @@ export function WorkspaceEditor({
   const [nameText, setNameText] = useState("");
   const [mailbox, setMailbox] = useState("");
   const fixedPrefix = host === sharedDomain ? prefix : undefined;
+  const reserved = !!fixedPrefix && mailbox.trim().toLowerCase() === "forward";
   const addressFor = (value: string) =>
     (fixedPrefix ? fixedPrefix + "." : "") +
     value.trim().toLowerCase() +
@@ -70,7 +71,7 @@ export function WorkspaceEditor({
   const [saving, setSaving] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) {
+    if (saving || reserved) {
       return;
     }
     const form = event.currentTarget;
@@ -275,10 +276,15 @@ export function WorkspaceEditor({
                 >
                   {addressFor(mailbox || "research")}
                 </output>
+                {reserved && (
+                  <small role="alert">
+                    EachID reserves this address for your Forward inbox. Choose a different name.
+                  </small>
+                )}
               </>
             )}
             {view === "Vault" && <LoginFields api={api} getToken={getToken} />}
-            <button type="submit" className="primary" disabled={saving}>
+            <button type="submit" className="primary" disabled={saving || reserved}>
               <Plus size={16} />
               {view === "Domains"
                 ? "Connect domain"

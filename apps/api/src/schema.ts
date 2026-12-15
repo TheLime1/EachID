@@ -47,6 +47,21 @@ export const inboxPrefixes = pgTable("inbox_prefixes", {
   prefix: text().notNull().unique(),
 });
 
+// A source is an owner's routing preference. Incoming headers never create one.
+export const forwardingSources = pgTable("forwarding_sources", {
+  workspaceId: uuid("workspace_id").notNull().references(() => inboxPrefixes.workspaceId, { onDelete: "cascade" }),
+  email: text().notNull(),
+  provider: text().$type<"manual" | "outlook">().notNull().default("manual"),
+  services: text().array().notNull().default(sql`'{}'::text[]`),
+}, (t) => [unique().on(t.workspaceId, t.email)]);
+
+export const outlookStates = pgTable("outlook_states", {
+  digest: text().primaryKey(),
+  workspaceId: uuid("workspace_id").notNull().references(() => inboxPrefixes.workspaceId, { onDelete: "cascade" }),
+  disconnect: text(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [index("outlook_states_expiry").on(t.expiresAt)]);
+
 // Allocations survive inbox deletion so an old address can never belong to a new inbox.
 export const agentAllocations = pgTable("agent_allocations", {
   id: uuid().primaryKey().defaultRandom(),
@@ -111,6 +126,7 @@ export const identities = pgTable(
       .notNull()
       .references(() => workspaces.id),
     domainId: uuid("domain_id"),
+    isForwarding: boolean("is_forwarding").notNull().default(false),
     email: text().notNull(),
     name: text().notNull(),
     agent: text().notNull(),
@@ -126,6 +142,7 @@ export const identities = pgTable(
     unique().on(t.workspaceId, t.id),
     index("identities_directory").on(t.workspaceId, t.name, t.id),
     index("identities_email").on(t.email),
+    uniqueIndex("identities_one_forward").on(t.workspaceId).where(sql`${t.isForwarding}`),
     uniqueIndex("identities_managed_email").on(t.email).where(sql`${t.domainId} is null`),
     check("identities_managed_address", sql`${t.domainId} is not null or ${t.email} = 'agent+' || ${t.id}::text || '@inbox.eachid.dev' or ${t.email} ~ '^[a-z0-9_-]+[.][a-z0-9._-]+@eachid[.]email$'`),
   ],
@@ -142,6 +159,8 @@ export const messages = pgTable(
     sender: text().notNull(),
     fromAddress: text("from_address"),
     senderName: text("sender_name"),
+    originalRecipient: text("original_recipient"),
+    isSpam: boolean("is_spam"),
     rich: boolean().notNull().default(false),
     subject: text().notNull(),
     readAt: timestamp("read_at", { withTimezone:true }),

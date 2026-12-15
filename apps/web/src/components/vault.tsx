@@ -72,13 +72,17 @@ export function LoginFields({ api, getToken }: Omit<Connection, "refresh">) {
         {mailbox && <small>{mailbox.email}</small>}
       </label>
       <label>
-        Username (optional)
+        {mailbox?.isForwarding ? "Login email or username" : "Username (optional)"}
         <input
           name="username"
           autoComplete="off"
-          placeholder={mailbox?.email ?? "Defaults to the mailbox email"}
+          required={mailbox?.isForwarding}
+          placeholder={mailbox?.isForwarding ? "Original login for this site" : mailbox?.email ?? "Defaults to the mailbox email"}
           maxLength={254}
         />
+        {mailbox?.isForwarding && (
+          <small>Use the account you sign in with. The Forward inbox only receives mail.</small>
+        )}
       </label>
       <label>
         Password

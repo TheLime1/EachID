@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import PostalMime from "postal-mime";
+import PostalMime, { type Email } from "postal-mime";
 import { compile } from "html-to-text";
-import { isVerificationLink, verificationLinks } from "@eachid/contracts/verification";
+import { hasPromotionalText, isVerificationLink, verificationLinks } from "@eachid/contracts/verification";
 
 interface InboundEmail {
   readonly from: string;
@@ -48,6 +48,24 @@ const readableHtml = compile({
 
 type Deliver = (url: URL, init: RequestInit) => Promise<Response>;
 
+// Headers are untrusted hints. Neither a trace nor a visible To proves ownership.
+function originalRecipient(mail: Email, destination: string) {
+  if (!/^[a-z0-9_-]+\.forward@eachid\.email$/.test(destination)) return;
+  const hints = new Set<string>();
+  for (const { key, value } of mail.headers) {
+    if (!["x-forwarded-for", "x-original-to", "delivered-to", "envelope-to", "original-recipient"].includes(key)) continue;
+    // Gmail can include both the original address and the forwarding destination.
+    for (const part of value.toLowerCase().replace(/^rfc822;\s*/i, "").split(/[\s,]+/)) {
+      const addr = part.replace(/^<|>$/g, "");
+      if (addr !== destination && addr.length <= 254 && /^[^<>@]+@[^<>@]+$/.test(addr)) hints.add(addr);
+    }
+  }
+  if (hints.size) return hints.size === 1 ? [...hints][0] : undefined;
+  if (mail.to?.length !== 1 || mail.cc?.length || mail.bcc?.length) return;
+  const addr = mail.to[0].address?.toLowerCase();
+  return addr !== destination ? addr : undefined;
+}
+
 export async function receive(message: InboundEmail, env: EmailBindings, deliver: Deliver = fetch) {
   const origin = new URL(env.EMAIL_API_ORIGIN);
   if (origin.protocol !== "https:" || origin.href !== origin.origin + "/" || !env.EMAIL_INGEST_SECRET) {
@@ -84,12 +102,16 @@ export async function receive(message: InboundEmail, env: EmailBindings, deliver
   const truncated = readable.length > maxTextLength;
   const text = truncated ? readable.slice(0, maxTextLength).replace(/[\uD800-\uDBFF]$/, "") : readable;
   const recipient = message.to.toLowerCase();
+  const original = originalRecipient(parsed, recipient);
+  const isSpam = hasPromotionalText(subject, plainText, parsed.html, readable) ||
+    parsed.headers.some(h => h.key === "list-unsubscribe");
   const messageId = message.headers.get("message-id");
   const date = message.headers.get("date");
   // Exclude hop-specific headers. A reused Message-ID alone does not identify a retry.
   const bodyFingerprint = createHash("sha256").update(plainText).digest("hex");
   const htmlFingerprint = createHash("sha256").update(parsed.html ?? "").digest("hex");
   const identity = [recipient, message.from, messageId, date, subject, bodyFingerprint, htmlFingerprint];
+  if (original) identity.push(original);
   // If both identifying headers are absent, identical payloads share an idempotency key.
   const deliveryId = createHash("sha256").update(JSON.stringify(identity)).digest("hex");
   const response = await deliver(new URL("/internal/email", origin), {
@@ -102,6 +124,7 @@ export async function receive(message: InboundEmail, env: EmailBindings, deliver
     },
     body: JSON.stringify({
       deliveryId, recipient, sender: message.from,
+      originalRecipient: original, isSpam: isSpam || undefined,
       fromAddress, senderName: fromAddress && senderName || undefined, html,
       subject: subject.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 998),
       text, truncated,

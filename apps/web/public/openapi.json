@@ -70,6 +70,10 @@
           "linked": {
             "type": "boolean",
             "description": "Present when filtering for a Vault service."
+          },
+          "isForwarding": {
+            "type": "boolean",
+            "description": "Reserved personal forwarding inbox. Only color is editable."
           }
         },
         "required": [
@@ -191,6 +195,20 @@
               "null"
             ],
             "description": "Display name supplied by the sender, when available."
+          },
+          "originalRecipient": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Unverified original address hint on forwarded mail. Never use to authorize access or select a login."
+          },
+          "isSpam": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Contains unsubscribe or newsletter. Null until historical mail is scanned."
           }
         },
         "required": [
@@ -445,7 +463,7 @@
           "username": {
             "type": "string",
             "maxLength": 254,
-            "description": "Defaults to the linked mailbox email."
+            "description": "Required for the Forward inbox. Otherwise defaults to the inbox email."
           },
           "password": {
             "type": "string",
@@ -497,6 +515,37 @@
           "calendar"
         ],
         "description": "Mailbox symbol. When omitted EachID suggests one from the name."
+      },
+      "ForwardingSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email",
+          "provider",
+          "services"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "outlook"
+            ]
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "maxItems": 100
+          }
+        }
       }
     },
     "responses": {
@@ -1622,6 +1671,24 @@
                 "true"
               ]
             }
+          },
+          {
+            "name": "hideSpam",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Hide unsubscribe and newsletter matches before paging. On by default in the dashboard."
+          },
+          {
+            "name": "originalRecipient",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "email",
+              "maxLength": 254
+            },
+            "description": "Match the unverified original address exactly."
           }
         ],
         "responses": {
@@ -1914,7 +1981,7 @@
       },
       "post": {
         "summary": "Save a login for a mailbox",
-        "description": "Select a mailbox by ID. Omit username to use its email. The service label and mailbox ID are visible in listings. The username and password are encrypted together.",
+        "description": "Select a mailbox by ID. For Forward, specify the external login as username. Other inboxes default to their own address. The service label and mailbox ID are visible in listings. The username and password are encrypted together.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1968,7 +2035,9 @@
     },
     "/v1/vault/export": {
       "post": {
-        "tags": ["Vault"],
+        "tags": [
+          "Vault"
+        ],
         "summary": "Download the entire Vault as an unencrypted file",
         "description": "Requires a recently verified workspace administrator session and explicit plaintext confirmation. Includes all pages and standalone secrets. Unavailable to MCP clients. Import CSV as text to preserve credential values.",
         "requestBody": {
@@ -1978,10 +2047,22 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["format", "confirmPlaintext"],
+                "required": [
+                  "format",
+                  "confirmPlaintext"
+                ],
                 "properties": {
-                  "format": { "type": "string", "enum": ["csv", "txt"] },
-                  "confirmPlaintext": { "type": "boolean", "const": true }
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "csv",
+                      "txt"
+                    ]
+                  },
+                  "confirmPlaintext": {
+                    "type": "boolean",
+                    "const": true
+                  }
                 }
               }
             }
@@ -1991,15 +2072,33 @@
           "200": {
             "description": "UTF-8 attachment with website, username or email, and password.",
             "content": {
-              "text/csv": { "schema": { "type": "string" } },
-              "text/plain": { "schema": { "type": "string" } }
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
           },
-          "204": { "description": "Empty Vault" },
-          "400": { "description": "Invalid format or missing confirmation" },
-          "401": { "$ref": "#/components/responses/InvalidSession" },
-          "403": { "description": "Workspace administrator permission or recent identity verification required" },
-          "500": { "$ref": "#/components/responses/ServiceError" }
+          "204": {
+            "description": "Empty Vault"
+          },
+          "400": {
+            "description": "Invalid format or missing confirmation"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "description": "Workspace administrator permission or recent identity verification required"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
+          }
         }
       }
     },
@@ -2094,7 +2193,7 @@
     "/v1/inbox-prefix": {
       "get": {
         "summary": "Get your assigned eachid.email prefix",
-        "description": "Reserves the lowercase verified GitHub username on first use. Returns null without a linked GitHub account or outside a personal workspace. This does not create an inbox.",
+        "description": "Reserves the lowercase verified GitHub username on first use. Returns null without a linked GitHub account or outside a personal workspace. Reserving a prefix creates the protected prefix.forward@eachid.email inbox.",
         "tags": [
           "Agents"
         ],
@@ -2480,6 +2579,292 @@
           },
           "403": {
             "description": "Personal workspace access required"
+          }
+        }
+      }
+    },
+    "/v1/forwarding": {
+      "get": {
+        "summary": "View forwarding settings",
+        "description": "Personal workspace only. Source mappings identify the external login for each website. Manually listed addresses do not enable delivery.",
+        "tags": [
+          "Agents"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "destination",
+                    "outlookEnabled",
+                    "sources"
+                  ],
+                  "properties": {
+                    "destination": {
+                      "type": "string",
+                      "format": "email",
+                      "maxLength": 254
+                    },
+                    "outlookEnabled": {
+                      "type": "boolean"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ForwardingSource"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/forwarding/sources": {
+      "post": {
+        "summary": "Save an address and replace its websites",
+        "description": "Use an external email and unique site hostnames. A hostname can belong to only one address per workspace.",
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "email",
+                  "services"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "services": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "maxItems": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForwardingSource"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove a manual address mapping",
+        "description": "Disable forwarding at the provider separately.",
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "The request was rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/forwarding/outlook/start": {
+      "post": {
+        "summary": "Begin personal Outlook authorization",
+        "description": "For interactive dashboard use. Omit disconnect to connect. The server fixes the destination and issues a short-lived private authorization URL.",
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {
+                  "disconnect": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/forwarding/outlook/finish": {
+      "post": {
+        "summary": "Complete Microsoft consent",
+        "description": "Use only the current tab’s matching Microsoft callback. Never log or share callback values. The server consumes state once and discards Microsoft tokens.",
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "state",
+                  "code"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "email",
+                    "connected"
+                  ],
+                  "properties": {
+                    "email": {
+                      "type": "string",
+                      "format": "email",
+                      "maxLength": 254
+                    },
+                    "connected": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

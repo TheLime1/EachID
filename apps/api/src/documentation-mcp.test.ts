@@ -100,7 +100,7 @@ test("a remote MCP client discovers and reads every published document without a
       expect(tools.find((tool) => tool.name === name)?.annotations?.readOnlyHint).toBe(false);
     expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
-      "cancel_browser_task", "check_account_mailboxes", "create_agent", "get_browser_task", "get_documentation", "get_otp", "get_verification_link",
+      "cancel_browser_task", "check_account_mailboxes", "create_agent", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_verification_link",
       "list_identities", "list_messages", "prepare_domain", "provision_inboxes", "read_message", "request_browser_task",
       "save_account", "search_messages", "submit_feedback", "update_agent", "verify_domain",
     ]);

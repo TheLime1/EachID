@@ -1,3 +1,8 @@
+// Dashboard heuristic only. Flagged mail remains available for search and verification.
+export function hasPromotionalText(...parts: (string | undefined)[]) {
+  return parts.some(value => value && /unsubscribe|newsletter/i.test(value));
+}
+
 // Used at MIME conversion and when reading the encrypted text. Never fetch a URL.
 const verificationAction =
   /(?:\b(?:verify|confirm|activate|validate)(?:\s+(?:your|my|the|this))?\s+(?:e-?mail(?: address)?|account|registration|sign[ -]?up|address)\b|\b(?:verification|activation|confirmation)\s+link\b|تأكيد البريد الإلكتروني|تفعيل الحساب)/i;

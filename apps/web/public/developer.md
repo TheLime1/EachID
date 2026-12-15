@@ -143,7 +143,7 @@ Review the client name and requested permissions before approving. A new connect
 
 | Permission | Tools |
 | --- | --- |
-| `inboxes:read` | `list_identities`, `get_browser_task` |
+| `inboxes:read` | `list_identities`, `get_forwarding_setup`, `get_browser_task` |
 | `inboxes:write` | `create_agent`, `update_agent`, `provision_inboxes`, `request_browser_task`, `cancel_browser_task` |
 | `domains:write` | `prepare_domain`, `verify_domain` |
 | `vault:save` | `check_account_mailboxes`, `save_account` |
@@ -259,6 +259,38 @@ In your local browser, keep the signup tab open. Use `search_messages` to match 
 
 With GitHub connected, **Your domains** shows your permanent address format, such as `lime1.name@eachid.email`. Select **Create inbox** and choose the part after the dot. Your GitHub prefix is read-only. You can also add multiple domains or subdomains you control.
 
+### Forwarding
+
+Keep using your existing email address on websites and receive a copy of new mail in EachID. Open [forwarding settings](https://eachid.dev/workspace?view=Agents&forwarding=setup) to find your destination. EachID creates it automatically with your GitHub prefix. For example, `lime1` gets `lime1.forward@eachid.email`. Only the inbox color can change.
+
+> Use a dedicated account you control. Forwarding all new mail can expose private messages, password resets and login codes to anyone with workspace mail access. Existing messages stay with your provider. Spam and provider restrictions can prevent delivery.
+
+**Outlook and Hotmail.** Choose **Connect Outlook** and sign in with your personal Microsoft account. Review access to your profile (`User.Read`) and mailbox settings (`MailboxSettings.Read`, `MailboxSettings.ReadWrite`). EachID uses [Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/mailfolder-post-messagerules?view=graph-rest-1.0) to create a rule redirecting incoming mail to your assigned inbox. EachID keeps no Microsoft tokens. No personal API key is needed. If the button is unavailable, use manual setup. Use one method per account to avoid duplicates.
+
+**For agents.** Call `get_forwarding_setup` on [EachID MCP](https://api.eachid.dev/mcp) with a site hostname to look up the saved `loginEmail`. Omit `service` for the destination and setup link.
+
+```json get_forwarding_setup
+{"service":"example.com"}
+```
+
+**Manual setup.** Copy your destination and follow your provider’s instructions on a computer. Keep a copy at the provider. Complete any requested confirmation in the EachID inbox, then check that forwarding is enabled.
+
+| Provider | Forward all new mail |
+| --- | --- |
+| [Gmail](https://support.google.com/mail/answer/10957?hl=en) | Settings → See all settings → Forwarding and POP/IMAP → Add a forwarding address. Verify, refresh, select **Forward a copy of incoming mail** and save. Gmail excludes spam. |
+| [Outlook and Hotmail](https://support.microsoft.com/en-us/outlook/mail/turn-automatic-forwarding-on-or-off-in-outlook) | In Outlook.com open Settings → Mail → Forwarding and IMAP. Enable forwarding, enter the address and save. |
+| [Proton Mail](https://proton.me/support/email-forwarding) | On a paid plan, open Settings → All settings → Forward and auto-reply → Add forwarding rule. Choose the source and destination, skip conditions and send confirmation. External forwarding disables end-to-end encryption for all mail to and from that address. |
+| [Yahoo Mail](https://help.yahoo.com/kb/new-yahoo-mail/enable-automatic-email-forwarding-yahoo-mail-sln36684.html) | Requires Mail Plus in a supported region. Go to Settings → Mailboxes → primary mailbox → Auto-forwarding. Enter the address and select **Verify**. |
+| [iCloud Mail](https://support.apple.com/guide/icloud/automatically-forward-email-mm6b1a3960/icloud) | On iCloud.com open Mail → Settings → Mail Forwarding. Enable **Forward my email to**, enter the address and leave deletion off. This includes custom domain mail. |
+
+**Match a website to the right login.** In forwarding settings, choose **Add address** for a manual connection or **Edit** for an existing one. Set **Login email** to the address you use on the website. Under **Websites**, enter the hostnames for that account, separated by commas. Each hostname maps to one login address. Select **Save address**. Send a fresh test from another mailbox to your login address and check its arrival in EachID.
+
+Use the saved login on the website and the forwarding inbox for [verification](#verify-an-account-signup). EachID checks headers such as `X-Forwarded-For` and `Delivered-To`, then a single visible `To` address when no forwarding trace identifies the original recipient. Treat `originalRecipient` as a hint. Headers can be absent, rewritten or forged. If the account or challenge is unclear, ask the owner before proceeding. When saving a login in Vault, explicitly supply the site’s username or login email as `username`.
+
+**Missing messages.** Turn off **Hide spam** in Inbox to reveal messages containing “unsubscribe” or “newsletter” and mail with a `List-Unsubscribe` header. This filter starts on and hides matching messages across inboxes without deleting them.
+
+**Stop forwarding.** For a native connection, select **Disconnect** and complete Microsoft’s sign-in flow, or remove the redirect rule under Outlook → Settings → Mail → Rules. For manual forwarding, disable it at the provider first. Removing a saved address from EachID alone leaves the provider’s forwarding active.
+
 ### Verify a domain
 
 Choose the exact hostname after the @ sign. Forward Email receives all mail for that hostname and relays it to EachID. Use a subdomain like `mail.example.com` to keep the current provider for `example.com`. The routing rule is public in DNS. EachID stores messages only for addresses you create.
@@ -308,7 +340,7 @@ One assistant can manage many mailboxes. Check `list_identities` before creating
 
 To create missing inboxes automatically, call `provision_inboxes` with `service`, `count` (1–25) and a fresh UUID as `idempotencyKey`. Supply `names`, `addresses` or an `icon` when you have a preference. Set your default domain in [Agents](https://eachid.dev/workspace?view=Agents). Give each parallel Local agent a separate returned inbox.
 
-In **Agents**, choose a name, icon, tag color and domain. On **@eachid.email**, enter just the mailbox name. If your GitHub username is `lime1`, typing `gaming` gives you `lime1.gaming@eachid.email`. The prefix stays with your workspace if you rename your GitHub account. Signing in alone creates no inbox.
+In **Agents**, choose a name, icon, tag color and domain. On **@eachid.email**, enter just the mailbox name. If your GitHub username is `lime1`, typing `gaming` gives you `lime1.gaming@eachid.email`. The prefix stays with your workspace if you rename your GitHub account. EachID reserves `forward` for [forwarding](#forwarding).
 
 REST clients can read the assigned prefix with `GET /v1/inbox-prefix`. For MCP use `create_agent` with `name`, the full `email` and a fresh UUID as `idempotencyKey`. Reuse that key and the same details on retries.
 
@@ -412,7 +444,7 @@ def list_inboxes(session_token):
 
 ### Vault
 
-Open [Vault](https://eachid.dev/workspace?view=Vault). Enter an app name or website, select its mailbox and enter the password. If the service uses a separate username, enter it too. Otherwise the mailbox email is the login.
+Open [Vault](https://eachid.dev/workspace?view=Vault). Enter an app name or website, select its mailbox and enter the password. If the service uses a separate username, enter it too. Otherwise the mailbox email is the login. For the [forwarding inbox](#forwarding), always specify the actual website username or external login email.
 
 You can link one mailbox to different services. For example, the same mailbox can hold a Steam login and a Reddit login. A second Steam login needs a different mailbox. Pick a separate mailbox whenever you want isolation.
 

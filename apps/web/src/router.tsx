@@ -1,3 +1,4 @@
+import "./lib/outlook-return";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 import { startMonitoring } from "./lib/monitoring";

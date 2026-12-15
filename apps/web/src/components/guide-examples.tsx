@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { Tabs } from "radix-ui";
-import { Globe2, KeyRound, Unplug } from "lucide-react";
+import { Globe2, KeyRound, MailPlus, Unplug } from "lucide-react";
+import {
+  forwardingPrompt,
+  forwardingProviders,
+  outlookPrompt,
+  type ForwardingProvider,
+} from "../lib/forwarding";
 import type { Sample } from "../../compile-guide";
 import { connectionPrompt, CopyButton } from "./agent-setup";
 import { withIntegrationMarks } from "./integration-name";
@@ -111,6 +117,44 @@ export function DomainPrompt() {
           Enter a hostname without an email address, protocol or path.
         </small>
       )}
+    </div>
+  );
+}
+
+export function ForwardingPrompt() {
+  const [provider, setProvider] = useState<ForwardingProvider>("Gmail");
+  const microsoft = provider === "Outlook" || provider === "Hotmail";
+  return (
+    <div className="guide-task">
+      <strong>
+        <MailPlus size={18} />
+        Set up forwarding with your agent
+      </strong>
+      <p>
+        Paste the prompt into an assistant with local browser or computer access.
+        You’ll confirm the addresses and handle sign-in and consent privately.
+      </p>
+      <div className="guide-fields">
+        <select
+          aria-label="Forwarding provider"
+          value={provider}
+          onChange={(e) => setProvider(e.target.value as ForwardingProvider)}
+        >
+          {forwardingProviders.map((name) => <option key={name}>{name}</option>)}
+        </select>
+        {microsoft && (
+          <CopyButton
+            label="Copy Connect Outlook prompt"
+            value={outlookPrompt()}
+            className="primary"
+          />
+        )}
+        <CopyButton
+          label={microsoft ? "Copy manual setup prompt" : "Copy forwarding prompt"}
+          value={forwardingPrompt(provider)}
+          className={microsoft ? "secondary" : "primary"}
+        />
+      </div>
     </div>
   );
 }

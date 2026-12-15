@@ -18,6 +18,7 @@ import {
 import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
 import { usePage, AgentPicker, Pager, SearchBox } from "./collections";
 import { AgentTag, AgentIcon } from "./agent-tag";
+import { ForwardingLink } from "./forwarding-dialog";
 import type { Identity, Message } from "./workspace-overview";
 
 type Connection = { api: string; getToken: TokenProvider };
@@ -25,10 +26,11 @@ type Connection = { api: string; getToken: TokenProvider };
 export function InboxShortcuts({
   api,
   getToken,
+  hideSpam,
   onOpen,
-}: Connection & { onOpen: (message: Message) => void }) {
+}: Connection & { hideSpam: boolean; onOpen: (message: Message) => void }) {
   const unread = usePage<Message>({ api, getToken }, "messages", {
-    params: { unread: "true" },
+    params: { unread: "true", ...(hideSpam ? { hideSpam: "true" } : {}) },
     size: 8,
     poll: 15000,
   });
@@ -113,6 +115,11 @@ function Sender({
         {full && (
           <span className="mail-recipient">
             To <bdi>{message.recipient}</bdi>
+          </span>
+        )}
+        {full && message.originalRecipient && (
+          <span className="mail-recipient">
+            Original recipient <bdi>{message.originalRecipient}</bdi> · unverified header
           </span>
         )}
       </span>
@@ -294,7 +301,7 @@ export function MessageReader({
           </Dialog.Title>
           <div className="mail-author">
             <Dialog.Description>
-              <Sender message={message} full />
+              <Sender message={{ ...message, ...detail.data }} full />
             </Dialog.Description>
             {detail.data?.html && (
               <div
@@ -348,7 +355,14 @@ export function WorkspaceInbox({
   getToken,
   inbox,
   onInbox,
-}: Connection & { inbox?: string; onInbox: (id?: string) => void }) {
+  hideSpam,
+  onHideSpam,
+}: Connection & {
+  inbox?: string;
+  onInbox: (id?: string) => void;
+  hideSpam: boolean;
+  onHideSpam: (value: boolean) => void;
+}) {
   // Reading an unread message removes it from the live page. Keep the page
   // order for this reader until it closes (including after a deletion).
   const [reader, setReader] = useState<{ items: Message[]; index: number }>();
@@ -362,6 +376,7 @@ export function WorkspaceInbox({
     params: {
       ...(inbox ? { inbox } : {}),
       ...(onlyUnread ? { unread: "true" } : {}),
+      ...(hideSpam ? { hideSpam: "true" } : {}),
     },
     poll: 15000,
   });
@@ -384,13 +399,16 @@ export function WorkspaceInbox({
     <main className="ws-panel mail-panel">
       <header className="ws-page-heading">
         <h1>Inbox</h1>
-        <Link
-          className="primary"
-          to="/workspace"
-          search={{ view: "Agents", create: "new" }}
-        >
-          <Plus size={17} /> New inbox
-        </Link>
+        <div className="ws-heading-actions">
+          <ForwardingLink />
+          <Link
+            className="primary"
+            to="/workspace"
+            search={{ view: "Agents", create: "new" }}
+          >
+            <Plus size={17} /> New inbox
+          </Link>
+        </div>
         <p>Read incoming mail and filter messages by agent.</p>
       </header>
       <div className="mail-toolbar">
@@ -428,6 +446,20 @@ export function WorkspaceInbox({
             : mail.total.toLocaleString() +
               (mail.total === 1 ? " message" : " messages")}
         </span>
+        <button
+          type="button"
+          className="spam-toggle"
+          role="switch"
+          aria-checked={hideSpam}
+          title="Hide messages containing “unsubscribe” or “newsletter” in all inboxes"
+          onClick={() => {
+            onHideSpam(!hideSpam);
+            mail.setPage(1);
+          }}
+        >
+          <span aria-hidden="true" />
+          Hide spam
+        </button>
         <button
           className="unread-toggle"
           aria-pressed={onlyUnread}
@@ -488,6 +520,11 @@ export function WorkspaceInbox({
               <Sender message={message} />
               <span className="mail-subject">
                 {message.subject || "(No subject)"}
+                {message.originalRecipient && (
+                  <small title="Original recipient from unverified mail headers">
+                    Originally to <bdi>{message.originalRecipient}</bdi>
+                  </small>
+                )}
               </span>
               {agent ? (
                 <AgentTag agent={agent} />

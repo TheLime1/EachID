@@ -1,12 +1,13 @@
 {
-  "version": "1.0.0",
-  "summary": "Local and Cloud browser selection, private approvals and automatic session checks.",
+  "version": "1.1.0",
+  "summary": "Forwarding setup, protected inboxes and per-site login addresses.",
   "skills": [
     {
       "name": "eachid",
       "topic": "skill",
-      "digest": "sha256:d7547762ea3b40a2846a255e0b4f2dcc9ff3263e56b1cbdcc31913ca74b33619",
+      "digest": "sha256:ca74d100199f56a905c41190337beeb0d75b98226a1fd678eb264115736a6494",
       "previous": [
+        "sha256:d7547762ea3b40a2846a255e0b4f2dcc9ff3263e56b1cbdcc31913ca74b33619",
         "sha256:bad41936dbf9dbc6c52d04c7010250b9e6729d34dfc02eddce76aeae3218e86a",
         "sha256:08276e90629524821c9c3a7f20fa2ea2d76f41511717a46fa24ad9258a60d3a8",
         "sha256:2193af708cc5f11e18633fba48baee8193ce7d16ed8b640f81d853fe54f45d42",
@@ -17,8 +18,9 @@
     {
       "name": "eachid-accounts",
       "topic": "accounts",
-      "digest": "sha256:f903dc9b591a993dc789206b82b2716ed3e6045f5ea8a065b1e624057c4a7b8f",
+      "digest": "sha256:f8471b27a709e565a3f3d8d8105d583d8a402b5b773d54805dac4a5bcdd1eca8",
       "previous": [
+        "sha256:f903dc9b591a993dc789206b82b2716ed3e6045f5ea8a065b1e624057c4a7b8f",
         "sha256:91204056f5c3e869b97b9bf6026649845b69f1230f886acf4bd8f318d0129adb",
         "sha256:ceadf7a99c8bee36b14302a2596892807fbbb34b0b8ecb7b0523a0a4712b28a0",
         "sha256:7051e3eff322283a3374a47b7c353f3528ea8c358a045283fd90474b1e0c5ff2",

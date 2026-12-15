@@ -11,6 +11,7 @@
 - [Local or Cloud](https://eachid.dev/docs#local-or-cloud) — Use the local browser by default. Request Cloud only on explicit instruction and wait for private approval.
 - [Codex setup](https://eachid.dev/docs#codex-setup) — Configure the server, sign in and verify the inbox count.
 - [Developer guide](https://eachid.dev/developer.md) — Connect other clients, create inboxes, find messages, verify signups, and configure a domain.
+- [Forwarding](https://eachid.dev/docs#forwarding) — Connect a dedicated mailbox, then use get_forwarding_setup with a website hostname to find the matching login email.
 - [Authentication](https://eachid.dev/auth.md) — OAuth protects workspace tools. Independent client credentials grant profile access only.
 - [AI agent login benchmark](https://eachid.dev/benchmark.md) — Test signup, email verification and sign-in.
 - [Pricing](https://eachid.dev/pricing.md) — Workspace plans and domain setup.

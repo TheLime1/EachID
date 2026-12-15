@@ -8,6 +8,7 @@ import { browserRequest, type Phase } from "@eachid/contracts/browser";
 import {
   browserJobs as jobs,
   identities,
+  forwardingSources,
   domains,
   messages,
   vaultEntries,
@@ -115,6 +116,21 @@ export async function activeInbox(
     return deny("Choose an active domain", 422);
   return row;
 }
+
+// A forwarded inbox receives mail for many accounts. Resolve the exact website
+// before showing the owner an approval, then check the same address at execution.
+export async function browserLoginEmail(
+  db: Database, inbox: typeof identities.$inferSelect, target: string, task: Job["task"],
+) {
+  if (!inbox.isForwarding || task === "benchmark") return inbox.email;
+  const key = accountService(target)!.key;
+  const matches = await db.select({ email: forwardingSources.email }).from(forwardingSources)
+    .where(and(eq(forwardingSources.workspaceId, inbox.workspaceId),
+      sql`${key} = any(${forwardingSources.services})`)).limit(2).for("share");
+  if (matches.length !== 1) return deny("Save a login address for this website in Forwarding first", 422);
+  return matches[0].email;
+}
+
 export async function expireJobs(db: Database) {
   await db
     .update(jobs)
@@ -289,7 +305,7 @@ export function browserRoutes(
         .values({
           workspaceId: w,
           identityId,
-          email: inbox.email,
+          email: await browserLoginEmail(tx, inbox, target, task),
           mode,
           task,
           target,
@@ -424,6 +440,8 @@ export function browserRoutes(
             return deny("Task already processed", 409);
           let vaultId = null;
           if (task !== "benchmark") {
+            if (job.email !== await browserLoginEmail(tx, inbox, job.target, task))
+              return deny("The forwarding address changed. Review a new task", 409);
             const key = accountService(job.target)!.key;
             const [match] = await tx
               .select({ id: vaultEntries.id })
@@ -581,6 +599,7 @@ export async function exercise(
         fromAddress: sender,
         senderName: "EachID Benchmark",
         subject: "Verify your benchmark account · " + id.slice(0, 8),
+        isSpam: false,
         truncated: false,
         receivedAt: now,
       });

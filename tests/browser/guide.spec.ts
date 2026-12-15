@@ -97,6 +97,32 @@ test("account prompts cover creation, verification and existing accounts", async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
+test("forwarding prompts use the assigned destination for all six providers", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/docs#forwarding");
+  const select = page.getByRole("combobox", { name: "Forwarding provider" });
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  const providers = ["Gmail", "Outlook", "Hotmail", "Proton Mail", "Yahoo Mail", "iCloud Mail"];
+  for (const name of providers) {
+    await select.selectOption(name);
+    const microsoft = name === "Outlook" || name === "Hotmail";
+    if (microsoft) {
+      await page.getByRole("button", { name: "Copy Connect Outlook prompt" }).click();
+      expect(await clipboard()).toContain("MailboxSettings.ReadWrite");
+    }
+    await page.getByRole("button", {
+      name: microsoft ? "Copy manual setup prompt" : "Copy forwarding prompt",
+    }).click();
+    const prompt = await clipboard();
+    expect(prompt).toContain(name);
+    expect(prompt).toContain("get_forwarding_setup");
+    expect(prompt).toContain(".forward@eachid.email");
+    expect(prompt).not.toContain("lime1");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  }
+});
+
 test("mobile guide explains browser choice and copies a private connection check", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 360, height: 760 });

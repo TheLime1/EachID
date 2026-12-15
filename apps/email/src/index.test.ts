@@ -48,6 +48,31 @@ test("retries are idempotent per envelope recipient and MIME body", async () => 
   expect(Object.keys(a).sort()).toEqual(["deliveryId", "receivedAt", "recipient", "sender", "subject", "text", "truncated"]);
 });
 
+test("forwarding traces are hints, never the routing address or sender", async () => {
+  const destination = "lime1.forward@eachid.email";
+  async function forward(headers: string[], to = destination, body = "Welcome") {
+    const message = makeMessage("hop", "", to);
+    message.raw = new Response([...headers, "", body].join("\r\n")).body!;
+    let data!: { originalRecipient?: string; recipient: string; sender: string; deliveryId: string; isSpam?: boolean };
+    await receive(message, env, async (_url, init) => {
+      data = JSON.parse(String(init.body));
+      return Response.json({accepted:true});
+    });
+    return data;
+  }
+  const first = await forward(["Delivered-To: " + destination, "X-Forwarded-For: First@gmail.com " + destination,
+    "To: User <First@gmail.com>"]);
+  expect(first).toMatchObject({ originalRecipient: "first@gmail.com", recipient: destination, sender: "sender@example.test" });
+  expect((await forward(["To: First@gmail.com"])).deliveryId).toBe(first.deliveryId);
+  expect((await forward(["X-Original-To: second@gmail.com"])).deliveryId).not.toBe(first.deliveryId);
+  expect((await forward(["To: first@gmail.com, second@gmail.com"])).originalRecipient).toBeUndefined();
+  expect((await forward(["To: " + destination])).originalRecipient).toBeUndefined();
+  expect((await forward(["X-Original-To: one@example.test", "Delivered-To: two@example.test"])).originalRecipient).toBeUndefined();
+  expect((await forward(["To: other@example.test"], "lime1.regular@eachid.email")).originalRecipient).toBeUndefined();
+  expect((await forward(["List-Unsubscribe: <mailto:example@example.test>"])).isSpam).toBe(true);
+  expect((await forward([], destination, "a".repeat(262145) + "Newsletter")).isSpam).toBe(true);
+});
+
 test("managed delivery retains the full subaddress in the envelope recipient", async () => {
   const address = "agent+7926d3bf-9657-41f9-bdaf-b55e4e3e7cc9@inbox.eachid.dev";
   await receive(makeMessage("mail gateway", "Build completed", address), env, async (_url, request) => {

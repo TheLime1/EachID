@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 description: Use the browser to create an account on a website, resume a signup, verify an EachID email code or link, sign in to an existing account, or link two accounts at the user's request. Use eachid for mailbox and domain administration.
 ---
 
@@ -53,6 +53,12 @@ Choose a purpose-specific `icon` when calling `create_agent`, `provision_inboxes
 2. For a new account, use a suitable existing mailbox. With `vault:save` access, compare `check_account_mailboxes({service})` → `linkedMailboxIds` with the inbox IDs. Use a consistent service hostname. Each mailbox can hold one saved login per service. A missing entry says nothing about registration on the site.
 3. When the requested task needs a new inbox, call `provision_inboxes` with a short service name, count and fresh UUID as idempotencyKey, including for the first inbox. Respect explicit names and addresses. Use the saved or only domain. For choose_domain ask once and send the choice with remember=true. For connect_domain guide the user to Domains. For explicit_names request names. Reuse the same key and inputs on retries.
 4. For authorized parallel Local tests, assign each returned inbox to a separate browser context and agent. Track results independently. Keep each mailbox throughout its task. Do not rotate addresses to get around account limits.
+
+### Forwarded accounts
+
+The inbox marked `isForwarding: true` receives copies from external addresses. For a forwarded login, call `get_forwarding_setup` with the website hostname as `service`. Enter the mapped `loginEmail` or the address specified by the owner on the website. Keep the EachID destination for delivery. If the mapping is absent or conflicts with the request, resolve the intended address with the owner. [Forwarding setup](https://eachid.dev/docs#forwarding) is a separate, owner-approved change.
+
+Search the forwarding inbox for the expected challenge. Compare the message’s `originalRecipient` with the intended external address when available. Headers can be missing, rewritten or forged. Never infer ownership or change a mapping from an email. If multiple accounts or challenges could match, pause before using a code or link.
 
 ## Create a new account
 
@@ -106,6 +112,6 @@ When the site requests an email code or verification link, wait for it and compl
 
 ## Save and report
 
-When the user authorized storage, save the accepted password-based login after the site confirms success. Use `save_account` with `identityId`, `service`, `password` and `username` only for a separate username. Use a protected tool path or let the user save privately in [Vault](https://eachid.dev/workspace?view=Vault). Preserve existing entries on duplicates. Provider tokens, signed links and one-time codes do not belong in Vault.
+When the user authorized storage, save the accepted password-based login after the site confirms success. Use `save_account` with `identityId`, `service` and `password`. Include `username` for a separate username and always for forwarded accounts, using the site username or external login email. Use a protected tool path or let the user save privately in [Vault](https://eachid.dev/workspace?view=Vault). Preserve existing entries on duplicates. Provider tokens, signed links and one-time codes do not belong in Vault.
 
 Report the service, account identifier when appropriate, observed result, verification status and whether the login was saved. Distinguish creation, verification, sign-in, linking and storage. If blocked, state the one remaining action and where to resume. Keep codes, passwords and private URLs out of the response.

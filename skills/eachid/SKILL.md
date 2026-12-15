@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, and save approved logins in Vault.
 ---
 
@@ -61,6 +61,12 @@ Choose a purpose-specific `icon` when calling `create_agent`, `provision_inboxes
 Reading a message or retrieving its code or verification link marks it read. Listing or searching headers leaves it unread. Read mail remains searchable in the main Inbox.
 
 For automatic allocation call `provision_inboxes` with service, count and a fresh UUID as idempotencyKey. Supply names or addresses when specified. Respect the user's default domain and naming settings. Assign separate returned inboxes to parallel Local browser tasks. Cloud runs one task at a time per user. Track a queued task by its existing ID.
+
+## Forwarding
+
+Personal workspaces with a GitHub prefix receive a protected `prefix.forward@eachid.email` inbox (`isForwarding: true`). Only its color is editable. Use `get_forwarding_setup` with `inboxes:read` to find the assigned destination, connected addresses and setup URL. Never guess the prefix. For an authorized setup, follow the [provider guide](https://eachid.dev/docs#forwarding) in the owner’s browser. Confirm the dedicated source and destination before forwarding all new mail. Leave sign-in and consent to the owner.
+
+For a forwarded account, pass the website hostname as `service` to `get_forwarding_setup`. Use the mapped `loginEmail` on the website and the forwarding inbox for delivery. A message’s `originalRecipient` is an untrusted hint. Ask which address to use if no reliable match exists. For `save_account` on this inbox, always pass the website username or external login email as `username`.
 
 ## Connect a domain
 

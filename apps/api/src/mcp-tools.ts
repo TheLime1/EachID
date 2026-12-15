@@ -43,6 +43,10 @@ function taskProgress({ status, phase, retries, timings, meter }: BrowserRun) {
 // Only reviewed messages may cross the workspace boundary into an agent's context.
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
+  "Connect GitHub to enable forwarding",
+  "Save a login address for this website in Forwarding first",
+  "Only the Forward inbox color can be changed",
+  "Provide the original login for the Forward inbox",
   "Activate Cloud at https://eachid.dev/workspace?view=Overview&plan=cloud",
   "Cloud subscription required",
   "Choose an active domain",
@@ -109,6 +113,23 @@ export async function callWorkspaceTool(
 
   async function execute() {
     switch (name) {
+      case "get_forwarding_setup": {
+        const { service } = parse(mcpTools[name].schema, input);
+        const key = service && accountService(service)?.key;
+        if (service && !key?.includes(".")) throw new WorkspaceError("Invalid service name or website");
+        const setup = await request<{
+          destination: string;
+          outlookEnabled: boolean;
+          sources: { email: string; services: string[]; provider: string }[];
+        }>("forwarding");
+        const matches = setup.sources.filter(row => key && row.services.includes(key));
+        return {
+          ...setup,
+          loginEmail: matches.length === 1 ? matches[0].email : null,
+          setupUrl: "https://eachid.dev/workspace?view=Agents&forwarding=setup",
+          guideUrl: "https://eachid.dev/docs#forwarding",
+        };
+      }
       case "check_account_mailboxes": {
         const args = parse(mcpTools[name].schema, input);
         const service = accountService(args.service);
@@ -188,6 +209,7 @@ export async function callWorkspaceTool(
         const params = new URLSearchParams();
         if (args.before) params.set("before", args.before);
         if (args.inbox) params.set("inbox", args.inbox);
+        if (args.originalRecipient) params.set("originalRecipient", args.originalRecipient);
         if ("query" in args && typeof args.query === "string")
           params.set("q", args.query);
         const messages = await request<Array<{ id: string }>>(

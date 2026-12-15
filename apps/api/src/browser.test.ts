@@ -642,6 +642,23 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     expect(closed.target).toBe("");
     expect(closed.requestKey).toBe(held.requestKey);
   });
+  test("Forward signups bind the mapped address before review and reject later changes", async () => {
+    await post("inbox-prefix");
+    const [inbox] = await post("identities?q=forward&page=1").then(page => page.items);
+    const input = { task: "signup", mode: "cloud", identityId: inbox.id,
+      website: "https://service.example.test/signup", idempotencyKey: uuid() };
+    expect((await request("browser", input)).status).toBe(422);
+    const services = ["service.example.test"];
+    const email = "original@example.test";
+    await post("forwarding/sources", {email, services});
+    const proposal = await post("browser", input);
+    expect(proposal.email).toBe(email);
+    await post("forwarding/sources", {email, services: []});
+    await post("forwarding/sources", {email:"other@example.test", services});
+    expect((await request("browser/" + proposal.id + "/start", {
+      target: proposal.target, identityId: inbox.id, task:"signup", approveVault: true,
+    })).status).toBe(409);
+  });
   test.skipIf(!process.env.CHROMIUM_PATH)(
     "external signup only saves a submitted password and hands email verification to the owner",
     async () => {

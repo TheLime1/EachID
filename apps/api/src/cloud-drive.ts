@@ -5,7 +5,7 @@ import { accountService } from "@eachid/contracts";
 import type { Phase } from "@eachid/contracts/browser";
 import type { Database } from "./types";
 import { browserJobs as jobs, vaultEntries, messages } from "./schema";
-import { activeInbox, digest, newGrant, type Job } from "./browser";
+import { activeInbox, browserLoginEmail, digest, newGrant, type Job } from "./browser";
 import { encryptValue, decryptValue } from "./crypto";
 import { signupVerification } from "./signup-verification";
 import type { providers } from "./cloud-provider";
@@ -150,7 +150,9 @@ export async function drive(
   const service = accountService(target)!;
   let password = randomBytes(24).toString("base64url") + "aA1!",
     username = job.email;
-  await activeInbox(db, workspaceId, identityId);
+  const inbox = await activeInbox(db, workspaceId, identityId);
+  if (job.email !== await browserLoginEmail(db, inbox, target, task))
+    throw new Pause("Forwarding address changed");
   if (task === "signin") {
     const [record] = await db
       .select()
@@ -167,6 +169,8 @@ export async function drive(
     const data = JSON.parse(await decryptValue(kek, record, "vault"));
     if (data.service !== service.key || data.identityId !== identityId)
       throw Error("Invalid Vault binding");
+    if (inbox.isForwarding && data.username.includes("@") && data.username.toLowerCase() !== job.email)
+      throw new Pause("Check the saved login against the forwarding address");
     username = data.username;
     password = data.password;
   }

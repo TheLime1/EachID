@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 
 const origin = "http://127.0.0.1:3000";
 const agent = {
@@ -55,6 +56,128 @@ test.beforeEach(async ({ page }) => {
         return route.abort();
     }
   });
+});
+
+test("Hide spam applies to the inbox and unread shortcuts, and shows the original recipient", async ({ page }) => {
+  const mail = {
+    id: "forwarded", sender: "sender@example.test", recipient: "demo.forward@eachid.email",
+    originalRecipient: "original@example.test", subject: "Welcome", receivedAt: new Date().toISOString(),
+  };
+  await page.route(origin + "/v1/messages**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/forwarded")) return route.fulfill({ json: { ...mail, text: "Hello" } });
+    const items = [mail];
+    if (url.searchParams.get("hideSpam") !== "true") items.push({ ...mail, id: "spam", subject: "Newsletter" });
+    return route.fulfill({ json: { items, total: items.length } });
+  });
+  await page.goto("/workspace?view=Messages");
+  const toggle = page.getByRole("switch", { name: "Hide spam" });
+  await expect(toggle).toBeChecked();
+  await expect(page.locator(".mail-row")).toHaveCount(1);
+  await expect(page.locator(".unread-link")).toHaveCount(1);
+  await page.locator(".mail-row").click();
+  await expect(page.getByRole("dialog")).toContainText(mail.originalRecipient);
+  await page.getByRole("button", { name: "Close message" }).click();
+  await toggle.click();
+  await expect(page.locator(".unread-link")).toHaveCount(2);
+  await expect(page.locator(".mail-row")).toHaveCount(2);
+  await page.reload();
+  await expect(toggle).not.toBeChecked();
+  await expect(page.locator(".mail-row")).toHaveCount(2);
+});
+
+test("Forward allows color changes and manual address mapping without icon changes", async ({ page }) => {
+  const destination = "demo.forward@eachid.email";
+  const mailbox = { ...agent, name: "Forward", email: destination, isForwarding: true };
+  await page.route(origin + "/v1/identities**", (route) =>
+    route.fulfill({ json: { items: [mailbox], total: 1 } }),
+  );
+  let sources: { email: string; services: string[]; provider: string }[] = [];
+  await page.route(origin + "/v1/forwarding**", (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      expect(req.postDataJSON()).toEqual({ email: "original@example.test", services: ["site.test", "another.test"] });
+      sources = [{ ...req.postDataJSON(), provider: "manual" }];
+      return route.fulfill({ json: sources[0] });
+    }
+    if (req.method() === "DELETE") {
+      expect(req.postDataJSON()).toEqual({ email: "original@example.test" });
+      sources = [];
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: { destination, sources, outlookEnabled: false } });
+  });
+  await page.goto("/workspace?view=Agents");
+  await expect(page.getByLabel("Change color for Forward")).toBeVisible();
+  await expect(page.getByLabel("Change icon for Forward")).toHaveCount(0);
+  await page.getByRole("link", { name: "Manage forwarding" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(destination);
+  await expect(dialog.getByLabel("Mail provider").locator("option")).toHaveCount(6);
+  await expect(dialog.getByRole("button", { name: "Connect Outlook" })).toHaveCount(0);
+  await dialog.getByText("Add address").click();
+  await dialog.getByLabel("Login email").fill("original@example.test");
+  await dialog.getByLabel("Websites").fill("site.test, another.test");
+  await dialog.getByText("Save address").click();
+  await expect(dialog.locator(".forward-source")).toContainText("site.test, another.test");
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Remove address" }).click();
+  await expect(dialog.getByText("Add address")).toBeVisible();
+  await expect(dialog.locator(".forward-source")).toHaveCount(0);
+});
+
+test("Forwarding settings fit a mobile screen with multiple long addresses", async ({ page }) => {
+  await page.setViewportSize({width: 375, height: 760});
+  const destination = "user".repeat(9) + ".forward@eachid.email";
+  const sources = Array.from({length: 10}, (_, i) => ({
+    email: "original".repeat(6) + i + "@example.test", provider: "manual", services: ["demo.example.test"],
+  }));
+  await page.route(origin + "/v1/forwarding", route =>
+    route.fulfill({ json: {destination, sources, outlookEnabled: true} }));
+  await page.goto("/workspace?view=Agents&forwarding=setup");
+  for (const name of readdirSync("apps/web/dist/client/assets").filter(n => /^(styles|workspace|collections)-.+\.css$/.test(n)))
+    await page.addStyleTag({path: "apps/web/dist/client/assets/" + name});
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Connect Outlook" })).toBeVisible();
+  await expect(dialog.locator(".forward-source")).toHaveCount(10);
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (process.env.EACHID_UI_PREVIEWS)
+    await page.screenshot({ path: process.env.EACHID_UI_PREVIEWS + "/forwarding.png" });
+  await dialog.getByRole("button", { name: "Edit" }).last().click();
+  await expect(dialog.getByLabel("Login email")).toHaveValue(sources[9].email);
+});
+
+test("Outlook returns require same-tab state and remove the fragment before the app opens", async ({ page }) => {
+  const state = "eachid-outlook-" + "a".repeat(43);
+  const params = new URLSearchParams({ state, response_mode: "fragment", redirect_uri: origin + "/workspace" });
+  const url = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?" + params;
+  const callback = origin + "/workspace#code=fixture&state=" + state;
+  let finishes = 0;
+  await page.route(origin + "/v1/forwarding**", (route) => {
+    const req = route.request();
+    if (req.url().endsWith("/start")) {
+      expect(req.postDataJSON()).toEqual({});
+      return route.fulfill({ json: { url } });
+    }
+    if (req.url().endsWith("/finish")) {
+      expect(req.postDataJSON()).toEqual({ state, code: "fixture" });
+      finishes++;
+      return route.fulfill({ json: { email: "demo@outlook.com", connected: true } });
+    }
+    return route.fulfill({ json: { destination: "demo.forward@eachid.email", sources: [], outlookEnabled: true } });
+  });
+  // A new page navigation re-enters the workspace fixture instead of following
+  // an HTTP redirect to the real preview server outside Playwright's route.
+  await page.route("https://login.microsoftonline.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(callback)})</script>` }),
+  );
+  await page.goto(callback);
+  await expect(page.getByRole("alert")).toContainText("no matching Microsoft request");
+  expect(finishes).toBe(0);
+  await page.getByRole("button", { name: "Connect Outlook" }).click();
+  await expect.poll(() => finishes).toBe(1);
+  await expect(page).toHaveURL(origin + "/workspace?view=Agents&forwarding=setup");
+  expect(await page.evaluate(() => sessionStorage.getItem("eachid.outlook.state"))).toBeNull();
 });
 
 test("unread reader keeps both neighbors through read receipts, then closes on deletion", async ({

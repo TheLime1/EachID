@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Globe2, Link2, Monitor } from "lucide-react";
 import sections from "virtual:eachid-guide";
 import { AgentSetup, CopyButton } from "../components/agent-setup";
-import { DomainPrompt, Examples } from "../components/guide-examples";
+import { DomainPrompt, Examples, ForwardingPrompt } from "../components/guide-examples";
 import { GuideOutline } from "../components/guide-outline";
 import { withIntegrationMarks } from "../components/integration-name";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
@@ -122,6 +122,7 @@ function Docs() {
                         </div>
                       )}
                       {id === "verify-a-domain" && !i && <DomainPrompt />}
+                      {id === "forwarding" && !i && <ForwardingPrompt />}
                     </div>
                   ) : (
                     <Examples key={i} samples={block.samples} title={title} />

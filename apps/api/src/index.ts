@@ -6,6 +6,7 @@ import { createClerkClient } from "@clerk/backend";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { createApp } from "./app";
+import { classifyLegacyMail } from "./mail-filter";
 import { clerkMcpAuth } from "./mcp-auth";
 import { importVaultKey } from "./crypto";
 import * as schema from "./schema";
@@ -69,6 +70,9 @@ const app = createApp({
     telemetry: { secretKey: required("CLERK_SECRET_KEY") },
   },
   origins,
+  outlook: process.env.OUTLOOK_CLIENT_ID && process.env.OUTLOOK_CLIENT_SECRET ? {
+    clientId: process.env.OUTLOOK_CLIENT_ID, clientSecret: process.env.OUTLOOK_CLIENT_SECRET,
+  } : undefined,
   frontendOrigin: process.env.FRONTEND_ORIGIN?.replace(/\/$/, ""),
   kek,
   ingestSecret: required("EMAIL_INGEST_SECRET"),
@@ -101,6 +105,7 @@ const app = createApp({
   },
 });
 startJobCleanup(db);
+void classifyLegacyMail(db, kek).catch(() => console.error("Could not finish classifying older messages"));
 if (cloud) worker(db, kek, { ...cloud, billing }).start();
 export default {
   port: Number(process.env.PORT ?? 3100),

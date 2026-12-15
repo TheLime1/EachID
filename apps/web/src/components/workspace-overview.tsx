@@ -10,6 +10,7 @@ export type Identity = {
   agent: string;
   color?: InboxColor;
   icon?: InboxIcon;
+  isForwarding?: boolean;
 };
 
 export type Message = {
@@ -17,6 +18,8 @@ export type Message = {
   sender: string;
   senderName?: string | null;
   recipient: string;
+  originalRecipient?: string | null;
+  isSpam?: boolean;
   subject: string;
   receivedAt: string;
   readAt?: string|null;

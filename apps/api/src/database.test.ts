@@ -6,6 +6,8 @@ import postgres from "postgres";
 import { fileURLToPath } from "node:url";
 import { loadBotKey, createBotIdentity } from "./web-bot-auth";
 import { createApp } from "./app";
+import { classifyLegacyMail } from "./mail-filter";
+import { outlookDigest } from "./outlook";
 import { Hono } from "hono";
 import type { AppEnv } from "./types";
 import { domainRoutes } from "./domains";
@@ -58,6 +60,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       githubUsername: async userId => github.get(userId) ?? null,
       origins: ["https://eachid.example"],
       frontendOrigin: "https://eachid.example",
+      outlook: { clientId: "test-app", clientSecret: "test-only" },
       kek: vaultKey,
       ingestSecret,
       mcpAuth: {
@@ -173,7 +176,17 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     github.set("lime-" + suffix, "Lime1");
     for (const result of await Promise.all([prefix("lime"), prefix("lime")]))
       expect(await result.json()).toEqual({ prefix: "lime1" });
-    expect(await (await request("/v1/identities", "lime", "GET", undefined, {})).json()).toEqual([]);
+    const directory = await (await request("/v1/identities", "lime", "GET", undefined, {})).json();
+    expect(directory).toMatchObject([{ email: "lime1.forward@eachid.email", isForwarding: true }]);
+    const protectedPath = "/v1/identities/" + directory[0].id;
+    for (const body of [{ icon: "bot" }, { name: "edited", color: "blue" }, { agent: "other" }])
+      expect((await request(protectedPath, "lime", "PATCH", body, {})).status).toBe(409);
+    expect((await request(protectedPath, "lime", "DELETE", undefined, {})).status).toBe(409);
+    expect((await request(protectedPath, "lime", "PATCH", { color: "blue" }, {})).status).toBe(200);
+    expect((await create("lime", directory[0].email)).status).toBe(409);
+    expect((await request("/v1/vault", "lime", "POST", {
+      identityId: directory[0].id, service: "example.test", password: "demo",
+    }, {})).status).toBe(422);
     for (const method of ["PATCH", "DELETE"]) {
       const response = await request("/v1/inbox-prefix", "lime", method, { prefix: "changed" }, {});
       expect(response.status).toBe(404);
@@ -207,6 +220,109 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const mail = async (user: string) => (await request("/v1/messages", user, "GET", undefined, {})).json();
     expect(await mail("lime")).toMatchObject([{ recipient: email }]);
     expect(await mail("alex")).toEqual([]);
+  });
+
+  test("owner-defined forwarding mappings, exact recipient hints and filtered pagination", async () => {
+    github.set("lime-" + suffix, "lime1");
+    github.set("alex-" + suffix, "alex");
+    const settings = "/v1/forwarding";
+    const sources = settings + "/sources";
+    const personal = (path: string, method = "GET", body?: unknown, user = "lime") =>
+      request(path, user, method, body, {});
+    const recipient = "lime1.forward@eachid.email";
+    expect((await request(settings, "lime")).status).toBe(403);
+    expect(await (await personal(settings)).json()).toEqual({ destination: recipient, outlookEnabled: true, sources: [] });
+    const email = "alice@example.test";
+    const services = ["https://www.Store.Example.test/path"];
+    const other = { email: "bob@example.test", services: [] };
+    expect((await personal(sources, "POST", { email, services, provider: "outlook" })).status).toBe(400);
+    expect(await (await personal(sources, "POST", { email, services })).json())
+      .toEqual({ email, provider: "manual", services: ["store.example.test"] });
+    expect((await personal(sources, "POST", { ...other, services })).status).toBe(409);
+    expect((await personal(sources, "POST", other)).status).toBe(200);
+    expect((await (await personal(settings, "GET", undefined, "alex")).json()).sources).toEqual([]);
+    const setup = async (service: string) => {
+      const res = await app.request("/mcp", {
+        method: "POST", headers: { Authorization: "Bearer mcp-lime,inboxes:read",
+          "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{
+          name: "get_forwarding_setup", arguments: { service },
+        }}),
+      });
+      return JSON.parse((await res.json()).result.content[0].text);
+    };
+    expect(await setup("store.example.test")).toMatchObject({ destination: recipient, loginEmail: email });
+    expect((await setup("unknown.example.test")).loginEmail).toBeNull();
+    const ingest = async (id: string, subject: string, text: string, originalRecipient?: string) =>
+      request("/internal/email", ingestSecret, "POST", {
+        recipient, sender: "test@example.com", deliveryId: id.repeat(64), subject, text, originalRecipient,
+        receivedAt: new Date().toISOString(), truncated: false,
+      });
+    expect((await ingest("c","Hello","Your link",email)).status).toBe(201);
+    expect((await ingest("d","Hello","uNSUBscribe here",other.email)).status).toBe(201);
+    expect((await ingest("e","My NEWSLETTER","hello")).status).toBe(201);
+    const [forward] = (await (await personal("/v1/identities?q=forward&page=1")).json()).items;
+    const path = "/v1/messages?inbox=" + forward.id;
+    const mail = async (q: string) => (await personal(path + q)).json();
+    expect(await mail("&page=1&hideSpam=true&size=1")).toMatchObject({ total: 1, items: [{ originalRecipient: email }] });
+    expect(await mail("&page=1")).toMatchObject({total:3});
+    const [promo] = await mail("&originalRecipient=" + other.email);
+    expect(promo.isSpam).toBe(true);
+    await db.update(messages).set({isSpam:null}).where(eq(messages.id,promo.id));
+    await classifyLegacyMail(db, vaultKey);
+    expect(await mail("&page=1&unread=true&hideSpam=true")).toMatchObject({ total: 1 });
+    expect(await mail("&page=1&unread=true")).toMatchObject({ total: 3 });
+    expect((await setup("store.example.test")).loginEmail).toBe(email);
+    expect((await personal(sources, "DELETE", {email})).status).toBe(204);
+    expect((await setup("store.example.test")).loginEmail).toBeNull();
+  });
+
+  test("Outlook state is scoped, private, expiring and single use", async () => {
+    github.set("lime-" + suffix, "lime1");
+    github.set("alex-" + suffix, "alex");
+    const start = (body: object) => request("/v1/forwarding/outlook/start", "lime", "POST", body, {});
+    const finish = (user: string, state: string) =>
+      request("/v1/forwarding/outlook/finish", user, "POST", {state,code:"fixture"}, {});
+    expect((await start({destination:"attacker@example.test"})).status).toBe(400);
+    expect((await start({disconnect:"unknown@example.test"})).status).toBe(404);
+    const state = new URL((await (await start({})).json()).url).searchParams.get("state")!;
+    expect((await finish("alex",state)).status).toBe(400);
+    const [row] = await db.select().from(schema.outlookStates).where(eq(schema.outlookStates.digest, outlookDigest(state)));
+    expect(row.digest).not.toEqual(state);
+    await db.update(schema.outlookStates).set({expiresAt:new Date(0)}).where(eq(schema.outlookStates.digest,row.digest));
+    expect((await finish("lime",state)).status).toBe(400);
+    const next = new URL((await (await start({})).json()).url).searchParams.get("state")!;
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () => Response.json({}, { status:400 })) as unknown as typeof fetch;
+      expect((await finish("lime",next)).status).toBe(502);
+      expect((await finish("lime",next)).status).toBe(400);
+      const email = "primary@outlook.com";
+      const settings = async () => (await request("/v1/forwarding", "lime", "GET", undefined, {})).json();
+      let rule: { id: string; actions: { redirectTo: { emailAddress: { address: string } }[] } } | undefined;
+      globalThis.fetch = (async (url: string, init: RequestInit) => {
+        if (url.endsWith("/token")) return Response.json({access_token:"test"});
+        if (url.endsWith("?$select=mail")) return Response.json({mail: email});
+        if (init.method === "GET") return Response.json({value:rule ? [rule] : []});
+        if (init.method === "DELETE") {
+          rule = undefined;
+          return new Response(null, {status:204});
+        }
+        rule = { ...JSON.parse(String(init.body)), id:"test-rule" };
+        return Response.json(rule, {status:201});
+      }) as unknown as typeof fetch;
+      const connect = async (input: object) => {
+        const params = new URL((await (await start(input)).json()).url).searchParams;
+        return (await finish("lime",params.get("state")!)).json();
+      };
+      expect(await connect({})).toEqual({email,connected:true});
+      expect(rule?.actions.redirectTo[0].emailAddress.address).toBe("lime1.forward@eachid.email");
+      expect((await settings()).sources).toContainEqual({email, provider:"outlook", services:[]});
+      expect((await request("/v1/forwarding/sources", "lime", "DELETE", {email}, {})).status).toBe(409);
+      expect(await connect({disconnect:email})).toEqual({email,connected:false});
+      expect(rule).toBeUndefined();
+      expect((await settings()).sources.some((s: {email: string}) => s.email === email)).toBe(false);
+    } finally { globalThis.fetch = originalFetch; }
   });
 
   test("concurrent API replicas recover one persistent encrypted site signing key", async () => {
@@ -351,7 +467,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await personal("/v1/domains/" + claim.id, "owner", "DELETE")).status).toBe(409);
     expect(duplicate).toEqual(agent);
     const identity = agent;
-    expect(identity).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime", icon: "bot",
+    expect(identity).toEqual({ id: agent.id, name: "Project", agent: "Project", color: "lime", icon: "bot", isForwarding: false,
       domain: hostname, email: "project@" + hostname });
     expect((await create("owner", "Different")).status).toBe(409);
     expect((await request("/v1/agents", "owner", "POST", {name: "Project", email: agent.email, color: "pink"}, { "Idempotency-Key": key })).status).toBe(409);

@@ -13,9 +13,21 @@ The frontend uses TanStack Start and React, with prerendered pages at `/`, `/wor
 
 ## Shared inboxes on eachid.email
 
-Opening a personal workspace calls `GET /v1/inbox-prefix`. The API reserves the verified GitHub username from Clerk once per workspace, independently of inbox creation. Entering `gaming` as GitHub user `lime1` creates `lime1.gaming@eachid.email`. Never reassign an existing prefix after a rename.
+Opening a personal workspace calls `GET /v1/inbox-prefix`. The API reserves the verified GitHub username from Clerk once per workspace and creates the protected forwarding inbox, for example `lime1.forward@eachid.email`. Only its color is editable. Entering `gaming` as GitHub user `lime1` creates `lime1.gaming@eachid.email`. Never reassign an existing prefix after a rename.
 
 Enable Cloudflare Email Routing at the apex of `eachid.email` and send the catch-all to `eachid-email`. The Worker passes the SMTP envelope recipient to the API, which rejects unallocated addresses. No per-user DNS or forwarding rules are needed.
+
+## Forward mail from existing accounts
+
+Open [forwarding settings](https://eachid.dev/workspace?view=Agents&forwarding=setup) for your destination and website mappings. The [provider guide](https://eachid.dev/docs#forwarding) includes browser prompts for Gmail, Outlook, Hotmail, Proton Mail, Yahoo Mail and iCloud Mail. Use dedicated accounts. Anyone granted workspace mail access can read forwarded messages.
+
+For a forwarded login, call `get_forwarding_setup` with the website hostname as `service`. The saved `loginEmail` identifies the website account. Use the forwarding inbox for message delivery. The optional `originalRecipient` comes from untrusted mail headers and cannot establish ownership. Only the SMTP envelope selects the inbox.
+
+### Optional Microsoft connection
+
+1. [Register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) for personal Microsoft accounts. Configure a **Web** redirect URI matching `FRONTEND_ORIGIN` plus `/workspace`, for example `https://eachid.dev/workspace`.
+2. Configure delegated Microsoft Graph permissions `User.Read`, [`MailboxSettings.Read`](https://learn.microsoft.com/en-us/graph/api/mailfolder-list-messagerules?view=graph-rest-1.0) and [`MailboxSettings.ReadWrite`](https://learn.microsoft.com/en-us/graph/api/mailfolder-post-messagerules?view=graph-rest-1.0). Set `OUTLOOK_CLIENT_ID`, `OUTLOOK_CLIENT_SECRET` and `FRONTEND_ORIGIN` on the API server. Keep the client secret out of the web build and MCP inputs.
+3. Test **Connect Outlook** with a dedicated personal account. Confirm the Inbox redirect points to the assigned destination and verify delivery with a new message. Use **Disconnect** to remove the rule. EachID retains no Microsoft tokens. Manual forwarding remains available without these app credentials.
 
 ## Use your own inbox domain
 
@@ -71,7 +83,7 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 
 | Scope | Tools |
 | --- | --- |
-| `inboxes:read` | list_identities, get_browser_task |
+| `inboxes:read` | list_identities, get_forwarding_setup, get_browser_task |
 | `mail:read` | list_messages, search_messages, read_message, get_otp, get_verification_link |
 | `inboxes:write` | create_agent, update_agent, provision_inboxes, request_browser_task, cancel_browser_task |
 | `domains:write` | prepare_domain, verify_domain |
