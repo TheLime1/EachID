@@ -211,10 +211,13 @@ export const serverCard = {
       target: "draft-7",
       io: "input",
     });
-    // The vault:save scope covers both a mailbox lookup and a write.
+    // Scope names describe consent, not side effects. Opening mail marks it read.
     const readOnly =
       name === "get_documentation" ||
-      tool.scope?.endsWith(":read") ||
+      name === "list_identities" ||
+      name === "list_messages" ||
+      name === "search_messages" ||
+      name === "get_browser_task" ||
       name === "check_account_mailboxes";
     return {
       name,

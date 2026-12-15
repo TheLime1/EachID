@@ -232,7 +232,11 @@ export function AgentPicker({
             {list.items.map((i) => (
               <button
                 type="button"
-                disabled={i.linked || list.isPlaceholderData}
+                disabled={
+                  i.linked ||
+                  list.isPlaceholderData ||
+                  (!!service && (list.isFetching || list.isError))
+                }
                 key={i.id}
                 onClick={() => choose(i)}
               >

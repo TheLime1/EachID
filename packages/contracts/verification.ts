@@ -36,7 +36,7 @@ export function verificationLinks(text: string) {
   for (const match of text.matchAll(
     /(?:^|[\s<(\[])(https:\/\/[^\s<>"\]]+)/gi,
   )) {
-    let href = match[1].replace(/[.,;!]+$/, "");
+    let href = match[1]!.replace(/[.,;!]+$/, "");
     if (match[0].startsWith("(")) href = href.replace(/\)$/, "");
     const prefix = text.slice(Math.max(0, match.index - 96), match.index);
     const label = prefix.split(/[\n.!?]|https?:\/\//i).at(-1) || "";

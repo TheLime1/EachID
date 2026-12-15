@@ -48,7 +48,10 @@ export async function workspaceRequest<T>(
   if (!response.ok) {
     const details = await response.json().catch(() => null);
     throw new Error(
-      typeof details?.error === "string"
+      details &&
+      typeof details === "object" &&
+      "error" in details &&
+      typeof details.error === "string"
         ? details.error
         : "Workspace request failed (HTTP " + response.status + ").",
     );

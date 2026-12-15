@@ -19,6 +19,20 @@ test("nested documentation reaches the Worker before static HTML redirects", () 
   expect(config.worker.assets.runWorkerFirst).toContain("/docs/*");
 });
 
+test("app entry points deny framing and preserve existing asset policies", async () => {
+  for (const path of ["/", "/docs", "/workspace?view=Overview", "/benchmark?id=test", "/benchmark/run"]) {
+    const response = await worker.fetch(new Request("https://eachid.dev" + path), {
+      ASSETS: { fetch: async () => new Response("", {
+        headers: { "Content-Security-Policy": "script-src 'self'" },
+      }) },
+    });
+    const policy = response.headers.get("Content-Security-Policy");
+    expect(policy).toContain("script-src 'self'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+  }
+});
+
 test("skill downloads and release metadata revalidate before reuse", async () => {
   for (const file of ["index.json", "versions.json", "eachid/SKILL.md", "eachid-accounts/SKILL.md"]) {
     const response = await worker.fetch(new Request("https://eachid.dev/.well-known/agent-skills/" + file), assets);

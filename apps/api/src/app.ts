@@ -2,7 +2,7 @@ import { allocate, preferences } from "./provision";
 import { reverificationError } from "@clerk/backend/internal";
 import { exportVault, openEntry } from "./vault-export";
 import { provision } from "@eachid/contracts/browser";
-import { browserRoutes, exercise } from "./browser";
+import { browserRoutes, exercise, redactMailboxJobs } from "./browser";
 import type { Billing } from "./whop";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -22,6 +22,7 @@ import { documentationAgentRoutes } from "./documentation-a2a";
 import {
   domains,
   agentAllocations,
+  browserJobs,
   identities,
   inboxPrefixes,
   messages,
@@ -470,13 +471,19 @@ export function createApp({
   });
   workspaceApi.delete("/v1/identities/:id", async (c) => {
     const workspaceId=c.get("workspaceId");
-    const owned=and(eq(identities.workspaceId,workspaceId),eq(identities.id,idParam(c.req.param("id"))));
+    const id = idParam(c.req.param("id"));
+    const owned=and(eq(identities.workspaceId,workspaceId),eq(identities.id,id));
     const deleted=await db.transaction(async tx=>{
+      // Match the job-before-inbox lock order used by start and exercise.
+      await tx.select({id: browserJobs.id}).from(browserJobs)
+        .where(and(eq(browserJobs.workspaceId, workspaceId), eq(browserJobs.identityId, id)))
+        .for("update");
       const [row]=await tx.select().from(identities).where(owned).for("update");
       if(!row) return false;
       const [linked] = await tx.select({ id: vaultEntries.id }).from(vaultEntries)
         .where(and(eq(vaultEntries.workspaceId, workspaceId), eq(vaultEntries.identityId, row.id))).limit(1);
       if (linked) throw new HTTPException(409, { message: "Remove linked Vault accounts before deleting this mailbox" });
+      await redactMailboxJobs(tx, row);
       await tx.delete(identities).where(owned);
       return true;
     });

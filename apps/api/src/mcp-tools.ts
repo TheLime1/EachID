@@ -1,5 +1,6 @@
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { accountService } from "@eachid/contracts";
+import { cost, type BrowserRun } from "@eachid/contracts/browser";
 import { mcpTools, type ToolName } from "@eachid/contracts/mcp";
 import { z } from "zod";
 import { signupVerification } from "./signup-verification";
@@ -24,6 +25,20 @@ function withInboxUrl<T extends { id: string }>(row: T) {
 }
 
 class WorkspaceError extends Error {}
+
+// REST also includes the target, mailbox, launch URL and internal failure details.
+function taskProgress({ status, phase, retries, timings, meter }: BrowserRun) {
+  return {
+    status,
+    phase,
+    retries,
+    timings,
+    costs: cost(meter),
+    reason: status === "paused" ? "Owner action required in the workspace"
+      : status === "failed" ? "Check the workspace for failure details"
+      : null,
+  };
+}
 
 // Only reviewed messages may cross the workspace boundary into an agent's context.
 const operationFailed = "EachID could not complete this operation.";
@@ -130,15 +145,21 @@ export async function callWorkspaceTool(
           "POST",
           parse(mcpTools[name].schema, input),
         );
-      case "request_browser_task":
-        return request("browser", "POST", parse(mcpTools[name].schema, input));
-      case "get_browser_task":
-        return request("browser/" + parse(mcpTools[name].schema, input).id);
-      case "cancel_browser_task":
-        return request(
-          "browser/" + parse(mcpTools[name].schema, input).id + "/cancel",
-          "POST",
+      case "request_browser_task": {
+        const run = await request<BrowserRun & { url: string }>(
+          "browser", "POST", parse(mcpTools[name].schema, input),
         );
+        return { id: run.id, url: run.url, ...taskProgress(run) };
+      }
+      case "get_browser_task":
+      case "cancel_browser_task": {
+        const { id } = parse(mcpTools[name].schema, input);
+        const cancel = name === "cancel_browser_task";
+        return taskProgress(await request<BrowserRun>(
+          "browser/" + id + (cancel ? "/cancel" : ""),
+          cancel ? "POST" : "GET",
+        ));
+      }
       case "create_agent": {
         const { idempotencyKey, ...body } = parse(mcpTools[name].schema, input);
         return withInboxUrl(

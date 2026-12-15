@@ -496,6 +496,16 @@ function Panel({
     enabled: view === "Vault",
   });
   const list = view === "Vault" ? vault : inboxes;
+  function refreshVault() {
+    return client.invalidateQueries({
+      predicate: ({ queryKey: [resource, params] }) =>
+        resource === "vault" ||
+        (resource === "identities" &&
+          typeof params === "object" &&
+          params !== null &&
+          "forService" in params),
+    });
+  }
   const queries = {
     Domains: domains,
     Agents: inboxes,
@@ -615,9 +625,12 @@ function Panel({
                   else {
                     list.setPage(1);
                     list.setSearch("");
-                    await client.invalidateQueries({
-                      queryKey: [view === "Agents" ? "identities" : "vault"],
-                    });
+                    if (view === "Vault") await refreshVault();
+                    else
+                      await Promise.all([
+                        client.invalidateQueries({ queryKey: ["identities"] }),
+                        client.invalidateQueries({ queryKey: ["domains"] }),
+                      ]);
                   }
                 }}
               />
@@ -726,7 +739,7 @@ function Panel({
                     api={api}
                     getToken={getToken}
                     entries={vault.items}
-                    refresh={vault.refetch}
+                    refresh={refreshVault}
                   />
                 )}
               </div>

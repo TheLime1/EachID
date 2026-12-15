@@ -3,12 +3,7 @@ import { useState } from "react";
 import { useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
 import { workspaceRequest, productionApi } from "@eachid/sdk";
-import {
-  type BrowserRun,
-  type Preferences,
-  type BrowserTask,
-  cost,
-} from "@eachid/contracts/browser";
+import { type BrowserRun, type Preferences, cost } from "@eachid/contracts/browser";
 import { Choice } from "./collections";
 
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
@@ -199,10 +194,20 @@ export function TaskReview({ id }: { id: string }) {
   const job = useQuery({
     queryKey: ["task", id],
     queryFn: () => call<BrowserRun>("browser/" + id),
-    refetchInterval: (q) =>
-      ["queued", "running", "paused"].includes(q.state.data?.status ?? "")
-        ? 2500
-        : false,
+    refetchInterval: (q) => {
+      const run = q.state.data;
+      if (!run) return false;
+      if (["queued", "running", "paused"].includes(run.status)) return 2500;
+      // Stopped browsers can take another minute or two to report final costs.
+      if (
+        run.mode === "cloud" &&
+        run.endedAt &&
+        Date.now() - Date.parse(run.endedAt) < 5 * 60_000 &&
+        cost(run.meter).pending
+      )
+        return 15_000;
+      return false;
+    },
   });
   async function act(action: () => Promise<string>) {
     if (busy) return;
@@ -237,13 +242,13 @@ export function TaskReview({ id }: { id: string }) {
           </small>
         </div>
         <p>
-          {j.email} · {j.id.slice(0, 8)}
+          {j.email || "Deleted mailbox"} · {j.id.slice(0, 8)}
         </p>
-        {
+        {j.target && (
           <p>
             <bdi>{j.target}</bdi>
           </p>
-        }
+        )}
         <p>
           {j.status === "queued"
             ? "Waiting for a Cloud browser. Your tasks run one at a time and start automatically. You can cancel while waiting."
@@ -314,13 +319,28 @@ export function TaskReview({ id }: { id: string }) {
               });
             }}
           >
+            <p>
+              EachID enters your{" "}
+              {j.task === "signin"
+                ? "saved Vault username and password"
+                : j.task === "signup"
+                  ? "email and a generated password"
+                  : "email and a disposable password"}{" "}
+              in a browser hosted by Browser Use. The model receives only the
+              current step and available actions.
+            </p>
+            <p>
+              {j.task === "benchmark"
+                ? "EachID reads this benchmark’s verification email, marks it read and enters the code automatically."
+                : "If the site asks for email verification, Cloud pauses so you can complete it privately. Cloud won’t read your mail."}
+            </p>
             <label>
               <input type="checkbox" required /> I authorize this site and
               account, provider charges, and{" "}
               {j.task === "benchmark"
                 ? "a disposable test password"
                 : j.task === "signup"
-                  ? "saving this new login to Vault"
+                  ? "saving the new login to Vault if EachID can confirm which password was submitted"
                   : "using the matching Vault login"}
               .
             </label>
@@ -356,6 +376,19 @@ export function TaskReview({ id }: { id: string }) {
           )}
         </div>
         {j.startedAt && <Report job={j} />}
+        {!active && j.mode === "cloud" && cost(j.meter).pending && (
+          <div className="bm-actions">
+            <button
+              type="button"
+              className="bm-btn"
+              disabled={job.isFetching}
+              onClick={() => void job.refetch()}
+            >
+              Refresh charges
+            </button>
+            {job.isRefetchError && <p role="alert">Couldn’t refresh charges.</p>}
+          </div>
+        )}
         <a className="bm-link" href="/workspace?view=Overview">
           Close review
         </a>

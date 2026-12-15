@@ -89,7 +89,7 @@ export const identities = identitySchema.array().parse([
 export const messages = [
   {
     subject: "Workspace invitation",
-    inbox: identities[0].email,
+    inbox: identities[0]!.email,
     sender: "Atlas Studio",
     time: "09:42",
     kind: "Invitation",
@@ -97,7 +97,7 @@ export const messages = [
   },
   {
     subject: "Build completed",
-    inbox: identities[1].email,
+    inbox: identities[1]!.email,
     sender: "Build Lab",
     time: "09:38",
     kind: "Notification",
@@ -105,7 +105,7 @@ export const messages = [
   },
   {
     subject: "Email address confirmed",
-    inbox: identities[2].email,
+    inbox: identities[2]!.email,
     sender: "Test Bench",
     time: "09:31",
     kind: "Verification",

@@ -211,6 +211,8 @@ After I approve, track that task and report the result. Keep credentials private
 3. Share the returned `url` privately with the owner. The request stays pending until they review the website, account and Vault access. The agent cannot approve it.
 4. Check `get_browser_task` with the returned `id`. Keep checking the same ID while queued. If paused, ask the owner to handle the private step. Use `cancel_browser_task` with that ID to stop.
 
+For external sites, the owner completes email verification in the hosted browser. Only the EachID benchmark reads its own verification code automatically. A successful signup can be passwordless. Check Vault before assuming a password was saved.
+
 ```json Sign-in JSON
 {
   "mode": "cloud",
@@ -331,6 +333,8 @@ Content-Type: application/json
 Use letters, digits, dots, underscores or hyphens. The limit before @ is 64 characters on eachid.email (including the prefix and dot) and 41 on custom domains. Send a test from another email account and confirm it appears in the right inbox.
 
 ### Receive mail
+
+Deleting a mailbox cancels unfinished browser tasks and removes its address and site URLs from browser history. EachID keeps task identifiers, timings and costs for retries and accounting.
 
 Send a test message from another mailbox and open **Inbox**. Select the agent to see its mail. With MCP, use `list_messages` or `search_messages` to find a message, then `read_message` to retrieve its text.
 

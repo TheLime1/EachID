@@ -290,6 +290,13 @@ export default {
       origin,
     );
     const headers = response.headers;
+    // Public app pages can navigate into the workspace without a new document.
+    // Append a separate policy so upstream script and resource rules stay intact.
+    if (!markdown && (page || /^\/(?:workspace|benchmark\/run)(?:\/|$)/.test(path) ||
+        headers.get("Content-Type")?.startsWith("text/html"))) {
+      headers.append("Content-Security-Policy", "frame-ancestors 'none'");
+      headers.set("X-Frame-Options", "DENY");
+    }
     if ((/^\/benchmark\/?$/.test(path) && url.searchParams.has("id")) || /^\/(?:workspace|benchmark\/run)(?:\/|$)/.test(path)) {
       headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
       headers.set("Cache-Control", "private, no-store");

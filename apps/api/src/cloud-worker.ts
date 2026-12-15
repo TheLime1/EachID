@@ -12,7 +12,7 @@ import {
 import type { Database } from "./types";
 import type { Billing } from "./whop";
 import { browserJobs as jobs, workspaces } from "./schema";
-import { clearSecrets, expireJobs, type Job } from "./browser";
+import { clearSecrets, type Job } from "./browser";
 import { drive, Pause, type Driver } from "./cloud-drive";
 import {
   providers,
@@ -279,8 +279,14 @@ export function worker(
       });
     }
   }
+  // Resume each bounded scan after the last job attempted, wrapping at the
+  // end. An unavailable provider or a permanently missing bill must not
+  // keep the same jobs at the front of every pass.
+  let lostCursor: string | undefined,
+    sessionCursor: string | undefined;
+  const recoveryOrder = (cursor?: string) =>
+    cursor ? [sql`${jobs.id} <= ${cursor}::uuid`, jobs.id] : [jobs.id];
   async function recover() {
-    await expireJobs(db);
     // Never repeat a possibly submitted form. Close orphaned sessions and reconcile costs.
     await db
       .update(jobs)
@@ -330,15 +336,19 @@ export function worker(
           isNotNull(workspaces.clerkUserId),
           eq(jobs.mode, "cloud"),
           inArray(jobs.status, ["cancelled", "failed"]),
+          inArray(jobs.phase, ["signup", "signin"]),
           sql`${jobs.lease} is null and ${jobs.endedAt} > now() - interval '24 hours'`,
           sql`(${jobs.meter}->>'incomplete' = 'true' or ${jobs.reason} = 'Interrupted worker')`,
+          sql`not exists (
+            select 1 from jsonb_array_elements(${jobs.meter}->'sessions') as s
+            where s->>'phase' = ${jobs.phase}
+          )`,
         ),
       )
-      .orderBy(sql`${jobs.endedAt} desc`)
+      .orderBy(...recoveryOrder(lostCursor))
       .limit(20);
     for (const { job } of lost) {
-      if (job.phase !== "signup" && job.phase !== "signin") continue;
-      if (job.meter.sessions.some((s) => s.phase === job.phase)) continue;
+      lostCursor = job.id;
       const found = await provider
         .find(job.id, job.phase)
         .catch(() => undefined);
@@ -365,8 +375,10 @@ export function worker(
           )`,
         ),
       )
+      .orderBy(...recoveryOrder(sessionCursor))
       .limit(10);
     for (const job of rows) {
+      sessionCursor = job.id;
       for (const [i, s] of job.meter.sessions.entries()) {
         if (s.pending && !s.stopped)
           job.meter.sessions[i] = await provider

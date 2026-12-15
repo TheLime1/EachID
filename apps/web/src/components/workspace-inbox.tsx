@@ -349,9 +349,10 @@ export function WorkspaceInbox({
   inbox,
   onInbox,
 }: Connection & { inbox?: string; onInbox: (id?: string) => void }) {
-  const [openId, setOpenId] = useState<string>();
+  // Reading an unread message removes it from the live page. Keep the page
+  // order for this reader until it closes (including after a deletion).
+  const [reader, setReader] = useState<{ items: Message[]; index: number }>();
   const [onlyUnread, setOnlyUnread] = useState(false);
-  const [opened, setOpened] = useState<Message>();
   const current = usePage<Identity>({ api, getToken }, "identities", {
     params: { id: inbox ?? "" },
     size: 1,
@@ -365,8 +366,7 @@ export function WorkspaceInbox({
     poll: 15000,
   });
   const messages = mail.items;
-  const index = messages.findIndex((m) => m.id === openId);
-  const selected = opened ?? messages[index];
+  const selected = reader?.items[reader.index];
   const filtered = !!(inbox || mail.search || onlyUnread);
   function clear() {
     mail.setSearch("");
@@ -475,7 +475,7 @@ export function WorkspaceInbox({
             )}
           </div>
         )}
-        {messages.map((message) => {
+        {messages.map((message, index) => {
           const agent = message.mailbox;
           return (
             <button
@@ -483,10 +483,7 @@ export function WorkspaceInbox({
               className="mail-row"
               data-unread={!message.readAt}
               disabled={mail.isPlaceholderData}
-              onClick={() => {
-                setOpenId(message.id);
-                setOpened(message);
-              }}
+              onClick={() => setReader({ items: messages, index })}
             >
               <Sender message={message} />
               <span className="mail-subject">
@@ -508,7 +505,7 @@ export function WorkspaceInbox({
         })}
       </section>
       <Pager list={mail} />
-      {selected && (
+      {reader && selected && (
         <MessageReader
           key={selected.id}
           api={api}
@@ -516,25 +513,16 @@ export function WorkspaceInbox({
           message={selected}
           agent={selected.mailbox}
           onPrevious={
-            index > 0
-              ? () => {
-                  setOpenId(messages[index - 1].id);
-                  setOpened(messages[index - 1]);
-                }
+            reader.index > 0
+              ? () => setReader({ ...reader, index: reader.index - 1 })
               : undefined
           }
           onNext={
-            index >= 0 && index < messages.length - 1
-              ? () => {
-                  setOpenId(messages[index + 1].id);
-                  setOpened(messages[index + 1]);
-                }
+            reader.index < reader.items.length - 1
+              ? () => setReader({ ...reader, index: reader.index + 1 })
               : undefined
           }
-          onClose={() => {
-            setOpenId(undefined);
-            setOpened(undefined);
-          }}
+          onClose={() => setReader(undefined)}
         />
       )}
     </main>

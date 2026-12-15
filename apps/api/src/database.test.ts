@@ -497,7 +497,12 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await request("/v1/messages/"+id,full,"DELETE",undefined,{})).status).toBe(401);
     const other="mcp-other,mail:read,inboxes:write";
     for(const [name,expected] of [["get_otp",{otp:"000192"}],["get_verification_link",{verificationLink}]] as const){
-      expect(await data(name,{id},"mcp-owner,mail:read")).toEqual(expected);
+      const deliveryId = (name === "get_otp" ? "c" : "d").repeat(64);
+      expect((await request("/internal/email",ingestSecret,"POST",{...message,deliveryId})).status).toBe(201);
+      const unread = await unreadPage();
+      expect(unread.total).toBe(1);
+      expect(await data(name,{id:unread.items[0].id},"mcp-owner,mail:read")).toEqual(expected);
+      expect((await unreadPage()).total).toBe(0);
       const denied=await run(name,{id},other);
       expect(denied.isError).toBe(true);
       expect(denied.content[0].text).toBe("Message not found");

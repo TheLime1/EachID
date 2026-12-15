@@ -143,7 +143,14 @@ function Form({
     <>
       <h2>{phase === "logout" ? "Email verified" : label}</h2>
       {phase === "complete" ? (
-        <p>One full login recorded. See the phase timings in your workspace.</p>
+        <p>
+          One full login recorded.{" "}
+          {!cloud && (
+            <a className="bm-link" href={"/workspace?view=Overview&task=" + id}>
+              View phase timings
+            </a>
+          )}
+        </p>
       ) : (
         <form key={phase} onSubmit={submit} autoComplete="off">
           {(phase === "signup" || phase === "signin") && (

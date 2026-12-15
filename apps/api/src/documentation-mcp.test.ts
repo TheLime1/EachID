@@ -92,8 +92,12 @@ test("a remote MCP client discovers and reads every published document without a
     const { tools } = await client.listTools();
     expect<unknown>(tools).toEqual(staticCard.tools);
     expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort()).toEqual([
-      "cancel_browser_task", "create_agent", "prepare_domain", "provision_inboxes", "request_browser_task", "save_account", "submit_feedback", "update_agent", "verify_domain",
+      "cancel_browser_task", "create_agent", "get_otp", "get_verification_link", "prepare_domain",
+      "provision_inboxes", "read_message", "request_browser_task", "save_account", "submit_feedback",
+      "update_agent", "verify_domain",
     ]);
+    for (const name of ["read_message", "get_otp", "get_verification_link"])
+      expect(tools.find((tool) => tool.name === name)?.annotations?.readOnlyHint).toBe(false);
     expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
       "cancel_browser_task", "check_account_mailboxes", "create_agent", "get_browser_task", "get_documentation", "get_otp", "get_verification_link",
@@ -166,6 +170,49 @@ test("a remote MCP client discovers and reads every published document without a
   } finally {
     await client.close();
   }
+});
+
+test("MCP limits browser results to progress and costs, with a launch link only on request", async () => {
+  const id = crypto.randomUUID();
+  const identityId = crypto.randomUUID();
+  const url = origin + "/workspace?view=Overview&task=" + id;
+  const paths: string[] = [];
+  const dispatch: Dispatch = async (_, req) => {
+    const path = new URL(req.url).pathname;
+    paths.push(req.method + " " + path);
+    return Response.json({
+      id, identityId, url, email: "private@example.test",
+      target: "https://example.test/private", reason: "private provider detail",
+      status: path.endsWith("/cancel") ? "cancelled" : req.method === "POST" ? "pending" : "paused",
+      phase: "verify", retries: 1, timings: { signup: 20 },
+      meter: {
+        calls: [{ usd: 0.25 }],
+        sessions: [{ browser: 1, proxy: 0.5, pending: true, internal: "private" }],
+      },
+    });
+  };
+  const progress = {
+    phase: "verify", retries: 1, timings: { signup: 20 },
+    costs: { model: 0.25, browser: 1, proxy: 0.5, total: 1.75, pending: true },
+  };
+  const start = await callWorkspaceTool(dispatch, "user", "request_browser_task", {
+    identityId, mode: "cloud", task: "signup", website: "https://example.test",
+    idempotencyKey: crypto.randomUUID(),
+  });
+  expect(JSON.parse(start.content[0].text)).toEqual({
+    ...progress, id, url, status: "pending", reason: null,
+  });
+  const read = await callWorkspaceTool(dispatch, "user", "get_browser_task", { id });
+  expect(JSON.parse(read.content[0].text)).toEqual({
+    ...progress, status: "paused", reason: "Owner action required in the workspace",
+  });
+  const cancel = await callWorkspaceTool(dispatch, "user", "cancel_browser_task", { id });
+  expect(JSON.parse(cancel.content[0].text)).toEqual({
+    ...progress, status: "cancelled", reason: null,
+  });
+  expect(paths).toEqual([
+    "POST /v1/browser", "GET /v1/browser/" + id, "POST /v1/browser/" + id + "/cancel",
+  ]);
 });
 
 test("MCP keeps unexpected workspace failures out of tool results", async () => {

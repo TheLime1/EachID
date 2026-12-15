@@ -58,7 +58,7 @@ export function visible(j: Job) {
     email,
     task,
     mode,
-    target,
+    target: email ? target : "",
     status,
     phase,
     retries,
@@ -131,6 +131,74 @@ export async function expireJobs(db: Database) {
         lt(jobs.expiresAt, new Date()),
       ),
     );
+}
+
+// Keep the request key, usage and timings for accounting. An in-flight browser
+// still reserves its origin until shutdown, but no longer needs the URL path.
+export async function redactMailboxJobs(
+  db: Database,
+  mailbox?: { workspaceId: string; id: string },
+) {
+  const active = inArray(jobs.status, [
+    "pending",
+    "queued",
+    "running",
+    "paused",
+  ]);
+  await db
+    .update(jobs)
+    .set({
+      ...clearSecrets,
+      email: "",
+      vaultId: null,
+      target: sql`case when ${jobs.leaseUntil} is null then ''
+      else substring(${jobs.target} from '^https?://[^/]+') end`,
+      status: sql`case when ${active} then 'cancelled' else ${jobs.status} end`,
+      reason: sql`case when ${active} then 'Mailbox removed' else ${jobs.reason} end`,
+      endedAt: sql`coalesce(${jobs.endedAt}, now())`,
+    })
+    .where(
+      mailbox
+        ? and(
+            eq(jobs.workspaceId, mailbox.workspaceId),
+            eq(jobs.identityId, mailbox.id),
+          )
+        : sql`(${jobs.email} <> '' or (${jobs.target} <> '' and ${jobs.leaseUntil} is null))
+        and not exists (select 1 from ${identities}
+          where ${identities.id} = ${jobs.identityId}
+          and ${identities.workspaceId} = ${jobs.workspaceId})`,
+    );
+}
+
+export function startJobCleanup(db: Database) {
+  let busy = false;
+  let backfill = true;
+  async function sweep() {
+    if (busy) return;
+    busy = true;
+    try {
+      await expireJobs(db);
+      if (backfill) {
+        // Check for mailboxes removed by older versions once at startup.
+        await redactMailboxJobs(db);
+        backfill = false;
+      } else {
+        await db
+          .update(jobs)
+          .set({ target: "" })
+          .where(
+            sql`${jobs.email} = '' and ${jobs.target} <> '' and ${jobs.leaseUntil} is null`,
+          );
+      }
+    } catch {
+      console.error("Browser job cleanup failed");
+    } finally {
+      busy = false;
+    }
+  }
+  void sweep();
+  const timer = setInterval(sweep, 60_000);
+  return () => clearInterval(timer);
 }
 export function browserRoutes(
   db: Database,

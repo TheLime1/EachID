@@ -1,4 +1,5 @@
 import { providers } from "./cloud-provider";
+import { startJobCleanup } from "./browser";
 import { cloudConfig, worker } from "./cloud-worker";
 import { whopBilling } from "./whop";
 import { createClerkClient } from "@clerk/backend";
@@ -99,6 +100,7 @@ const app = createApp({
       : null;
   },
 });
+startJobCleanup(db);
 if (cloud) worker(db, kek, { ...cloud, billing }).start();
 export default {
   port: Number(process.env.PORT ?? 3100),

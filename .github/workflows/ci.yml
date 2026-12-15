@@ -42,16 +42,25 @@ jobs:
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           VITE_SENTRY_RELEASE: ${{ github.sha }}
       - run: bun run check
+      - name: Type-check each workspace with its own compiler settings
+        run: |
+          for workspace in apps/api apps/web packages/contracts packages/sdk; do
+            bunx tsc --noEmit -p "$workspace"
+          done
       - name: Verify a single Codex sign-in request and registered callback
         run: |
           cd "$RUNNER_TEMP"
           npm install --prefix "$RUNNER_TEMP/codex" --ignore-scripts --no-audit --no-fund @openai/codex@0.177.4-linux-x64
           export CODEX_BIN="$RUNNER_TEMP/codex/node_modules/@openai/codex/vendor/x86_64-unknown-linux-musl/bin/codex"
           node "$GITHUB_WORKSPACE/tests/codex-oauth.mjs"
-      - run: bun run test
+      - run: bunx playwright install --with-deps chromium
+      - name: Run API, email and edge tests with offline browser fixtures
+        run: |
+          export CHROMIUM_PATH="$(node -p 'require("@playwright/test").chromium.executablePath()')"
+          test -x "$CHROMIUM_PATH"
+          bun run test
         env:
           TEST_DATABASE_URL: postgres://eachid:ci-only@127.0.0.1:5432/eachid_test
-      - run: bunx playwright install --with-deps chromium
       - run: bun run test:browser
         env:
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}

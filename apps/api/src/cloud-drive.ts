@@ -1,5 +1,5 @@
 import { chromium, type Page, type Locator } from "playwright-core";
-import { and, eq, gte, desc, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { accountService } from "@eachid/contracts";
 import type { Phase } from "@eachid/contracts/browser";
@@ -32,7 +32,7 @@ const inputs = {
 const buttons = {
   signup: /^(sign up|create account|register|get started|join)$/i,
   verify: /^(verify|verify email|verify code|confirm email)$/i,
-  logout: /^(sign out|log out)$/i,
+  logout: /^(sign ?out|log ?out)$/i,
   signin: /^(sign in|log in|login)$/i,
   continue: /^(next|continue|submit)$/i,
 };
@@ -66,33 +66,56 @@ async function controls(page: Page, phase: Phase) {
   return map;
 }
 
-async function getCode(d: Driver) {
+// Read the specific form associated with the submit button. Never send the
+// expected password to a second page context to make this comparison.
+async function matchesSignup(
+  control: Locator,
+  username: string,
+  password: string,
+) {
+  const form = await control.evaluate((button, emailSelector) => {
+    if (
+      !(
+        button instanceof HTMLButtonElement ||
+        button instanceof HTMLInputElement
+      ) ||
+      button.type !== "submit" ||
+      !button.form
+    )
+      return null;
+    const fields = Array.from(button.form.elements).filter(
+      (el): el is HTMLInputElement =>
+        el instanceof HTMLInputElement && !el.matches(":disabled"),
+    );
+    return {
+      username: fields.find((el) => el.matches(emailSelector))?.value,
+      passwords: fields
+        .filter((el) => el.type === "password")
+        .map((el) => el.value),
+    };
+  }, inputs.email);
+  return (
+    form?.username === username &&
+    form.passwords.length > 0 &&
+    form.passwords.every((value) => value === password)
+  );
+}
+
+async function getBenchmarkCode(d: Driver) {
   const { job, db, kek } = d;
-  const hostname = new URL(job.target).hostname.replace(/^www\./, "");
+  if (job.task !== "benchmark") throw new Pause("Verify privately");
   for (let attempt = 0; attempt < 20; attempt++) {
     await d.check();
-    const rows = await db
+    const [row] = await db
       .select()
       .from(messages)
       .where(
         and(
           eq(messages.identityId, job.identityId),
-          gte(messages.receivedAt, job.startedAt!),
-          job.task === "benchmark"
-            ? eq(messages.deliveryId, "benchmark-" + job.id)
-            : undefined,
+          eq(messages.deliveryId, "benchmark-" + job.id),
         ),
-      )
-      .orderBy(desc(messages.receivedAt))
-      .limit(10);
-    for (const row of rows) {
-      const from = row.fromAddress?.split("@")[1]?.toLowerCase();
-      if (
-        job.task !== "benchmark" &&
-        from !== hostname &&
-        !from?.endsWith("." + hostname)
-      )
-        continue;
+      );
+    if (row) {
       const body = await decryptValue(
         kek,
         { ...row, workspaceId: job.workspaceId },
@@ -104,7 +127,10 @@ async function getCode(d: Driver) {
         truncated: row.truncated,
       }).otp;
       if (code) {
-        await db.update(messages).set({readAt:new Date()}).where(and(eq(messages.id,row.id),isNull(messages.readAt)));
+        await db
+          .update(messages)
+          .set({ readAt: new Date() })
+          .where(and(eq(messages.id, row.id), isNull(messages.readAt)));
         return code;
       }
     }
@@ -198,7 +224,9 @@ export async function drive(
             ({ origin, id, grant, email, phase }) => {
               if (
                 location.origin === origin &&
-                ["/benchmark", "/benchmark/", "/benchmark/run"].includes(location.pathname) &&
+                ["/benchmark", "/benchmark/", "/benchmark/run"].includes(
+                  location.pathname,
+                ) &&
                 window.top === window
               )
                 sessionStorage.setItem(
@@ -219,6 +247,13 @@ export async function drive(
           });
         let phase: Phase = initial;
         const submitted = new Set<Phase>();
+        let filledPassword = false;
+        let submittedPassword = false;
+        let uncertainSignup = false;
+        const handoff = async (reason: string) => {
+          uncertainSignup = true;
+          await d.handoff(reason);
+        };
         for (let step = 0; step < 24; step++) {
           await sleep(450);
           const state = await d.check();
@@ -243,13 +278,11 @@ export async function drive(
           )
             throw new Pause("Review the site response privately");
           if (!bench) {
-            if (
-              (await page
-                .locator(inputs.code)
-                .filter({ visible: true })
-                .count()) &&
-              phase !== "verify"
-            ) {
+            const needsCode = await page
+              .locator(inputs.code)
+              .filter({ visible: true })
+              .count();
+            if (needsCode && phase !== "verify") {
               const now = new Date();
               await db
                 .update(jobs)
@@ -264,15 +297,23 @@ export async function drive(
                 .where(owned);
               phase = "verify";
             }
+            if (needsCode) {
+              // External From headers are display metadata. Only our benchmark
+              // has a trusted delivery ID bound to the current challenge.
+              await d.handoff(
+                "Enter and submit the site's code privately, then resume",
+              );
+              continue;
+            }
             if (
-              submitted.size &&
+              (submitted.size || phase === "verify") &&
               (await (await button(page, buttons.logout)).isVisible()) &&
               (await page
                 .getByText(username, { exact: true })
                 .first()
                 .isVisible())
             ) {
-              if (task === "signup") {
+              if (task === "signup" && submittedPassword && !uncertainSignup) {
                 const id = crypto.randomUUID();
                 const envelope = await encryptValue(
                   kek,
@@ -322,7 +363,7 @@ export async function drive(
           }
           if (!options.size) {
             if (step > 6) {
-              await d.handoff("Complete the private challenge, then resume");
+              await handoff("Complete the private challenge, then resume");
               continue;
             }
             await sleep(500);
@@ -340,12 +381,11 @@ export async function drive(
           await d.saveMeter();
           const control = options.get(action);
           if (!control) {
-            await d.handoff(
-              reason ?? "Review this step privately, then resume",
-            );
+            await handoff(reason ?? "Review this step privately, then resume");
             continue;
           }
-          const code = action === "fill code" ? await getCode(d) : undefined;
+          const code =
+            action === "fill code" ? await getBenchmarkCode(d) : undefined;
           await d.check();
           if (new URL(page.url()).origin !== origin)
             throw new Pause("Review the destination");
@@ -357,11 +397,19 @@ export async function drive(
                   ? password
                   : code!,
             );
+            if (action === "fill password") filledPassword = true;
           } else {
             if (submitted.has(phase)) {
-              await d.handoff("Check the result privately before continuing");
+              await handoff("Check the result privately before continuing");
               continue;
             }
+            // A signed-in page alone cannot prove a password was used. Only
+            // save after a matching, unedited signup form was actually clicked.
+            const matchingForm =
+              task === "signup" &&
+              phase === "signup" &&
+              filledPassword &&
+              (await matchesSignup(control, username, password));
             if (
               phase === "logout" ||
               (await page
@@ -372,6 +420,7 @@ export async function drive(
             )
               submitted.add(phase);
             await control.click();
+            if (matchingForm) submittedPassword = true;
           }
         }
         throw new Pause("Step limit reached");

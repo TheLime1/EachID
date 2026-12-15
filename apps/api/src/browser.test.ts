@@ -6,10 +6,10 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app";
 import { whopBilling } from "./whop";
-import { importVaultKey } from "./crypto";
+import { encryptValue, importVaultKey } from "./crypto";
 import { worker, cloudConfig } from "./cloud-worker";
 import { providers, price } from "./cloud-provider";
-import { site } from "./browser";
+import { redactMailboxJobs, site, startJobCleanup } from "./browser";
 import { drive } from "./cloud-drive";
 import { chromium } from "playwright-core";
 import { summarize, type BrowserRun } from "@eachid/contracts/browser";
@@ -547,6 +547,217 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     ).toBe(410);
     expect((await post("browser/" + j.id)).status).toBe("failed");
   });
+  test("Local cleanup clears abandoned secrets without a status request", async () => {
+    const job = await make("local");
+    const { grant } = await start(job);
+    await post(
+      "exercise/" + job.id,
+      {
+        phase: "signup",
+        email: job.email,
+        password: uuid(),
+      },
+      grant,
+    );
+    await db
+      .update(jobs)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(jobs.id, job.id));
+    const stop = startJobCleanup(db);
+    try {
+      for (let i = 0; i < 100; i++) {
+        const [stored] = await db
+          .select()
+          .from(jobs)
+          .where(eq(jobs.id, job.id));
+        if (stored.status === "failed") {
+          expect(stored).toMatchObject({
+            grantHash: null,
+            codeHash: null,
+            passwordHash: null,
+            expiresAt: null,
+            codeUntil: null,
+          });
+          return;
+        }
+        await Bun.sleep(20);
+      }
+      throw Error("Local cleanup did not run");
+    } finally {
+      stop();
+    }
+  });
+  test("mailbox deletion cancels jobs, preserves accounting and redacts browser history", async () => {
+    const job = await make("local");
+    await start(job);
+    const signup = await post("browser", {
+      identityId: job.identityId,
+      task: "signup",
+      mode: "cloud",
+      website: "https://example.org/private/path",
+      idempotencyKey: uuid(),
+    });
+    await db
+      .update(jobs)
+      .set({
+        status: "success",
+        endedAt: new Date(),
+        timings: { signup: 423 },
+        leaseUntil: new Date(Date.now() + 60000),
+      })
+      .where(eq(jobs.id, signup.id));
+    expect(
+      (
+        await request(
+          "identities/" + job.identityId,
+          undefined,
+          owner,
+          "DELETE",
+        )
+      ).status,
+    ).toBe(204);
+    const [local] = await db.select().from(jobs).where(eq(jobs.id, job.id));
+    expect(local).toMatchObject({
+      email: "",
+      target: "",
+      status: "cancelled",
+      grantHash: null,
+    });
+    const report = await post("browser/" + signup.id);
+    expect(report).toMatchObject({
+      email: "",
+      target: "",
+      status: "success",
+      timings: { signup: 423 },
+      meter: signup.meter,
+    });
+    const [held] = await db
+      .update(jobs)
+      .set({ leaseUntil: null })
+      .where(eq(jobs.id, signup.id))
+      .returning();
+    expect(held.target).toBe("https://example.org");
+    await redactMailboxJobs(db);
+    const [closed] = await db.select().from(jobs).where(eq(jobs.id, signup.id));
+    expect(closed.target).toBe("");
+    expect(closed.requestKey).toBe(held.requestKey);
+  });
+  test.skipIf(!process.env.CHROMIUM_PATH)(
+    "external signup only saves a submitted password and hands email verification to the owner",
+    async () => {
+      for (const flow of ["passwordless", "edited", "code", "password"]) {
+        const inbox = await allocate();
+        const proposal = await post("browser", {
+          identityId: inbox.id,
+          task: "signup",
+          mode: "cloud",
+          website: "https://fixture.invalid/signup",
+          idempotencyKey: uuid(),
+        });
+        await start(proposal);
+        const pool = worker(db, kek, config);
+        const job = (await pool.claim())!;
+        expect(job.id).toBe(proposal.id);
+        if (flow === "code") {
+          for (const code of ["012345", "123456"]) {
+            const id = uuid();
+            await db.insert(schema.messages).values({
+              id,
+              identityId: inbox.id,
+              deliveryId: uuid(),
+              receivedAt: new Date(),
+              sender: "mail@fixture.invalid",
+              fromAddress: "mail@fixture.invalid",
+              subject: "Verification code",
+              truncated: false,
+              ...(await encryptValue(
+                kek,
+                job.workspaceId,
+                id,
+                "Your code is " + code,
+                "message",
+              )),
+            });
+          }
+        }
+        const browser = await chromium.launch({
+          executablePath: process.env.CHROMIUM_PATH,
+        });
+        const page = await browser.newPage({ serviceWorkers: "block" });
+        let handoffs = 0;
+        try {
+          await page.route("**/*", (route) =>
+            route.fulfill({
+              contentType: "text/html",
+              body: `<form><input type="email">
+              ${flow === "password" || flow === "edited" ? '<input type="password">' : ""}
+              <button>Create account</button></form><script>
+                const form = document.querySelector('form');
+                if ('${flow}' === 'edited') form.querySelector('[type=password]').oninput =
+                  e => { e.target.value = 'changed'; };
+                form.onsubmit = event => {
+                  event.preventDefault();
+                  const email = form.querySelector('[type=email]').value;
+                  window.finish = () => { form.innerHTML = '<p>'+email+'</p><button>Logout</button>'; };
+                  if ('${flow}' === 'code') form.innerHTML = '<input name="otp">';
+                  else window.finish();
+                };
+              </script>`,
+            }),
+          );
+          await drive(
+            {
+              db,
+              kek,
+              job,
+              signal: new AbortController().signal,
+              check: async () => job,
+              saveMeter: async () => {},
+              session: async (_, run) => run("fixture"),
+              provider: {
+                ...providers(config, async () => {
+                  throw Error("Unexpected network request");
+                }),
+                decide: async (phase, controls) => ({
+                  action: controls[0],
+                  reason: undefined,
+                  usage: price(phase, { input_tokens: 10, output_tokens: 1 }),
+                }),
+              },
+              handoff: async (reason) => {
+                handoffs++;
+                expect(reason).toContain("code privately");
+                expect(await page.locator("[name=otp]").inputValue()).toBe("");
+                await page.evaluate(() =>
+                  (window as unknown as { finish(): void }).finish(),
+                );
+              },
+            },
+            async () => browser,
+          );
+          expect(handoffs).toBe(flow === "code" ? 1 : 0);
+          if (flow === "code") {
+            const unread = await post(
+              "messages?page=1&unread=true&inbox=" + inbox.id,
+            );
+            expect(unread.total).toBe(2);
+          }
+          const entries = await db
+            .select()
+            .from(schema.vaultEntries)
+            .where(eq(schema.vaultEntries.identityId, inbox.id));
+          expect(entries.length).toBe(flow === "password" ? 1 : 0);
+        } finally {
+          await browser.close();
+          await db
+            .delete(schema.vaultEntries)
+            .where(eq(schema.vaultEntries.identityId, inbox.id));
+          await db.delete(jobs).where(eq(jobs.id, job.id));
+        }
+      }
+    },
+    45000,
+  );
   test.skipIf(!process.env.CHROMIUM_PATH)(
     "two offline browser fixtures finish one metered journey with a fake model",
     async () => {

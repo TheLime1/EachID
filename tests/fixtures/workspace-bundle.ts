@@ -23,7 +23,8 @@ const result = await Bun.build({
         builder.onLoad({ filter: /mock-clerk\.jsx$/ }, () => ({
           loader: "jsx",
           contents: `
-      export const useAuth=()=>({isLoaded:true,isSignedIn:true,userId:"fixture",getToken:async()=>"fixture"});
+      const getToken=async()=>"fixture";
+      export const useAuth=()=>({isLoaded:true,isSignedIn:true,userId:"fixture",getToken});
       export const useUser=()=>({user:{externalAccounts:[]}});
       export const useReverification=fn=>fn;
       export const ClerkProvider=({children})=>children;
@@ -68,11 +69,16 @@ const result = await Bun.build({
             contents:
               (await Bun.file(args.path).text()) +
               `
-      import {createRootRoute,createRouter,RouterProvider} from "@tanstack/react-router";
+      import {createRootRoute,createRoute,createRouter,RouterProvider} from "@tanstack/react-router";
+      import {Exercise} from "../components/exercise";
       import {createRoot} from "react-dom/client";
       const root=createRootRoute();
       const child=Route.update({getParentRoute:()=>root,path:"/workspace"});
-      const router=createRouter({routeTree:root.addChildren([child])});
+      const benchmark=createRoute({
+        getParentRoute:()=>root,path:"/benchmark",
+        component:()=> <Exercise id={new URLSearchParams(location.search).get("id")}/>
+      });
+      const router=createRouter({routeTree:root.addChildren([child, benchmark])});
       createRoot(document.getElementById("root")).render(<RouterProvider router={router}/>);
     `,
           }),
