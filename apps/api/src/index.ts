@@ -49,6 +49,11 @@ const billing = cloud && process.env.WHOP_API_KEY
     })
   : undefined;
 const app = createApp({
+  ownerId: process.env.CLOUD_OWNER_CLERK_USER_ID,
+  userEmails: async (ids) => {
+    const users=await clerk.users.getUserList({userId:ids,limit:ids.length});
+    return new Map(users.data.map(user=>[user.id,user.primaryEmailAddress?.emailAddress??null]));
+  },
   billing,
   cloudUsers: cloud?.users,
   db,
@@ -114,5 +119,6 @@ if (cloud) worker(db, kek, { ...cloud, billing }).start();
 export default {
   port: Number(process.env.PORT ?? 3100),
   hostname: "0.0.0.0",
+  idleTimeout: 90,
   fetch: app.fetch,
 };

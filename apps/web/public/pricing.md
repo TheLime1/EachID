@@ -22,7 +22,7 @@ Run your agent in your own browser. Your computer stays on while it works.
 
 $9 / month
 
-EachID runs approved tasks. If a site needs your help, the browser closes and the task fails.
+Run signups and sign-ins in the cloud, even when your computer is off.
 
 - 200 Cloud credits per month
 - GPT-6 Luna with high reasoning
@@ -32,7 +32,7 @@ EachID runs approved tasks. If a site needs your help, the browser closes and th
 - Stealth browsers and residential proxies
 - Challenge support on authorized test sites
 
-[Get Cloud](https://eachid.dev/workspace?view=Overview&plan=cloud)
+[Get Cloud](https://eachid.dev/workspace?view=Billing)
 
 ## How EachID compares
 
@@ -68,7 +68,7 @@ Cloud costs $9 USD per month through Whop and includes 200 credits. Use your ver
 
 ### How do Cloud credits work?
 
-One credit covers $0.01 of estimated model, browser and proxy usage. We round up once per task. Waiting and infrastructure failures use no credits. Website failures and cancelled runs count for usage already incurred. Check Billing & usage for your balance. When credits run out, new runs stop until the next UTC calendar month. There are no automatic overage charges.
+Your 200 credits refresh each month. Longer tasks and tasks with more steps can use more credits. See credits per task in Cloud and daily totals in Usage.
 
 ### Do I need my own domain?
 

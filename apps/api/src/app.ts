@@ -1,5 +1,7 @@
+import {mailActions} from "./mail-actions";
 import { historyRoutes, recordActivity } from "./history";
 import { enqueueMail, webhookRoutes } from "./webhooks";
+import { adminRoutes, type Directory } from "./admin";
 import { inventoryRoutes } from "./inventory";
 import { allocate, preferences } from "./provision";
 import { forwardingRoutes } from "./forwarding";
@@ -17,7 +19,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { accountInput, accountService, inboxColors, inboxIcon, suggestIcon, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
+import { accountInput, inventoryStatus, accountService, inboxColors, inboxIcon, suggestIcon, mailboxMaxLength, sharedDomain } from "@eachid/contracts";
 import { decryptValue, encryptValue } from "./crypto";
 import { safeMailHtml } from "./mail-content";
 import { domainRoutes, managedDomain } from "./domains";
@@ -31,7 +33,7 @@ import {
   identities,
   inboxPrefixes,
   messages,
-  vaultEntries,
+  vaultEntries, inventory,
   workspaces,
 } from "./schema";
 import type { AppEnv, Database } from "./types";
@@ -45,6 +47,8 @@ export type Session = {
 };
 type Dependencies = {
   outlook?: { clientId: string; clientSecret: string };
+  ownerId?: string;
+  userEmails?:Directory;
   cloudUsers?: string[];
   billing?: Billing;
   db: Database;
@@ -170,7 +174,7 @@ export function createApp({
   outlook,
   db,
   authenticate,
-  cloudUsers,
+  cloudUsers, ownerId, userEmails,
   billing,
   githubUsername,
   mcpAuth,
@@ -295,6 +299,7 @@ export function createApp({
     await recordActivity(db, c, c.env.clientId, c.env.tool).catch(() => console.error("Activity recording failed"));
   });
   workspaceApi.route("/v1/history", historyRoutes(db));
+  workspaceApi.route("/v1/admin", adminRoutes(db,ownerId,billing,userEmails));
   workspaceApi.route("/v1/inventory", inventoryRoutes(db));
   workspaceApi.route("/v1/webhooks", webhookRoutes(db,kek));
   workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri, kek));
@@ -321,7 +326,7 @@ export function createApp({
     return assigned;
   }
 
-  workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c) }));
+  workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c), ...(ownerId && c.get("isPersonal") && !c.env.mcp && c.env.session.userId===ownerId ? {owner:true}: {}) }));
   workspaceApi.route("/v1/forwarding", forwardingRoutes<WorkspaceEnv>(db, readJson, inboxPrefix,
     outlook && frontendOrigin ? { ...outlook, frontendOrigin } : undefined));
 
@@ -342,7 +347,7 @@ export function createApp({
         await readJson(
           c.req.raw,
           z.strictObject({
-            domain: z.string().max(253).nullable(),
+            domain: z.string().max(253).nullable().optional(),
             automatic: z.boolean(),
           }),
         ),
@@ -387,7 +392,7 @@ export function createApp({
   workspaceApi.get("/v1/identities", async (c) => {
     const workspace = eq(identities.workspaceId, c.get("workspaceId"));
     if (c.req.query("page") === undefined)
-      return c.json(await db.select(identityView).from(identities).where(workspace).orderBy(identities.email));
+      return c.json(await db.select(identityView).from(identities).where(workspace).orderBy(desc(identities.isForwarding),identities.email));
     const {id,q,size,offset} = filters(c.req.query());
     const filter = c.req.query("forService");
     if (filter !== undefined && (!c.get("isAdmin") || c.env.mcp))
@@ -403,7 +408,7 @@ export function createApp({
             eq(vaultEntries.identityId, identities.id), eq(vaultEntries.serviceKey, service.key)))
       : db.select(identityView).from(identities);
     const [items, [counts]] = await Promise.all([
-      directory.where(where).orderBy(identities.name,identities.id).limit(size).offset(offset),
+      directory.where(where).orderBy(desc(identities.isForwarding),identities.name,identities.id).limit(size).offset(offset),
       db.select({total:sql<number>`count(*)::int`,shared:sql<number>`(count(*) filter (where ${identities.email} like '%@eachid.email'))::int`}).from(identities).where(where),
     ]);
     return c.json({items,...counts});
@@ -507,6 +512,8 @@ export function createApp({
   workspaceApi.delete("/v1/identities/:id", (c) =>
     c.json({ error: "Mailbox addresses are permanent. Only the display name can change." }, 405));
 
+  const mail=mailActions(db,visibleSender);
+  workspaceApi.route("/v1/messages",mail.api);
   workspaceApi.get("/v1/messages", async (c) => {
     const hint = address.optional().safeParse(c.req.query("originalRecipient"));
     if (!hint.success) return c.json({ error: "Invalid inbox filters" }, 400);
@@ -615,6 +622,7 @@ export function createApp({
   }, mailLimit, async (c) => {
     const data = await readJson(c.req.raw, delivery);
     const html = safeMailHtml(data.html);
+    let arrived:string|undefined;
     // Hold the routing rows until commit so domain revocation cannot race acceptance.
     const status = await db.transaction(async (tx) => {
       const [local, host] = data.recipient.split("@");
@@ -671,9 +679,10 @@ export function createApp({
           target: [messages.identityId, messages.deliveryId],
         })
         .returning({ id: messages.id });
-      if (row) await enqueueMail(tx, identity.workspaceId, identity.id, id);
+      if (row) {await enqueueMail(tx, identity.workspaceId, identity.id, id); arrived=identity.id;}
       return row ? 201 : 200;
     });
+    if(arrived)mail.wake(arrived);
     return status === 404
       ? c.json({ error: "Unknown recipient" }, 404)
       : c.json({ accepted: true }, status);
@@ -683,6 +692,7 @@ export function createApp({
   workspaceApi.get("/v1/vault", async (c) => {
     if (!c.get("isAdmin"))
       return c.json({ error: "Organization administrator required" }, 403);
+    const standalone=c.req.query("standalone")==="1"?isNull(vaultEntries.identityId):undefined;
     const filter = c.req.query("service");
     const service = filter === undefined ? undefined : accountService(filter);
     if (service === null) return c.json({ error: "Invalid service name or website" }, 400);
@@ -690,7 +700,7 @@ export function createApp({
       const {size,offset,q} = filters(c.req.query());
       const join = and(eq(identities.id,vaultEntries.identityId),eq(identities.workspaceId,vaultEntries.workspaceId));
       const where = and(eq(vaultEntries.workspaceId,c.get("workspaceId")),
-        service ? eq(vaultEntries.serviceKey,service.key) : undefined,
+        standalone, service ? eq(vaultEntries.serviceKey,service.key) : undefined,
         matches(q,[vaultEntries.label,identities.email,identities.name,identities.agent]));
       const [items,[counts]] = await Promise.all([
         db.select({...vaultMetadata,mailbox:identityView}).from(vaultEntries).leftJoin(identities,join)
@@ -704,12 +714,12 @@ export function createApp({
         .select(vaultMetadata)
         .from(vaultEntries)
         .where(and(eq(vaultEntries.workspaceId, c.get("workspaceId")),
-          service ? eq(vaultEntries.serviceKey, service.key) : undefined))
+          standalone, service ? eq(vaultEntries.serviceKey, service.key) : undefined))
         .orderBy(vaultEntries.createdAt),
     );
   });
   workspaceApi.post("/v1/vault", async (c) => {
-    const data = await readJson(c.req.raw, accountInput);
+    const data = await readJson(c.req.raw, accountInput.extend({status:inventoryStatus.optional()}));
     const service = accountService(data.service);
     if (!service) return c.json({ error: "Invalid service name or website" }, 400);
     const id = crypto.randomUUID();
@@ -730,6 +740,13 @@ export function createApp({
         .values({ id, workspaceId, label: service.label, identityId: mailbox.id, serviceKey: service.key, ...envelope })
         .onConflictDoNothing({ target: [vaultEntries.workspaceId, vaultEntries.identityId, vaultEntries.serviceKey] })
         .returning(vaultMetadata);
+      if(saved){
+        // Only the forwarded delivery address may double as routing metadata.
+        // Keep ordinary credentials exclusively in the encrypted record.
+        const login=mailbox.isForwarding && data.username && z.email().safeParse(data.username).success ? data.username.toLowerCase() : null;
+        await tx.update(inventory).set({username:login,method:"password",status:data.status,updatedAt:sql`now()`})
+          .where(and(eq(inventory.workspaceId,workspaceId),eq(inventory.identityId,mailbox.id),eq(inventory.serviceKey,service.key)));
+      }
       return saved;
     });
     if (!record) return c.json({ error: "This mailbox already has an account for this service" },409);

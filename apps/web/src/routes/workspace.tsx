@@ -1,4 +1,5 @@
-import { CloudNav, CloudDashboard, BillingDashboard } from "../components/cloud-dashboard";
+import {useCollectionLayout} from "../components/collections";
+import { CloudNav, CloudDashboard, BillingDashboard, UsageDashboard } from "../components/cloud-dashboard";
 import { PasswordReview } from "../components/password-review";
 import { ActivityHistory, RenameInbox } from "../components/history";
 import { AccountInventory } from "../components/inventory";
@@ -41,7 +42,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   List,
-  ListChecks,
+  FolderLock,
   Mailbox,
   LoaderCircle,
   Plus,
@@ -56,13 +57,12 @@ import {
   IncludedDomain,
 } from "../components/domain-connection";
 import type { Domain } from "../components/domain-connection";
-import { VaultList, type AccountEntry } from "../components/vault";
-import { VaultExport } from "../components/vault-export";
+import { Admin } from "../components/admin";
 import { WorkspaceEditor } from "../components/workspace-editor";
 import { WorkspaceGate as Gate } from "../components/workspace-gate";
 import { WorkspaceOverview } from "../components/workspace-overview";
 import type { Identity, Message } from "../components/workspace-overview";
-import { WorkspaceInbox, InboxShortcuts, MessageReader } from "../components/workspace-inbox";
+import { MarkRead, WorkspaceInbox, InboxShortcuts, MessageReader } from "../components/workspace-inbox";
 import { ForwardingDialog, ForwardingLink } from "../components/forwarding-dialog";
 import { AgentTag, IconPicker, ColorMenu } from "../components/agent-tag";
 import workspaceCss from "../workspace.css?url";
@@ -71,18 +71,18 @@ const sections = {
   Overview: LayoutDashboard,
   Messages: Inbox,
   Agents: Mailbox,
-  Inventory: ListChecks,
   Domains: Globe2,
   Vault: KeyRound,
   Cloud,
   History,
 };
-type Section = keyof typeof sections;
+type Section = keyof typeof sections | "Billing" | "Usage" | "Admin";
 function sectionTitle(view: Section) {
   return view === "Messages" ? "Inbox" : view === "Agents" ? "Mailboxes" : view;
 }
 type WorkspaceSearch = {
   view: Section;
+  tab?: "Users" | "Money";
   inbox?: string;
   domain?: string;
   task?: string;
@@ -92,9 +92,9 @@ type WorkspaceSearch = {
   forwarding?: "setup";
 };
 function isSection(value: unknown): value is Section {
-  return typeof value === "string" && Object.hasOwn(sections, value);
+  return typeof value === "string" && (Object.hasOwn(sections, value) || ["Billing","Usage","Admin"].includes(value));
 }
-const sectionNames = Object.keys(sections).filter(isSection);
+const sectionNames = Object.keys(sections) as Array<keyof typeof sections>;
 export const Route = createFileRoute("/workspace")({
   head: () => ({
     meta: [
@@ -110,7 +110,7 @@ export const Route = createFileRoute("/workspace")({
   }),
   validateSearch: (s): WorkspaceSearch => {
     const search: WorkspaceSearch = {
-      view: s.view === "Mailboxes" ? "Agents" : isSection(s.view) ? s.view : "Messages",
+      view: s.view === "Inventory" ? "Vault" : s.view === "Mailboxes" ? "Agents" : isSection(s.view) ? s.view : "Messages",
     };
     if (
       search.view === "Agents" &&
@@ -127,7 +127,8 @@ export const Route = createFileRoute("/workspace")({
       search.forwarding = "setup";
       delete search.domain;
     } else if (search.view === "Agents" && s.create === "new") search.create = "new";
-    if (s.view === "Overview" && s.plan === "cloud") search.plan = "cloud";
+    if (s.view === "Overview" && s.plan === "cloud") search.view = "Billing";
+    if (s.view==="Admin" && s.tab==="Money") search.tab="Money";
     if (
       s.view === "Overview" &&
       typeof s.task === "string" &&
@@ -269,7 +270,7 @@ function WorkspaceLayout() {
     }
   }
   const [shortcutMessage, setShortcutMessage] = useState<Message>();
-  const { view, inbox, domain, task, plan, forwarding, passwordChange } = Route.useSearch();
+  const { view, inbox, domain, task, tab, forwarding, passwordChange } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { user } = useUser();
   const prefix = useQuery({
@@ -279,7 +280,7 @@ function WorkspaceLayout() {
     ],
     enabled: !!user,
     queryFn: () =>
-      workspaceRequest<{ prefix: string | null }>(
+      workspaceRequest<{ prefix: string | null; owner?: boolean }>(
         api,
         getToken,
         "/v1/inbox-prefix",
@@ -312,6 +313,7 @@ function WorkspaceLayout() {
               </Link>
             );
           })}
+        {prefix.data?.owner && <Link to="/workspace" search={{view:"Admin"}} className={view==="Admin"?"selected":""} aria-current={view==="Admin"?"page":undefined}><FolderLock size={16}/>Admin</Link>}
         </nav>
         <InboxShortcuts api={api} getToken={getToken} hideSpam={hideSpam} onOpen={setShortcutMessage} />
         <a
@@ -356,10 +358,9 @@ function WorkspaceLayout() {
             }}
           />
         </header>
-        {plan === "cloud" && <BillingDashboard />}
         {passwordChange && <PasswordReview key={passwordChange} id={passwordChange} />}
         {task && <TaskReview key={task} id={task} />}
-        {view === "Inventory" ? (
+        {view === "Billing" ? <BillingDashboard/> : view === "Usage" ? <UsageDashboard/> : view === "Admin" ? (prefix.data?.owner ? <Admin money={tab==="Money"}/> : <main className="ws-panel">{prefix.isPending ? "Loading…" : "Access unavailable."}</main>) : view === "Vault" ? (
           <AccountInventory />
         ) : view === "Cloud" ? (
           <CloudDashboard />
@@ -406,35 +407,12 @@ function errorText(error: unknown) {
     ? error.message
     : "The request could not be completed.";
 }
-type Layout = "list" | "grid";
-
-function useCollectionLayout(view: Section) {
-  // Panel is keyed by section. Only the layout preference is stored locally.
-  const key = "eachid.layout." + view;
-  const [layout, setLayout] = useState<Layout>(() => {
-    try {
-      return localStorage.getItem(key) === "grid" ? "grid" : "list";
-    } catch {
-      return "list";
-    }
-  });
-  function changeLayout(next: Layout) {
-    setLayout(next);
-    try {
-      localStorage.setItem(key, next);
-    } catch {
-      // Private browsing can disable storage. Switching still works.
-    }
-  }
-  return { layout, changeLayout };
-}
-
 function Panel({
   view,
   prefix,
   hideSpam,
 }: {
-  view: Exclude<Section, "Messages" | "Cloud" | "History" | "Inventory">;
+  view: "Overview" | "Agents" | "Domains";
   prefix: UseQueryResult<{ prefix: string | null }>;
   hideSpam: boolean;
 }) {
@@ -468,31 +446,15 @@ function Panel({
     enabled: !prefix.isPending,
     size: view === "Agents" ? 25 : 1,
   });
-  const vault = usePage<AccountEntry>({ api, getToken }, "vault", {
-    enabled: view === "Vault",
-  });
-  const list = view === "Vault" ? vault : inboxes;
-  function refreshVault() {
-    return client.invalidateQueries({
-      predicate: ({ queryKey: [resource, params] }) =>
-        resource === "vault" ||
-        resource === "inventory" ||
-        (resource === "identities" &&
-          typeof params === "object" &&
-          params !== null &&
-          "forService" in params),
-    });
-  }
+  const list=inboxes;
   const queries = {
     Domains: domains,
     Agents: inboxes,
-    Vault: vault,
   };
   const current = {
     Overview: [domains, inboxes, messages, prefix],
     Agents: [domains, inboxes, prefix],
     Domains: [domains, prefix],
-    Vault: [inboxes, vault],
   }[view];
   const pending = current.some((q) => q.isLoading),
     error = current.find((q) => q.error)?.error;
@@ -514,20 +476,14 @@ function Panel({
             <Plus size={16} /> New mailbox
           </Link>
         )}
-        {(view === "Agents" || view === "Vault") && (
+        {view === "Agents" && (
           <div className="ws-heading-actions">
-            {view === "Agents" && <ForwardingLink />}
-            {view === "Vault" && (
-              <VaultExport
-                api={api}
-                disabled={!vault.data || (!vault.total && !vault.search.trim())}
-              />
-            )}
+            <ForwardingLink />
             {view === "Agents" && (
               <button
                 className="secondary"
-                aria-label="Mailbox defaults"
-                title="Mailbox defaults"
+                aria-label="Mailbox numbering"
+                title="Mailbox numbering"
                 onClick={() => setModal("settings")}
               >
                 <SlidersHorizontal size={16} />
@@ -535,7 +491,7 @@ function Panel({
             )}
             <button className="primary" onClick={() => setModal("create")}>
               <Plus size={16} />
-              {view === "Agents" ? "New mailbox" : "New login"}
+              New mailbox
             </button>
           </div>
         )}
@@ -576,8 +532,7 @@ function Panel({
         />
       )}
       {!pending &&
-        view !== "Overview" &&
-        (view !== "Vault" || (inboxes.data && vault.data)) && (
+        view !== "Overview" && (
           <div className="ws-sections">
             <EditorFrame
               view={view}
@@ -591,7 +546,6 @@ function Panel({
                 }
                 view={view}
                 prefix={prefix.data?.prefix ?? undefined}
-                mailboxes={inboxes.items}
                 api={api}
                 getToken={getToken}
                 domain={domain}
@@ -603,8 +557,6 @@ function Panel({
                   else {
                     list.setPage(1);
                     list.setSearch("");
-                    if (view === "Vault") await refreshVault();
-                    else
                       await Promise.all([
                         client.invalidateQueries({ queryKey: ["identities"] }),
                         client.invalidateQueries({ queryKey: ["domains"] }),
@@ -624,6 +576,7 @@ function Panel({
                     {recordCount}
                   </span>
                 )}
+                {view==="Agents" && <MarkRead/>}
                 <div
                   className="layout-switch"
                   role="group"
@@ -672,9 +625,7 @@ function Panel({
                       : list.search
                         ? "No matches. Try a different search."
                         : "No " +
-                          (view === "Vault"
-                            ? "saved accounts"
-                            : sectionTitle(view).toLowerCase()) +
+                          sectionTitle(view).toLowerCase() +
                           " yet."}
                   </p>
                 </div>
@@ -700,6 +651,7 @@ function Panel({
                     <article className="agent-row" key={i.id}>
                       <DirectoryTag agent={i} />
                       <p className="ws-address">{i.email}</p>
+                      <MarkRead inbox={i.id} label={i.email}/>
                       {i.agent && i.agent !== i.name && (
                         <p>Additional label · {i.agent}</p>
                       )}
@@ -712,14 +664,6 @@ function Panel({
                       </Link>
                     </article>
                   ))}
-                {view === "Vault" && !!vault.items.length && (
-                  <VaultList
-                    api={api}
-                    getToken={getToken}
-                    entries={vault.items}
-                    refresh={refreshVault}
-                  />
-                )}
               </div>
               {view !== "Domains" && <Pager list={list} />}
             </section>
@@ -754,7 +698,7 @@ function EditorFrame({
       <Dialog.Content className="editor-dialog" aria-describedby={undefined}>
         <Dialog.Title className="sr-only">
           {settings
-            ? "Mailbox defaults"
+            ? "Mailbox numbering"
             : view === "Agents"
               ? "New mailbox"
               : "New login"}

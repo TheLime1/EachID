@@ -306,3 +306,26 @@ export function Choice({
     </Select.Root>
   );
 }
+
+export type Layout = "list" | "grid";
+
+export function useCollectionLayout(view: string) {
+  // Panel is keyed by section. Only the layout preference is stored locally.
+  const key = "eachid.layout." + view;
+  const [layout, setLayout] = useState<Layout>(() => {
+    try {
+      return localStorage.getItem(key) === "grid" ? "grid" : "list";
+    } catch {
+      return "list";
+    }
+  });
+  function changeLayout(next: Layout) {
+    setLayout(next);
+    try {
+      localStorage.setItem(key, next);
+    } catch {
+      // Private browsing can disable storage. Switching still works.
+    }
+  }
+  return { layout, changeLayout };
+}

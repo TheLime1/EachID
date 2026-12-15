@@ -6,6 +6,8 @@ export const provision = z.strictObject({
   icon: inboxIcon.optional(),
   count: z.number().int().min(1).max(25).default(1),
   domain: z.string().trim().toLowerCase().max(253).optional(),
+  reuse: z.boolean().optional(),
+  // Older clients still send this. Domain choices now apply to one batch only.
   remember: z.boolean().optional(),
   names: z.array(z.string().trim().min(1).max(120)).min(1).max(25).optional(),
   addresses: z.array(z.email().toLowerCase()).min(1).max(25).optional(),
@@ -62,7 +64,9 @@ export type BrowserRun = {
   target: string;
   status: RunStatus;
   credentialSaved?: boolean | null;
-  credits?: number;
+  credits: number;
+  pendingCredits:boolean;
+  creditsWaived:boolean;
   phase: Phase;
   retries: number;
   reason: string | null;
@@ -70,7 +74,6 @@ export type BrowserRun = {
   startedAt: string | null;
   endedAt: string | null;
   timings: Partial<Record<Phase, number>>;
-  meter: Meter;
 };
 export type CloudSummary = {
   items: BrowserRun[];
@@ -82,7 +85,7 @@ export type CloudSummary = {
   queued: number;
   running: number;
 };
-export type CloudNotice = Pick<BrowserRun, "id" | "task" | "status" | "endedAt">;
+export type CloudNotice = Pick<BrowserRun, "id" | "task" | "status" | "endedAt" | "target">;
 export type CloudUsage = {
   from: string;
   until: string;
@@ -95,15 +98,15 @@ export type CloudUsage = {
   creditsIncluded: number | null;
   creditsUsed: number;
   creditsRemaining: number | null;
-  proxyMb: number;
-  model: number;
-  browser: number;
-  proxy: number;
-  total: number;
+  daily:{date:string;credits:number}[];
+  nextPaymentAt:string|null;
+  cancelAtPeriodEnd:boolean|null;
+  manageUrl:string|null;
   pending: boolean;
   plan: "complimentary" | "active" | "inactive" | "unlinked" | "unavailable" | "unknown";
 };
 export type Preferences = {
+  /** @deprecated No domain preference is stored. */
   domain: string | null;
   domains: string[];
   automatic: boolean;
@@ -127,32 +130,4 @@ export const monthlyCloudCredits = 200;
 export function credits(meter: Meter) {
   if (meter.creditsWaived) return 0;
   return Math.ceil(Math.round(cost(meter).total * 1e10) / 1e8);
-}
-
-export function summarize(runs: BrowserRun[]) {
-  const complete = runs.filter((r) => r.status === "success");
-  const failed = runs.filter(
-    (r) => r.status === "failed" || r.status === "cancelled",
-  );
-  const spend = (items: BrowserRun[]) =>
-    items.reduce((n, r) => n + cost(r.meter).total, 0);
-  const finished = [...complete, ...failed].filter(
-    (r) => r.startedAt && r.endedAt,
-  );
-  const span =
-    Math.max(...finished.map((r) => Date.parse(r.endedAt!))) -
-    Math.min(...finished.map((r) => Date.parse(r.startedAt!)));
-  const journeys = finished.filter(
-    (r) => r.task === "benchmark" && r.mode === "cloud",
-  );
-  const logins = journeys.filter((r) => r.status === "success").length;
-  return {
-    success: complete.length,
-    failed: failed.length,
-    total: spend(runs),
-    wasted: spend(failed),
-    perLogin: logins ? spend(journeys) / logins : null,
-    perMinute: span > 0 ? (complete.length * 60000) / span : 0,
-    pending: runs.some((r) => cost(r.meter).pending),
-  };
 }

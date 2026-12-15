@@ -6,6 +6,18 @@ import type { Database } from "./types";
 export const cloudScope = (workspaceId: string) =>
   and(eq(jobs.workspaceId, workspaceId), eq(jobs.mode, "cloud"));
 
+// Sum each array independently, then round once per task, matching credits().
+const part = (
+  source: "calls" | "sessions",
+  field: "usd" | "browser" | "proxy" | "mb",
+) =>
+  sql`coalesce((select sum((r ->> ${field}::text)::numeric)
+      from jsonb_array_elements(${jobs.meter} -> ${source}::text) as r), 0)`;
+const model = part("calls", "usd"),
+  browser = part("sessions", "browser"),
+  proxy = part("sessions", "proxy");
+
+export const amounts = { model, browser, proxy };
 // Record all usage by the UTC month in which a task actually started.
 // Pending and queued tasks have no startedAt and consume no credits.
 export async function monthlyUsage(
@@ -17,16 +29,6 @@ export async function monthlyUsage(
   const until = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
   );
-  // Sum each array independently, then round once per task, matching credits().
-  const part = (
-    source: "calls" | "sessions",
-    field: "usd" | "browser" | "proxy" | "mb",
-  ) =>
-    sql`coalesce((select sum((r ->> ${field}::text)::numeric)
-      from jsonb_array_elements(${jobs.meter} -> ${source}::text) as r), 0)`;
-  const model = part("calls", "usd"),
-    browser = part("sessions", "browser"),
-    proxy = part("sessions", "proxy");
   const [usage] = await db
     .select({
       started: sql<number>`count(*)::int`,
@@ -77,3 +79,42 @@ export async function depleted(
 }
 export const creditsExhausted =
   "Cloud credits used up. Your balance resets on the first day of the next UTC month.";
+export function validMonth(value: string) {
+  return (
+    /^20[2-9]\d-(0[1-9]|1[0-2])$/.test(value) &&
+    value <= new Date().toISOString().slice(0, 7)
+  );
+}
+export async function dailyCredits(
+  db: Database,
+  workspace: string,
+  from: Date,
+  until: Date,
+  cap: number | null,
+) {
+  const day = sql<string>`to_char(${jobs.startedAt} at time zone 'UTC','YYYY-MM-DD')`;
+  const rows = await db
+    .select({
+      date: day,
+      credits:
+        sql`sum(case when ${jobs.meter}->>'creditsWaived'='true' then 0 else ceil(round(${model} + ${browser} + ${proxy},10)*100) end)`.mapWith(
+          Number,
+        ),
+    })
+    .from(jobs)
+    .where(
+      and(
+        cloudScope(workspace),
+        gte(jobs.startedAt, from),
+        lt(jobs.startedAt, until),
+      ),
+    )
+    .groupBy(day)
+    .orderBy(day);
+  let left = cap ?? Infinity;
+  return rows.map((row) => {
+    const credits = Math.min(row.credits, left);
+    left -= credits;
+    return { date: row.date, credits };
+  });
+}

@@ -45,6 +45,8 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/webhooks": "get post",
     "/v1/webhooks/{id}": "delete",
     "/v1/messages": "get",
+    "/v1/messages/read-all":"post",
+    "/v1/messages/wait":"post",
     "/v1/messages/{id}": "delete get",
     "/v1/vault": "get post",
     "/v1/vault/export": "post",

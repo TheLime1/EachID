@@ -141,11 +141,11 @@ Only workspace approval can queue a task. MCP can propose, inspect and cancel ta
 
 The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Mailbox addresses are permanent. Cleanup still redacts historical jobs for mailboxes removed by earlier releases.
 
-Billing & usage shows metered provider costs for Cloud tasks started in the current UTC calendar month. Paid accounts receive 200 credits. Sum the model, browser and proxy spend per task and round up to the nearest cent for the credit total. Queued jobs and infrastructure failures cost no credits. Cancelled runs and site failures count for usage already incurred. Pending costs can change after reconciliation. Check the balance on approval and immediately before paid execution. Once exhausted, new paid launches stop until the first day of the next month at 00:00 UTC. There are no overage charges. Complimentary users can inspect usage without a monthly cap.
+Cloud includes 200 credits per UTC month. Billing shows subscription details and Usage displays credits by day. Owner reporting is restricted to the configured CLOUD_OWNER_CLERK_USER_ID.
 
 The notification bell shows the latest 15 terminal Cloud outcomes. In-app alerts poll every 30 seconds. Opt-in desktop notifications require an open workspace and browser support. The read timestamp and desktop preference are local to the user and device.
 
-The legacy task summary aggregates the most recent 100 tasks. Cost per full login divides spend across finished Cloud benchmark attempts (including failures) by completed Cloud journeys. Model estimates use the rate version saved at run creation. Browser and proxy figures use stopped-session USD charges. Per-step shares of session charges are estimates by duration. Monitor provider billing for incomplete usage, especially after provider outages. Tests use fixtures and a disposable `TEST_DATABASE_URL` without live Cloud calls.
+Usage is grouped by UTC start date. The owner report includes the whole account history, including complimentary and waived runs. Pending amounts may change after reconciliation.
 
 ## Encryption and recovery
 
@@ -178,13 +178,13 @@ Pending unused domains can be deleted. Previously verified connections require t
 
 ## History and signed email webhooks
 
-[Inventory](https://eachid.dev/workspace?view=Inventory) lists account metadata for each mailbox, including pending, single sign-on and passwordless registrations. A database trigger links new Vault logins and promotes pending records. Removing a Vault login preserves the registration. See [the inventory guide](https://eachid.dev/docs#account-inventory).
+[Vault](https://eachid.dev/workspace?view=Vault) lists account metadata for each mailbox, including pending, single sign-on and passwordless registrations. A database trigger links new Vault logins and promotes pending records. Removing a Vault login preserves the registration. See [the inventory guide](https://eachid.dev/docs#vault).
 
 History shows workspace activity, including the MCP tool, client ID and affected inbox when available. Configure signed, retryable HTTPS notifications under History → Webhooks. The API queues events transactionally on inbound delivery. Use **Send test** to check a receiver with a signed `webhook.test` event. The receiver must verify the signature on the raw request and deduplicate event IDs. See [the webhook guide](https://eachid.dev/docs#email-webhooks).
 
 ## Client packages
 
-Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. Install Python with `python -m pip install ./packages/python` and use `from eachid import EachID`. Both clients cover mail, permanent inboxes, Inventory, Vault, domains, Cloud, history and webhook verification. Registry publishing is separate.
+Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. Install Python with `python -m pip install ./packages/python` and use `from eachid import EachID`. Both clients cover mail, permanent inboxes, Vault, domains, Cloud, history and webhook verification. Registry publishing is separate.
 
 ## Public Markdown
 

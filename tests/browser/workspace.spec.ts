@@ -91,7 +91,7 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   await expect(page.getByText("Free forever", { exact: true })).toBeVisible();
   await expect(page.locator(".rate").last()).toHaveText("$9 / month");
-  await expect(page.getByRole("link", {name: "Get Cloud"})).toHaveAttribute("href", "/workspace?view=Overview&plan=cloud");
+  await expect(page.getByRole("link", {name: "Get Cloud"})).toHaveAttribute("href", "/workspace?view=Billing");
   await expect(page.getByRole("table")).toContainText("AgentMail");
   await expect(page.getByRole("table")).toContainText("Mails.ai");
   if (process.env.EACHID_UI_PREVIEWS) {

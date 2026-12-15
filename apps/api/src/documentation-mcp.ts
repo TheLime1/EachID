@@ -78,6 +78,7 @@ function createServer(dispatch: Dispatch, feedback?: ReturnType<typeof submitFee
       grant.userId,
       name,
       params.arguments ?? {},
+      extra.signal,
     );
   });
   server.setRequestHandler(ListResourcesRequestSchema, () => ({

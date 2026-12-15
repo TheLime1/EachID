@@ -81,8 +81,33 @@ class ClientTests(unittest.TestCase):
         self.assert_request("POST", "inboxes/provision", {
             "idempotencyKey": KEY, "service": "Games", "count": 2, "remember": False,
         })
-        self.client.set_inbox_preferences(domain=None, automatic=False)
-        self.assert_request("PATCH", "inboxes/preferences", {"domain": None, "automatic": False})
+        self.client.set_inbox_preferences(automatic=False)
+        self.assert_request("PATCH", "inboxes/preferences", {"automatic": False})
+        self.client.provision_inboxes("Demo", idempotency_key=ID, reuse=False)
+        self.assert_request("POST", "inboxes/provision", {
+            "idempotencyKey": ID, "service": "Demo", "count": 1, "reuse": False,
+        })
+
+    def test_wait_for_message_and_read_receipts(self):
+        since = "2026-12-01T00:00:00Z"
+        message = {"id": KEY, "sender": "agent@example.org", "receivedAt": since}
+        self.server.result = 200, {"timedOut": False, "message": message}
+        with patch.object(self.client._opener, "open", wraps=self.client._opener.open) as opened:
+            result = self.client.wait_for_message(ID, sender="example.org", since=since, timeout_seconds=60)
+            self.assertEqual(opened.call_args.kwargs["timeout"], 75)
+        self.assertEqual(result["message"], message)
+        self.assert_request("POST", "messages/wait", {
+            "inbox": ID, "sender": "example.org", "since": since, "timeoutSeconds": 60,
+        })
+        self.server.result = 200, {"updated": 2}
+        self.assertEqual(self.client.mark_all_as_read(ID)["updated"], 2)
+        self.assert_request("POST", "messages/read-all", {"inbox": ID})
+        self.client.mark_all_as_read()
+        self.assert_request("POST", "messages/read-all", {})
+        with self.assertRaises(ValueError):
+            self.client.mark_all_as_read("")
+        with self.assertRaises(ValueError):
+            self.client.wait_for_message(ID, timeout_seconds=61)
 
     def test_mail_history_and_deletion(self):
         self.client.list_messages(inbox=ID, unread=True)
@@ -101,14 +126,17 @@ class ClientTests(unittest.TestCase):
         self.assert_request("GET", "inventory", page="2", size="5", q="a&b", inbox=ID,
                             status="pending", method="sso", service="example.org")
         self.server.result = 201, {"id": KEY, "hasPassword": False}
-        entry = self.client.create_inventory_entry(ID, "example.org", status="pending", method="sso")
+        entry = self.client.create_inventory_entry(ID, "example.org", status="pending", method="sso", username="demo")
         self.assert_request("POST", "inventory", {
             "identityId": ID, "service": "example.org", "status": "pending", "method": "sso",
+            "username": "demo",
         })
         self.assertFalse(entry["hasPassword"])
         self.server.result = 200, {"id": KEY, "hasPassword": True}
         self.client.update_inventory_entry(entry["id"], status="active", method="password")
         self.assert_request("PATCH", "inventory/" + KEY, {"status": "active", "method": "password"})
+        self.client.update_inventory_entry(entry["id"], status="active", method="sso", username=None)
+        self.assert_request("PATCH", "inventory/" + KEY, {"status": "active", "method": "sso", "username": None})
         self.server.result = 409, {"error": "Linked login"}
         with self.assertRaises(EachIDError) as error:
             self.client.delete_inventory_entry(KEY)
@@ -120,8 +148,12 @@ class ClientTests(unittest.TestCase):
     def test_password_revision_and_reverification(self):
         self.client.list_vault(service="example.org")
         self.assert_request("GET", "vault", service="example.org", page="1", size="25")
-        self.client.save_account(ID, "example.org", password="fixture")
-        self.assert_request("POST", "vault", {"identityId": ID, "service": "example.org", "password": "fixture"})
+        self.client.list_vault(standalone=True)
+        self.assert_request("GET", "vault", standalone="1", page="1", size="25")
+        self.client.save_account(ID, "example.org", password="fixture", status="pending")
+        self.assert_request("POST", "vault", {
+            "identityId": ID, "service": "example.org", "password": "fixture", "status": "pending",
+        })
         self.server.result = 403, {"clerk_error": {"reason": "reverification-error"}, "error": "private"}
         with self.assertRaises(EachIDError) as error:
             self.client.update_password(ID, revision=3, reason="recovery", password="fixture")
@@ -167,6 +199,8 @@ class ClientTests(unittest.TestCase):
         self.assert_request("GET", "browser/cloud", page="1", status="active")
         self.client.cloud_usage()
         self.assert_request("GET", "browser/usage")
+        self.client.cloud_usage(month="2026-12")
+        self.assert_request("GET", "browser/usage", month="2026-12")
         self.client.notifications()
         self.assert_request("GET", "browser/notifications")
         self.client.cancel_browser_task(ID)

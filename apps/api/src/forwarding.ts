@@ -4,7 +4,7 @@ import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { finishOutlook, outlookDigest, startOutlook, type OutlookConfig } from "./outlook";
-import { forwardingSources as sources, outlookStates as states, inboxPrefixes } from "./schema";
+import { forwardingSources as sources, outlookStates as states, inboxPrefixes,inventory,identities } from "./schema";
 import type { AppEnv, Database } from "./types";
 
 const email = z.email().max(254).toLowerCase().refine(value => !value.endsWith("@" + sharedDomain));
@@ -34,7 +34,10 @@ export function forwardingRoutes<E extends AppEnv & { Bindings: { mcp?: boolean 
     const target = await destination(c);
     const rows = await db.select({ email: sources.email, provider: sources.provider, services: sources.services })
       .from(sources).where(eq(sources.workspaceId, c.get("workspaceId"))).orderBy(sources.email);
-    return c.json({ destination: target, outlookEnabled: Boolean(outlook), sources: rows });
+    const key=accountService(c.req.query("service")??"")?.key;
+    const [match]=key?await db.select({login:inventory.username}).from(inventory).innerJoin(identities,eq(identities.id,inventory.identityId)).where(and(eq(inventory.workspaceId,c.get("workspaceId")),eq(identities.isForwarding,true),eq(inventory.serviceKey,key))):[];
+    const vaultLogin=match?.login && z.email().safeParse(match.login).success ? match.login : undefined;
+    return c.json({ destination: target, outlookEnabled: Boolean(outlook), sources: rows,vaultLogin });
   });
 
   app.post("/sources", async c => {

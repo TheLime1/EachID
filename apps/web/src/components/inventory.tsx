@@ -3,28 +3,26 @@ import { useAuth } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Dialog } from "radix-ui";
-import { KeyRound, Pencil, Plus, X } from "lucide-react";
+import { KeyRound, LayoutGrid, List, Plus, X } from "lucide-react";
+import { toast } from "sonner";
+import { accountService } from "@eachid/contracts";
 import {
   productionApi,
   workspaceRequest,
   type InventoryEntry,
 } from "@eachid/sdk";
-import { AgentPicker, Pager, SearchBox, usePage } from "./collections";
+import {
+  AgentPicker,
+  Pager,
+  SearchBox,
+  useCollectionLayout,
+  usePage,
+} from "./collections";
+import { VaultList, methods, statuses, type AccountEntry } from "./vault";
+import { VaultExport } from "./vault-export";
 import type { Identity } from "./workspace-overview";
 
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
-const methods = {
-  password: "Password",
-  passwordless: "Passwordless",
-  sso: "Single sign-on",
-  unknown: "Unknown",
-};
-const statuses = {
-  pending: "Pending",
-  active: "Active",
-  suspended: "Suspended",
-  closed: "Closed",
-};
 const options = (items: Record<string, string>) =>
   Object.entries(items).map(([value, label]) => (
     <option key={value} value={value}>
@@ -32,44 +30,81 @@ const options = (items: Record<string, string>) =>
     </option>
   ));
 
+type Selection = { entry?: InventoryEntry; addPassword?: boolean };
+
 function Editor({
   entry,
+  addPassword,
   close,
   refresh,
-}: {
-  entry?: InventoryEntry;
+}: Selection & {
   close: () => void;
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
 }) {
   const { getToken } = useAuth();
   const [mailbox, setMailbox] = useState<Identity>();
+  const [service, setService] = useState(entry?.service ?? "");
+  const [method, setMethod] = useState<string>(
+    addPassword ? "password" : (entry?.method ?? "password"),
+  );
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState(false);
   const [saving, setSaving] = useState(false);
+  const normalized = accountService(service);
+  const forwarding = entry?.isForwarding ?? mailbox?.isForwarding;
+  const identityId = entry?.identityId ?? mailbox?.id;
   async function submit(form: HTMLFormElement) {
-    if (saving) return;
+    if (saving || !normalized || !identityId) return;
     const data = new FormData(form);
-    const details = { status: data.get("status"), method: data.get("method") };
+    const status = data.get("status");
+    const username = String(data.get("username") ?? "").trim();
+    // Read passwords only at submission. Never put them in the query cache.
+    const password = data.get("password");
     setSaving(true);
     setError("");
     try {
-      if (entry) {
+      if (removing && entry) {
         await workspaceRequest(
           api,
           getToken,
           "/v1/inventory/" + entry.id,
-          removing ? "DELETE" : "PATCH",
-          removing ? undefined : details,
+          "DELETE",
         );
+        toast.success("Account removed from Vault");
+      } else if (password && !entry?.hasPassword) {
+        await workspaceRequest(api, getToken, "/v1/vault", "POST", {
+          identityId,
+          service: normalized.label,
+          username: username || undefined,
+          password,
+          status,
+        });
+        toast.success("Login saved to Vault");
+      } else if (entry) {
+        await workspaceRequest(
+          api,
+          getToken,
+          "/v1/inventory/" + entry.id,
+          "PATCH",
+          {
+            status,
+            method,
+            username: entry.hasPassword ? undefined : username || null,
+          },
+        );
+        toast.success("Account updated");
       } else {
         await workspaceRequest(api, getToken, "/v1/inventory", "POST", {
-          ...details,
-          identityId: mailbox?.id,
-          service: data.get("service"),
+          identityId,
+          service: normalized.label,
+          status,
+          method,
+          username: username || undefined,
         });
+        toast.success("Account added to Vault");
       }
-      refresh();
       close();
+      await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn’t save this account.");
     } finally {
@@ -91,19 +126,23 @@ function Editor({
         }
       >
         <Dialog.Overlay className="editor-backdrop" />
-        <Dialog.Content className="editor-dialog">
+        <Dialog.Content className="editor-dialog account-editor">
           <div className="ws-card" data-ph-no-capture>
             <Dialog.Title>
               {removing
-                ? "Remove from Inventory?"
-                : entry
-                  ? "Edit account"
-                  : "Add account"}
+                ? "Remove account from Vault?"
+                : addPassword
+                  ? "Add password"
+                  : entry
+                    ? "Edit account"
+                    : "Add account"}
             </Dialog.Title>
             <Dialog.Description>
               {removing
-                ? "This removes only the Inventory record. It leaves your mailbox and website account unchanged."
-                : "Track a registration here. Store passwords separately in Vault."}
+                ? "Your mailbox and the account on the website will stay unchanged."
+                : addPassword
+                  ? "Save your current login. The sign-in method will change to Password."
+                  : "Changes here apply only to Vault. Your account on the website stays unchanged."}
             </Dialog.Description>
             <form
               className="workspace-form"
@@ -128,10 +167,16 @@ function Editor({
                       maxLength={2048}
                       autoComplete="off"
                       required
-                      pattern=".*\S.*"
+                      value={service}
+                      onChange={(e) => setService(e.target.value)}
                     />
+                    {service.trim() && !normalized && (
+                      <small role="alert">
+                        Enter a service name or website without credentials.
+                      </small>
+                    )}
                   </label>
-                  <div>
+                  <div className="vault-mailbox">
                     Mailbox
                     <AgentPicker
                       api={api}
@@ -140,47 +185,123 @@ function Editor({
                       onChange={setMailbox}
                       empty="Choose mailbox"
                       label="Account mailbox"
+                      service={normalized?.key}
                     />
-                    {mailbox && (
+                    {mailbox ? (
                       <small>
                         <bdi>{mailbox.email}</bdi>
                       </small>
+                    ) : (
+                      <Link
+                        className="ws-link"
+                        to="/workspace"
+                        search={{ view: "Agents", create: "new" }}
+                      >
+                        Create a mailbox
+                      </Link>
                     )}
                   </div>
                 </>
               )}
-              <div hidden={removing}>
-                <label>
-                  Sign-in method
-                  <select
-                    name="method"
-                    defaultValue={entry?.method ?? "passwordless"}
-                  >
-                    {options(methods)}
-                  </select>
-                </label>
-                <label style={{ marginTop: 14 }}>
-                  Account status
-                  <select
-                    name="status"
-                    defaultValue={entry?.status ?? "active"}
-                  >
-                    {options(statuses)}
-                  </select>
-                </label>
-              </div>
+              {!removing && (
+                <>
+                  <div className="vault-details">
+                    {!addPassword && (
+                      <label>
+                        Sign-in method
+                        <select
+                          name="method"
+                          value={method}
+                          onChange={(e) => setMethod(e.target.value)}
+                        >
+                          {options(methods)}
+                        </select>
+                      </label>
+                    )}
+                    <label>
+                      Account status
+                      <select
+                        name="status"
+                        defaultValue={entry?.status ?? "active"}
+                      >
+                        {options(statuses)}
+                      </select>
+                    </label>
+                  </div>
+                  {!entry?.hasPassword ? (
+                    <>
+                      <label>
+                        {forwarding
+                          ? "Original email or username"
+                          : "Username or email (optional)"}
+                        <input
+                          name="username"
+                          defaultValue={entry?.username ?? ""}
+                          autoComplete="off"
+                          required={forwarding}
+                          pattern=".*\S.*"
+                          maxLength={254}
+                          placeholder={
+                            forwarding
+                              ? "Your login for this site"
+                              : (entry?.email ??
+                                mailbox?.email ??
+                                "Defaults to mailbox email")
+                          }
+                        />
+                        {forwarding && (
+                          <small>
+                            Use your login for the site. EachID also uses the
+                            original email address to route forwarded mail.
+                          </small>
+                        )}
+                      </label>
+                      {method === "password" && (
+                        <label>
+                          Password
+                          <input
+                            type="password"
+                            name="password"
+                            required={addPassword}
+                            autoComplete="new-password"
+                            maxLength={8192}
+                            placeholder={
+                              addPassword
+                                ? "Current password"
+                                : "Optional • add later"
+                            }
+                          />
+                        </label>
+                      )}
+                      {!addPassword && (
+                        <small>
+                          Without a saved password, your username is visible in
+                          the account list.
+                        </small>
+                      )}
+                    </>
+                  ) : (
+                    <small>
+                      Your saved login stays encrypted. Use Manage password to
+                      update it.
+                    </small>
+                  )}
+                </>
+              )}
               {error && <p role="alert">{error}</p>}
               <button
                 className="primary"
-                disabled={saving || (!entry && !mailbox)}
+                disabled={saving || !identityId || !normalized}
               >
                 {removing
                   ? "Confirm removal"
-                  : entry
-                    ? "Save changes"
-                    : "Add account"}
+                  : addPassword
+                    ? "Save password"
+                    : entry
+                      ? "Save changes"
+                      : "Add account"}
               </button>
-              {entry && !entry.hasPassword && (
+              {entry && !entry.hasPassword && !addPassword && (
                 <button
                   type="button"
                   className="secondary"
@@ -190,14 +311,8 @@ function Editor({
                     setRemoving(!removing);
                   }}
                 >
-                  {removing ? "Go back" : "Remove from Inventory"}
+                  {removing ? "Go back" : "Remove from Vault"}
                 </button>
-              )}
-              {entry?.hasPassword && (
-                <small>
-                  Linked to a Vault login. You can mark the account closed and
-                  keep its password.
-                </small>
               )}
             </form>
             <Dialog.Close
@@ -217,7 +332,8 @@ function Editor({
 export function AccountInventory() {
   const { getToken } = useAuth();
   const client = useQueryClient();
-  const [editor, setEditor] = useState<InventoryEntry | "new">();
+  const { layout, changeLayout } = useCollectionLayout("Vault");
+  const [editor, setEditor] = useState<Selection>();
   const [status, setStatus] = useState("");
   const [method, setMethod] = useState("");
   const [mailbox, setMailbox] = useState<Identity>();
@@ -229,30 +345,77 @@ export function AccountInventory() {
     params,
     poll: 30000,
   });
+  const filtered = !!(status || method || mailbox);
+  const secrets = usePage<AccountEntry>({ api, getToken }, "vault", {
+    params: { standalone: "1" },
+    enabled: !filtered,
+  });
+  function refresh() {
+    return client.invalidateQueries({
+      predicate: ({ queryKey: [resource, params] }) =>
+        resource === "vault" ||
+        resource === "inventory" ||
+        resource === "history" ||
+        (resource === "identities" &&
+          typeof params === "object" &&
+          params !== null &&
+          "forService" in params),
+    });
+  }
   return (
     <main className="ws-panel inventory" data-ph-no-capture>
       <header className="ws-page-heading">
-        <h1>Inventory</h1>
-        <button className="primary" onClick={() => setEditor("new")}>
-          <Plus size={16} /> Add account
-        </button>
+        <h1>Vault</h1>
+        <div className="ws-heading-actions">
+          <VaultExport
+            api={api}
+            disabled={
+              !filtered && !list.search.trim() && !list.total && !secrets.total
+            }
+          />
+          <button className="primary" onClick={() => setEditor({})}>
+            <Plus size={16} /> Add account
+          </button>
+        </div>
         <p>
-          Track website accounts by mailbox, including pending signups and
-          passwordless logins. Saved Vault logins appear here automatically.
+          Manage accounts, sign-in methods and saved passwords for each mailbox.
         </p>
       </header>
-      <section className="ws-card">
-        <div className="ws-card-heading">
-          <h2>
-            Accounts <small>{list.total}</small>
-          </h2>
-          <SearchBox
-            list={list}
-            label="Search inventory"
-            placeholder="Service, mailbox or address"
-          />
+      <section className="ws-card ws-collection">
+        <div className="ws-card-heading collection-heading">
+          <h2>Accounts</h2>
+          <span className="ws-count">{list.total}</span>
+          <div className="layout-switch" role="group" aria-label="Vault layout">
+            {(["list", "grid"] as const).map((mode) => {
+              const Icon = mode === "list" ? List : LayoutGrid;
+              const label = mode === "list" ? "List view" : "Grid view";
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-label={label}
+                  title={label}
+                  aria-pressed={layout === mode}
+                  onClick={() => changeLayout(mode)}
+                >
+                  <Icon size={16} aria-hidden />
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="inventory-filters">
+          <SearchBox
+            list={{
+              ...list,
+              setSearch(value) {
+                list.setSearch(value);
+                secrets.setSearch(value);
+              },
+            }}
+            label="Search accounts"
+            placeholder="Service, mailbox or address"
+          />
           <AgentPicker
             api={api}
             getToken={getToken}
@@ -293,57 +456,52 @@ export function AccountInventory() {
           <p role="status">Loading accounts…</p>
         ) : !list.items.length ? (
           <div className="ws-empty">
-            {status || method || mailbox || list.search
-              ? "No accounts match these filters."
-              : "Add your first account or save a login in Vault."}
+            <KeyRound size={24} />
+            <p>
+              {filtered || list.search
+                ? "No accounts match these filters."
+                : "Add your first account to Vault."}
+            </p>
           </div>
         ) : (
-          list.items.map((row) => (
-            <article key={row.id} className="inventory-record">
-              <div>
-                <strong>{row.service}</strong>
-                <Link
-                  className="ws-link"
-                  to="/workspace"
-                  title={row.name}
-                  search={{ view: "Messages", inbox: row.identityId }}
-                >
-                  <bdi>{row.email}</bdi>
-                </Link>
-              </div>
-              <span className="inventory-method">
-                {methods[row.method]}
-                {row.hasPassword && (
-                  <small>
-                    <KeyRound size={12} /> Saved in Vault
-                  </small>
-                )}
-              </span>
-              <span className="inventory-status" data-status={row.status}>
-                {statuses[row.status]}
-              </span>
-              <button
-                className="mail-icon"
-                title="Edit account"
-                aria-label={"Edit " + row.service + " for " + row.email}
-                disabled={list.isPlaceholderData}
-                onClick={() => setEditor(row)}
-              >
-                <Pencil size={15} />
-              </button>
-            </article>
-          ))
+          <div className="records" data-layout={layout}>
+            <VaultList
+              accounts={list.items}
+              api={api}
+              getToken={getToken}
+              edit={(entry, addPassword) => setEditor({ entry, addPassword })}
+              refresh={refresh}
+            />
+          </div>
         )}
         <Pager list={list} />
       </section>
+      {!filtered && (secrets.error || !!secrets.total) && (
+        <section className="ws-card ws-collection vault-standalone">
+          <div className="ws-card-heading">
+            <h2>Standalone secrets</h2>
+            <span className="ws-count">{secrets.total}</span>
+          </div>
+          {secrets.error ? (
+            <p role="alert">{secrets.error.message}</p>
+          ) : (
+            <div className="records" data-layout={layout}>
+              <VaultList
+                secrets={secrets.items}
+                api={api}
+                getToken={getToken}
+                refresh={refresh}
+              />
+            </div>
+          )}
+          <Pager list={secrets} />
+        </section>
+      )}
       {editor && (
         <Editor
-          entry={editor === "new" ? undefined : editor}
+          {...editor}
           close={() => setEditor(undefined)}
-          refresh={() => {
-            void client.invalidateQueries({ queryKey: ["inventory"] });
-            void client.invalidateQueries({ queryKey: ["history"] });
-          }}
+          refresh={refresh}
         />
       )}
     </main>

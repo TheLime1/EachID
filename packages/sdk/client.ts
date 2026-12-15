@@ -29,8 +29,13 @@ type InventoryDetails = {
 type InventoryInput = InventoryDetails & {
   identityId: string;
   service: string;
+  username?: string | null;
 };
 export type InventoryEntry = InventoryInput & {
+  revision: number | null;
+  vaultId: string | null;
+  username: string | null;
+  isForwarding: boolean;
   id: string;
   email: string;
   name: string;
@@ -43,6 +48,7 @@ type Contact = {
   service: string;
   password: string;
   username?: string;
+  status?: InventoryDetails["status"];
 };
 type Entry = {
   id: string;
@@ -78,6 +84,7 @@ type Event = {
   createdAt: string;
 };
 type Preferences = {
+  /** @deprecated Domains are selected per request. */
   domain: string | null;
   automatic: boolean;
   prefix: string | null;
@@ -105,7 +112,9 @@ type Run = Pick<Task, "identityId" | "mode" | "task"> & {
   status: string;
   phase: string;
   credentialSaved?: boolean | null;
-  credits?: number;
+  credits: number;
+  pendingCredits: boolean;
+  creditsWaived: boolean;
   startedAt: string | null;
   endedAt: string | null;
   reason: string | null;
@@ -120,14 +129,16 @@ type Usage = {
   succeeded: number;
   failed: number;
   cancelled: number;
+  sessions: number;
+  modelCalls: number;
   creditsUsed: number;
   creditsIncluded: number | null;
   creditsRemaining: number | null;
-  total: number;
   pending: boolean;
-  model: number;
-  browser: number;
-  proxy: number;
+  daily: { date: string; credits: number }[];
+  nextPaymentAt: string | null;
+  cancelAtPeriodEnd: boolean | null;
+  manageUrl: string | null;
 };
 type Query = Record<string, string | number | boolean | undefined>;
 const key = (id: string) => {
@@ -208,6 +219,9 @@ export class EachID {
     idempotencyKey: string;
     count?: number;
     domain?: string;
+    /** Use a suitable mailbox for another service by default. Names and addresses always request new mailboxes. */
+    reuse?: boolean;
+    /** @deprecated Accepted for compatibility and ignored. */
     remember?: boolean;
     names?: string[];
     addresses?: string[];
@@ -221,8 +235,12 @@ export class EachID {
   inboxPreferences() {
     return this.call<Preferences>("inboxes/preferences");
   }
-  setInboxPreferences(input: Pick<Preferences, "automatic" | "domain">) {
-    return this.call<Preferences>("inboxes/preferences", "PATCH", input);
+  setInboxPreferences({ automatic }: {
+    automatic: boolean;
+    /** @deprecated Domain preferences are ignored. */
+    domain?: string | null;
+  }) {
+    return this.call<Preferences>("inboxes/preferences", "PATCH", { automatic });
   }
   listMessages(query: Filters & { unread?: boolean } = {}) {
     return this.call<
@@ -239,6 +257,29 @@ export class EachID {
     >("messages/" + key(id), "GET", undefined, {
       format: html ? "html" : undefined,
     });
+  }
+  /** Wait once for matching mail metadata. Reading the message is a separate action. */
+  waitForMessage(
+    inbox: string,
+    { sender, since, timeoutSeconds }: {
+      sender?: string;
+      since?: string;
+      timeoutSeconds?: number;
+    } = {},
+  ) {
+    if (timeoutSeconds !== undefined &&
+        (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 60))
+      throw new RangeError("timeoutSeconds must be an integer from 1 to 60.");
+    return this.call<
+      | { timedOut: true; message: null }
+      | { timedOut: false; message: Pick<Message, "id" | "sender" | "receivedAt"> }
+    >("messages/wait", "POST", { inbox: key(inbox), sender, since, timeoutSeconds });
+  }
+  /** Mark every message in the mailbox as read. Omit the ID for all mailboxes. */
+  markAllAsRead(inbox?: string) {
+    return this.call<{ updated: number }>("messages/read-all", "POST",
+      inbox === undefined ? {} : { inbox: key(inbox) },
+    );
   }
   deleteMessage(id: string) {
     return this.call<void>("messages/" + key(id), "DELETE");
@@ -257,28 +298,34 @@ export class EachID {
       service,
     });
   }
-  createInventoryEntry({ identityId, service, status, method }: InventoryInput) {
+  createInventoryEntry({ identityId, service, status, method, username }: InventoryInput) {
     return this.call<InventoryEntry>("inventory", "POST", {
       identityId: key(identityId),
       service,
       status,
       method,
+      username,
     });
   }
-  updateInventoryEntry(id: string, { status, method }: InventoryDetails) {
+  updateInventoryEntry(
+    id: string,
+    { status, method, username }: InventoryDetails & Pick<InventoryInput, "username">,
+  ) {
     return this.call<InventoryEntry>("inventory/" + key(id), "PATCH", {
       status,
       method,
+      username,
     });
   }
   /** Remove a record only when it has no linked Vault login. */
   deleteInventoryEntry(id: string) {
     return this.call<{ id: string }>("inventory/" + key(id), "DELETE");
   }
-  listVault(query: Search & { service?: string } = {}) {
+  listVault(query: Search & { service?: string; standalone?: boolean } = {}) {
     return this.call<Page<Entry>>("vault", "GET", undefined, {
       page: 1,
       ...query,
+      standalone: query.standalone ? 1 : undefined,
     });
   }
   saveAccount(input: Contact) {
@@ -379,12 +426,13 @@ export class EachID {
       }
     >("browser/cloud", "GET", undefined, query);
   }
-  cloudUsage() {
-    return this.call<Usage>("browser/usage");
+  /** Usage for a UTC month (YYYY-MM). Defaults to the current month. */
+  cloudUsage(month?: string) {
+    return this.call<Usage>("browser/usage", "GET", undefined, { month });
   }
   notifications() {
     return this.call<{
-      items: Pick<Run, "id" | "task" | "endedAt" | "status">[];
+      items: Pick<Run, "id" | "task" | "endedAt" | "status" | "target">[];
     }>("browser/notifications");
   }
   checkSubscription() {

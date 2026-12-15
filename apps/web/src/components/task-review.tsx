@@ -3,17 +3,76 @@ import { useState } from "react";
 import { useAuth } from "@clerk/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { workspaceRequest, productionApi } from "@eachid/sdk";
-import { type BrowserRun, type Preferences, cost, credits } from "@eachid/contracts/browser";
-import { Choice } from "./collections";
+import type { BrowserRun, BrowserTask, Preferences } from "@eachid/contracts/browser";
 
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
-const usd = (n: number) => "$" + n.toFixed(6);
 const seconds = (ms: number) => (ms / 1000).toFixed(2) + "s";
 export const titles = {
   benchmark: "Full login benchmark",
   signup: "Sign up",
   signin: "Sign in",
 };
+type TaskSite = { task: BrowserTask; target?: string };
+
+function taskSite({ task, target }: TaskSite) {
+  if (task === "benchmark" || !target) return null;
+  try {
+    const url = new URL(target);
+    return url.protocol === "https:" && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+export function taskName(job: TaskSite) {
+  const site = taskSite(job);
+  if (!site) return titles[job.task];
+  return (job.task === "signup" ? "Sign up for " : "Sign in to ") + site.host;
+}
+
+// A remote favicon request would disclose a private task to the site or icon provider.
+const siteIcons = new Map([
+  ["chatgpt.com", "ChatGPT"],
+  ["openai.com", "ChatGPT"],
+  ["claude.ai", "Claude"],
+  ["cursor.com", "Cursor"],
+  ["jetbrains.com", "JetBrains"],
+  ["opencode.ai", "OpenCode"],
+]);
+const accountIcons=new Map([
+  ["google.com","google.ico"],["accounts.google.com","google.ico"],["steamcommunity.com","steam.svg"],
+  ["store.steampowered.com","steam.svg"],["steampowered.com","steam.svg"],["github.com","github.svg"],
+  ["reddit.com","reddit.svg"],["facebook.com","facebook.svg"],["discord.com","discord.svg"],
+  ["notion.so","notion.svg"],["x.com","x.svg"],
+]);
+export function SiteLink({ job }: { job: TaskSite }) {
+  const site = taskSite(job);
+  if (!site)
+    return (
+      <span className="task-site" aria-hidden>
+        {job.task === "benchmark" ? <img src="/favicon.svg" alt="" /> : "—"}
+      </span>
+    );
+  const host = site.hostname.replace(/^www\./, "");
+  const icon = siteIcons.get(host);
+  const image = accountIcons.get(host);
+  return (
+    <a
+      className="task-site"
+      href={site.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={"Open " + site.host + " in a new tab"}
+      title={"Open " + site.href}
+    >
+      {image ? <img src={"/images/accounts/"+image} alt="" /> : icon ? <span data-integration={icon} aria-hidden /> : host.charAt(0).toUpperCase()}
+    </a>
+  );
+}
+
+export const creditLabel = (value: number) =>
+  value.toLocaleString() + (value === 1 ? " credit" : " credits");
+
 const phases = {
   signup: "Registration",
   verify: "Code retrieval and entry",
@@ -22,10 +81,9 @@ const phases = {
   complete: "Complete",
 };
 function Report({ job }: { job: BrowserRun }) {
-  const bill = cost(job.meter);
   return (
     <details className="bm-report">
-      <summary>Timing and costs</summary>
+      <summary>Timing and credits</summary>
       <p>
         {job.retries} retries ·{" "}
         {job.startedAt
@@ -37,66 +95,14 @@ function Report({ job }: { job: BrowserRun }) {
           {phases[name as keyof typeof phases]} · {seconds(ms)}
         </p>
       ))}
-      {job.mode === "cloud" ? (
-        <>
-          <p>{job.meter.creditsWaived ? "Credits waived" : credits(job.meter) + " credits of usage"}</p>
-          <p>
-            Model {usd(bill.model)} · Browser {usd(bill.browser)} · Proxy{" "}
-            {usd(bill.proxy)}
-          </p>
-          <p>
-            {job.meter.sessions.reduce((n, s) => n + s.mb, 0).toFixed(3)} MB ·{" "}
-            {job.meter.calls.length} model calls · {job.meter.version}
-          </p>
-          {job.meter.calls.length > 0 && (
-            <p>
-              {job.meter.calls.reduce((n, c) => n + c.input, 0)} input tokens (
-              {job.meter.calls.reduce((n, c) => n + c.cached, 0)} cached,{" "}
-              {job.meter.calls.reduce((n, c) => n + c.writes, 0)} cache writes)
-              {" · "}
-              {job.meter.calls.reduce((n, c) => n + c.output, 0)} output tokens
-              ({job.meter.calls.reduce((n, c) => n + c.reasoning, 0)} reasoning)
-            </p>
-          )}
-          {job.meter.sessions.map((s, i) => {
-            const group =
-              job.task !== "benchmark"
-                ? ["signup", "verify", "signin"]
-                : s.phase === "signup"
-                  ? ["signup", "verify", "logout"]
-                  : ["signin"];
-            const total = Object.entries(job.timings).reduce(
-              (n, [k, v]) => n + (group.includes(k) ? v : 0),
-              0,
-            );
-            return (
-              <div key={i}>
-                {group.map((k) => {
-                  const ms = job.timings[k as keyof typeof job.timings];
-                  if (!ms || !total) return null;
-                  const share =
-                    ((s.browser + s.proxy) * ms) / total +
-                    job.meter.calls
-                      .filter((c) => c.phase === k)
-                      .reduce((n, c) => n + c.usd, 0);
-                  return (
-                    <p key={k}>
-                      {phases[k as keyof typeof phases]} · {usd(share)}{" "}
-                      estimated by duration
-                    </p>
-                  );
-                })}
-              </div>
-            );
-          })}
-          <p>
-            {bill.pending ? "Charges pending · " : ""}Recorded spend{" "}
-            {usd(bill.total)}
-          </p>
-        </>
-      ) : (
-        <p>Local · No EachID charge</p>
-      )}
+      <p>
+        {job.mode === "local"
+          ? "Local · No credits used"
+          : job.creditsWaived
+            ? "Credits waived"
+            : creditLabel(job.credits) + " used"}
+        {job.pendingCredits && " · Credits pending"}
+      </p>
     </details>
   );
 }
@@ -111,12 +117,15 @@ export function InboxSettings() {
       workspaceRequest<Preferences>(api, getToken, "/v1/inboxes/preferences"),
   });
   const pref = prefs.data;
-  const [choice, setChoice] = useState<string>();
   if (!pref)
     return prefs.error ? <p role="alert">{prefs.error.message}</p> : null;
   return (
     <section className="ws-card inbox-settings">
-      <h2>Mailbox defaults</h2>
+      <h2>Mailbox numbering</h2>
+      <p>
+        Agents reuse a mailbox across different services when possible.
+        Accounts on the same service get separate addresses.
+      </p>
       <form
         className="workspace-form"
         onSubmit={async (e) => {
@@ -124,14 +133,12 @@ export function InboxSettings() {
           const values = new FormData(e.currentTarget);
           setSaving(true);
           try {
-            const domain = choice ?? pref.domain;
             await workspaceRequest(
               api,
               getToken,
               "/v1/inboxes/preferences",
               "PATCH",
               {
-                domain: domain === "ask" ? null : domain,
                 automatic: values.has("automatic"),
               },
             );
@@ -148,28 +155,18 @@ export function InboxSettings() {
         }}
       >
         <label>
-          Default domain
-          <Choice
-            label="Default domain"
-            value={choice ?? pref.domain ?? "ask"}
-            onChange={setChoice}
-            items={[
-              { value: "ask", label: "Ask when several are available" },
-              ...pref.domains.map((d) => ({
-                value: d,
-                label: d === "eachid.email" ? pref.prefix + ".…@" + d : d,
-              })),
-            ]}
-          />
-        </label>
-        <label>
           <input
             type="checkbox"
             name="automatic"
+            disabled={saving}
             defaultChecked={pref.automatic}
           />
           Automatically number new mailboxes
         </label>
+        <small>
+          Use the service name and a number, like steam1 or steam2.
+          Turn this off to let your agent choose a name. You can always specify one.
+        </small>
         <button className="secondary" disabled={saving}>
           Save preferences
         </button>
@@ -199,12 +196,12 @@ export function TaskReview({ id }: { id: string }) {
       const run = q.state.data;
       if (!run) return false;
       if (["queued", "running", "paused"].includes(run.status)) return 2500;
-      // Stopped browsers can take another minute or two to report final costs.
+      // Stopped browsers can take another minute or two to report final usage.
       if (
         run.mode === "cloud" &&
         run.endedAt &&
         Date.now() - Date.parse(run.endedAt) < 5 * 60_000 &&
-        cost(run.meter).pending
+        run.pendingCredits
       )
         return 15_000;
       return false;
@@ -238,7 +235,10 @@ export function TaskReview({ id }: { id: string }) {
       {failure && <p role="alert">{failure}</p>}
       <article key={j.id} className="bm-card">
         <div className="bm-history">
-          <strong>{titles[j.task]}</strong>
+          <div className="task-heading">
+            <SiteLink job={j} />
+            <strong>{taskName(j)}</strong>
+          </div>
           <small className="bm-tag">
             {j.mode} / {j.status}
           </small>
@@ -299,14 +299,14 @@ export function TaskReview({ id }: { id: string }) {
                 : "Cloud won’t read your mail. If the site requires verification or another private step, the task fails and the browser closes. Use Local for sites that need your input."}
             </p>
             <p>
-              Usage rounds up to one credit per $0.01 per task, including
-              failed site attempts and cancellations. No charge for waiting or
-              infrastructure failures. No automatic overages.{" "}
-              <a className="bm-link" href="/workspace?view=Overview&plan=cloud">Billing & usage</a>
+              Cloud uses credits for work completed before a site failure or
+              cancellation. Waiting and infrastructure failures use no credits.
+              There are no automatic overages.{" "}
+              <a className="bm-link" href="/workspace?view=Usage">View usage</a>
             </p>
             <label>
               <input type="checkbox" required /> I authorize this site and
-              account, provider charges, and{" "}
+              account, credit use, and{" "}
               {j.task === "benchmark"
                 ? "a disposable test password"
                 : j.task === "signup"
@@ -346,7 +346,7 @@ export function TaskReview({ id }: { id: string }) {
           )}
         </div>
         {j.startedAt && <Report job={j} />}
-        {!active && j.mode === "cloud" && cost(j.meter).pending && (
+        {!active && j.mode === "cloud" && j.pendingCredits && (
           <div className="bm-actions">
             <button
               type="button"
@@ -354,9 +354,9 @@ export function TaskReview({ id }: { id: string }) {
               disabled={job.isFetching}
               onClick={() => void job.refetch()}
             >
-              Refresh charges
+              Refresh credits
             </button>
-            {job.isRefetchError && <p role="alert">Couldn’t refresh charges.</p>}
+            {job.isRefetchError && <p role="alert">Couldn’t refresh credits.</p>}
           </div>
         )}
         <a className="bm-link" href={j.mode === "cloud" ? "/workspace?view=Cloud" : "/workspace?view=Overview"}>

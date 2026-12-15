@@ -22,7 +22,9 @@ const job = {
   phase: "signup",
   retries: 0,
   timings: {},
-  meter: { version: "fixture", calls: [], sessions: [] },
+  credits: 0,
+  pendingCredits: false,
+  creditsWaived: false,
 };
 let bundle: Buffer;
 test.beforeAll(() => {
@@ -86,25 +88,66 @@ test("Hide spam applies to the inbox and unread shortcuts, and shows the origina
   await expect(page.locator(".mail-row")).toHaveCount(2);
 });
 
-test("Forward allows color changes and manual address mapping without icon changes", async ({ page }) => {
+test("Mailbox numbering keep automatic numbering and omit saved domain choices", async ({ page }) => {
+  let automatic = true;
+  await page.route(origin + "/v1/inboxes/preferences", (route) => {
+    if (route.request().method() === "PATCH") {
+      expect(route.request().postDataJSON()).toEqual({ automatic: false });
+      automatic = false;
+    }
+    return route.fulfill({ json: {
+      domains: ["eachid.email", "example.test"], domain: null, prefix: "demo", automatic,
+    } });
+  });
+  await page.goto("/workspace?view=Agents");
+  await page.getByRole("button", { name: "Mailbox numbering" }).click();
+  const dialog = page.getByRole("dialog", { name: "Mailbox numbering" });
+  await expect(dialog.getByText("Default domain")).toHaveCount(0);
+  await expect(dialog).toContainText("reuse a mailbox");
+  const numbered = dialog.getByRole("checkbox", { name: "Automatically number new mailboxes" });
+  await expect(numbered).toBeChecked();
+  await numbered.uncheck();
+  await dialog.getByRole("button", { name: "Save preferences" }).click();
+  await expect.poll(() => automatic).toBe(false);
+});
+
+test("Inbox can mark a selected mailbox or every mailbox as read", async ({ page }) => {
+  const requests: unknown[] = [];
+  const mail = {
+    id: "1", sender: "demo@example.test", recipient: agent.email,
+    subject: "Test message", receivedAt: new Date().toISOString(),
+  };
+  await page.route(origin + "/v1/messages**", (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname === "/v1/messages/read-all") {
+      expect(req.method()).toBe("POST");
+      requests.push(req.postDataJSON());
+      return route.fulfill({ json: { updated: 1 } });
+    }
+    const items = requests.length && url.searchParams.has("unread") ? [] : [mail];
+    return route.fulfill({ json: { items, total: items.length } });
+  });
+  await page.goto("/workspace?view=Messages&inbox=" + agent.id);
+  const read = page.getByRole("button", { name: "Mark all as read", exact: true });
+  await expect(page.locator(".unread-link")).toHaveCount(1);
+  await read.click();
+  await expect(page.locator(".unread-link")).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).not.toHaveURL(/inbox=/);
+  await read.click();
+  await expect.poll(() => requests).toEqual([{ inbox: agent.id }, {}]);
+});
+
+test("Forward keeps provider setup separate from website logins", async ({ page }) => {
   const destination = "demo.forward@eachid.email";
   const mailbox = { ...agent, name: "Forward", email: destination, isForwarding: true };
   await page.route(origin + "/v1/identities**", (route) =>
     route.fulfill({ json: { items: [mailbox], total: 1 } }),
   );
-  let sources: { email: string; services: string[]; provider: string }[] = [];
+  const sources = [{ email: "original@example.test", provider: "manual", services: ["site.test"] }];
   await page.route(origin + "/v1/forwarding**", (route) => {
-    const req = route.request();
-    if (req.method() === "POST") {
-      expect(req.postDataJSON()).toEqual({ email: "original@example.test", services: ["site.test", "another.test"] });
-      sources = [{ ...req.postDataJSON(), provider: "manual" }];
-      return route.fulfill({ json: sources[0] });
-    }
-    if (req.method() === "DELETE") {
-      expect(req.postDataJSON()).toEqual({ email: "original@example.test" });
-      sources = [];
-      return route.fulfill({ status: 204 });
-    }
+    expect(route.request().method()).toBe("GET");
     return route.fulfill({ json: { destination, sources, outlookEnabled: false } });
   });
   await page.goto("/workspace?view=Agents");
@@ -115,14 +158,9 @@ test("Forward allows color changes and manual address mapping without icon chang
   await expect(dialog).toContainText(destination);
   await expect(dialog.getByLabel("Mail provider").locator("option")).toHaveCount(6);
   await expect(dialog.getByRole("button", { name: "Connect Outlook" })).toHaveCount(0);
-  await dialog.getByText("Add address").click();
-  await dialog.getByLabel("Login email").fill("original@example.test");
-  await dialog.getByLabel("Websites").fill("site.test, another.test");
-  await dialog.getByText("Save address").click();
-  await expect(dialog.locator(".forward-source")).toContainText("site.test, another.test");
-  await dialog.getByRole("button", { name: "Remove" }).click();
-  await dialog.getByRole("button", { name: "Remove address" }).click();
-  await expect(dialog.getByText("Add address")).toBeVisible();
+  await expect(dialog.getByText("Add address")).toHaveCount(0);
+  await expect(dialog.getByLabel("Login email")).toHaveCount(0);
+  await expect(dialog).not.toContainText("site.test");
   await expect(dialog.locator(".forward-source")).toHaveCount(0);
 });
 
@@ -130,7 +168,7 @@ test("Forwarding settings fit a mobile screen with multiple long addresses", asy
   await page.setViewportSize({width: 375, height: 760});
   const destination = "user".repeat(9) + ".forward@eachid.email";
   const sources = Array.from({length: 10}, (_, i) => ({
-    email: "original".repeat(6) + i + "@example.test", provider: "manual", services: ["demo.example.test"],
+    email: "original".repeat(6) + i + "@example.test", provider: "outlook", services: ["demo.example.test"],
   }));
   await page.route(origin + "/v1/forwarding", route =>
     route.fulfill({ json: {destination, sources, outlookEnabled: true} }));
@@ -143,8 +181,9 @@ test("Forwarding settings fit a mobile screen with multiple long addresses", asy
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   if (process.env.EACHID_UI_PREVIEWS)
     await page.screenshot({ path: process.env.EACHID_UI_PREVIEWS + "/forwarding.png" });
-  await dialog.getByRole("button", { name: "Edit" }).last().click();
-  await expect(dialog.getByLabel("Login email")).toHaveValue(sources[9].email);
+  await dialog.getByRole("button", { name: "Disconnect" }).last().click();
+  await expect(dialog).toContainText(sources[9].email);
+  await expect(dialog.getByRole("button", { name: "Continue to Microsoft" })).toBeVisible();
 });
 
 test("Outlook returns require same-tab state and remove the fragment before the app opens", async ({ page }) => {
@@ -246,9 +285,25 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
     identityId: agent.id,
     mailbox: agent,
   };
+  let recorded = false;
+  await page.route(origin + "/v1/inventory**", (route) =>
+    route.fulfill({ json: {
+      items: recorded ? [{
+        id: "record", identityId: agent.id, service: login.label,
+        name: agent.name, email: agent.email, vaultId: linked ? login.id : null,
+        method: "password", status: "active", hasPassword: linked,
+        revision: linked ? 1 : null, username: null,
+      }] : [],
+      total: Number(recorded),
+    }}),
+  );
   await page.route(origin + "/v1/vault**", (route) => {
     switch (route.request().method()) {
       case "POST":
+        expect(route.request().postDataJSON()).toEqual({
+          service: "Demo", identityId: agent.id, status: "active", password: "fictional-form-test",
+        });
+        recorded = true;
         linked = true;
         return route.fulfill({ json: login, status: 201 });
       case "DELETE":
@@ -256,16 +311,16 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
         return route.fulfill({ status: 204 });
       default:
         return route.fulfill({
-          json: { items: linked ? [login] : [], total: Number(linked) },
+          json: { items: [], total: 0 },
         });
     }
   });
   await page.goto("/workspace?view=Vault");
-  const open = page.getByRole("button", { name: "New login" });
+  const open = page.getByRole("button", { name: "Add account", exact: true });
   const choice = page.getByRole("button", { name: /Research/ });
   async function showChoices() {
-    await page.getByLabel("App name or website").fill("Demo");
-    await page.getByRole("button", { name: "Mailbox", exact: true }).click();
+    await page.getByLabel("Service or website").fill("Demo");
+    await page.getByRole("button", { name: "Account mailbox", exact: true }).click();
   }
   await open.click();
   await showChoices();
@@ -273,16 +328,18 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
   await page
     .getByLabel("Password", { exact: true })
     .fill("fictional-form-test");
-  await page.getByRole("button", { name: "Save login" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add account" }).click();
   await expect(page.locator(".vault-row")).toHaveCount(1);
+  await open.click();
   await showChoices();
   await expect(choice).toContainText("already linked");
   await expect(choice).toBeDisabled();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Close editor" }).click();
-  await page.getByRole("button", { name: "Remove Demo from Vault" }).click();
+  await page.getByRole("button", { name: "Close account editor" }).click();
+  await page.getByRole("button", { name: "Remove Demo login" }).click();
   await page.getByRole("button", { name: "Remove permanently" }).click();
-  await expect(page.locator(".vault-row")).toHaveCount(0);
+  await expect(page.locator(".vault-row")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Add password for Demo" })).toBeVisible();
   await open.click();
   await showChoices();
   await expect(choice).toBeEnabled();
@@ -313,10 +370,18 @@ test("Cloud approval describes the hosted browser and the task's verification fl
         : "Cloud won’t read your mail",
     );
     await expect(form.getByRole("checkbox")).not.toBeChecked();
+    await expect(form).not.toContainText("$");
+    if (task !== "benchmark") {
+      await expect(page.locator(".task-heading")).toContainText(
+        task === "signup" ? "Sign up for example.test" : "Sign in to example.test",
+      );
+      await expect(page.getByRole("link", { name: "Open example.test in a new tab" }))
+        .toHaveAttribute("rel", "noopener noreferrer");
+    }
   }
 });
 
-test("Cloud charges refresh until settled or timed out, with a manual retry", async ({
+test("Cloud credits refresh until settled or timed out, with a manual retry", async ({
   page,
 }) => {
   const now = new Date("2026-01-01T12:00:00Z");
@@ -334,29 +399,20 @@ test("Cloud charges refresh until settled or timed out, with a manual retry", as
         target: "",
         startedAt: now.toISOString(),
         endedAt: now.toISOString(),
-        meter: {
-          ...job.meter,
-          sessions: [
-            {
-              phase: "signup",
-              browser: 0.01,
-              proxy: pending ? 0 : 0.02,
-              mb: 0,
-              pending,
-            },
-          ],
-        },
+        credits: pending ? 1 : 3,
+        pendingCredits: pending,
       },
     });
   });
   await page.goto(review);
   await expect(page.getByText(/Deleted mailbox/)).toBeVisible();
-  const refresh = page.getByRole("button", { name: "Refresh charges" });
-  await page.getByText("Timing and costs").click();
-  await expect(page.getByText(/Charges pending/)).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Refresh credits" });
+  await page.getByText("Timing and credits").click();
+  await expect(page.getByText(/Credits pending/)).toBeVisible();
   pending = false;
   await page.clock.fastForward(60_000);
-  await expect(page.getByText("Recorded spend $0.030000")).toBeVisible();
+  await expect(page.getByText("3 credits used")).toBeVisible();
+  await expect(page.locator(".bm-report")).not.toContainText("$");
   await expect(refresh).toHaveCount(0);
   await page.clock.fastForward(300_000);
   expect(reads).toBe(2);
@@ -402,7 +458,7 @@ test("completed Local exercise links to the report without starting a second run
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("link", { name: "View phase timings" }).click();
   await expect(page).toHaveURL(review);
-  await page.getByText("Timing and costs").click();
+  await page.getByText("Timing and credits").click();
   await expect(page.getByText("Fresh sign-in · 2.50s")).toBeVisible();
   expect(starts).toBe(1);
 });
@@ -426,48 +482,85 @@ test("Cloud lists tasks and opens approvals from the sidebar", async ({ page }) 
   await page.getByRole("button", {name: "Finished"}).click();
   await expect(page.getByText("No finished tasks.")).toBeVisible();
   await page.getByRole("button", {name: "Active"}).click();
-  await page.locator(".cloud-task").click();
+  const site = page.getByRole("link", { name: "Open example.test in a new tab" });
+  await expect(site).toHaveAttribute("href", job.target);
+  await expect(site).toHaveAttribute("target", "_blank");
+  await expect(page.locator(".cloud-task img")).toHaveCount(0);
+  await page.getByRole("link", { name: /Sign up for example.test/ }).click();
   await expect(page.getByText(/If the site requires verification/)).toBeVisible();
   await expect(page.getByRole("button", {name: "Resume"})).toHaveCount(0);
   await expect(page.getByRole("checkbox")).not.toBeChecked();
 });
 
-test("billing displays current metered usage and refreshes after subscription linking", async ({page}) => {
+test("Billing links Cloud, Usage charts current and historical credits without provider costs", async ({page}) => {
+  await page.clock.setFixedTime(new Date("2026-12-15T00:00:00Z"));
   let linked = false;
-  await page.route(origin + "/v1/browser/usage", route => route.fulfill({json: {
-    plan: linked ? "active" : "unlinked", from: "2026-12-01T00:00:00Z",
-    until: "2027-01-01T00:00:00Z", started: 2, succeeded: 1, failed: 1, cancelled: 0,
-    creditsIncluded: linked ? 200 : null, creditsUsed: 4, creditsRemaining: linked ? 196 : null,
-    sessions: 2, modelCalls: 4, proxyMb: 1.25, model: 0.01, proxy: 0.005, browser: 0.02,
-    total: 0.035, pending: true,
-  }}));
+  await page.route(origin + "/v1/browser/usage**", route => {
+    const month = new URL(route.request().url()).searchParams.get("month");
+    expect([null, "2026-11"]).toContain(month);
+    return route.fulfill({ json: {
+      plan: linked ? "active" : "unlinked",
+      from: month ? "2026-11-01T00:00:00Z" : "2026-12-01T00:00:00Z",
+      until: month ? "2026-12-01T00:00:00Z" : "2027-01-01T00:00:00Z",
+      started: 2, succeeded: 1, failed: 1, cancelled: 0, sessions: 2, modelCalls: 4,
+      creditsIncluded: linked ? 200 : null, creditsUsed: month ? 6 : 4,
+      creditsRemaining: linked && !month ? 196 : null, pending: !month,
+      daily: [{ date: month ? "2026-11-02" : "2026-12-01", credits: month ? 6 : 4 }],
+      cancelAtPeriodEnd: false, nextPaymentAt: linked ? "2027-01-08T12:00:00Z" : null,
+      manageUrl: linked ? "https://whop.com/orders/fixture/" : null,
+    }});
+  });
   await page.route(origin + "/v1/browser/subscription", route => {
     linked = true;
     return route.fulfill({json: {active: true, linked: true}});
   });
   await page.goto("/workspace?view=Overview");
-  await page.getByRole("link", {name: "Billing and usage"}).click();
-  await expect(page.getByText("$0.035000")).toBeVisible();
-  await expect(page.getByText("Charges pending")).toBeVisible();
-  await expect(page.getByText("Proxy · 1.25 MB")).toBeVisible();
+  await page.getByRole("link", {name: "Billing", exact: true}).click();
+  await expect(page.getByRole("heading", {name: "Billing", exact: true})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Overview", exact: true})).toHaveCount(0);
+  await expect(page.getByText("$9", {exact: true})).toBeVisible();
   await page.getByRole("button", {name: "Check subscription"}).click();
   await expect(page.getByText("Cloud · Active")).toBeVisible();
+  await expect(page.getByText(/Next payment on/)).toBeVisible();
+  await expect(page.getByRole("link", {name: "Manage on Whop"}))
+    .toHaveAttribute("href", "https://whop.com/orders/fixture/");
+  await page.getByRole("link", {name: "Usage", exact: true}).click();
+  await expect(page.getByRole("heading", {name: "Usage", exact: true})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Overview", exact: true})).toHaveCount(0);
   await expect(page.getByText("196 credits left")).toBeVisible();
+  await expect(page.getByText("Credits pending", {exact: true})).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveAttribute("value", "4");
-  await expect(page.getByRole("link", {name: "Manage on Whop"})).toBeVisible();
+  const usage = page.getByRole("region", { name: "Monthly Cloud usage" });
+  await expect(usage).not.toContainText("$");
+  const bars = usage.getByRole("figure").getByRole("button");
+  await expect(bars).toHaveCount(31);
+  await expect(bars.first()).toHaveAccessibleName(/4 credits/);
+  await bars.first().press("ArrowRight");
+  await expect(bars.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(bars.nth(1)).toHaveAccessibleName(/0 credits/);
+  await page.getByRole("button", {name: "Previous month"}).click();
+  await expect(bars).toHaveCount(30);
+  await expect(bars.nth(1)).toHaveAccessibleName(/6 credits/);
+  await expect(usage).toContainText("6 credits used");
+  await expect(usage).not.toContainText("Resets");
+  await page.getByRole("button", {name: "Next month"}).click();
+  await expect(page.getByText("196 credits left")).toBeVisible();
+  await expect(page.getByRole("button", {name: "Next month"})).toBeDisabled();
 });
 
 test("Cloud notices retain a read timestamp and open a saved login result", async ({page}) => {
   const now = new Date().toISOString();
-  const finished = {id, task: "signup", status: "success", endedAt: now};
+  const finished = {id, target: job.target, task: "signup", status: "success", endedAt: now};
   await page.route(origin + "/v1/browser/notifications", route =>
     route.fulfill({json: {items: [finished]}}));
   await page.route(origin + "/v1/browser/" + id, route =>
     route.fulfill({json: { ...job, ...finished, credentialSaved: true, phase: "complete" }}));
   await page.goto("/workspace?view=Cloud");
   await page.getByRole("button", {name: "Cloud notifications, 1 unread"}).click();
+  await expect(page.locator(".cloud-alerts .ws-card-heading + .cloud-alert-actions"))
+    .toContainText("Mark all as read");
   await page.getByRole("button", {name: "Mark all as read"}).click();
-  await page.getByRole("link", {name: /Sign up · Succeeded/}).click();
+  await page.getByRole("link", {name: /Sign up for example.test · Succeeded/}).click();
   await expect(page.getByText("Login saved to Vault.")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", {name: "Cloud notifications, 0 unread"})).toBeVisible();

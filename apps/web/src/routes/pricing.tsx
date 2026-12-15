@@ -46,7 +46,7 @@ const offerings = [
     Icon: Globe2,
     status: "$9",
     description:
-      "EachID runs approved tasks. If a site needs your help, the browser closes and the task fails.",
+      "Run signups and sign-ins in the cloud, even when your computer is off.",
     features: [
       `${monthlyCloudCredits} Cloud credits per month`,
       "GPT-6 Luna with high reasoning",
@@ -56,7 +56,7 @@ const offerings = [
       "Stealth browsers and residential proxies",
       "Challenge support on authorized test sites",
     ],
-    link: "/workspace?view=Overview&plan=cloud",
+    link: "/workspace?view=Billing",
     action: "Get Cloud",
   },
 ];
@@ -80,7 +80,7 @@ const questions = [
   ],
   [
     "How do Cloud credits work?",
-    "One credit covers $0.01 of estimated model, browser and proxy usage. We round up once per task. Waiting and infrastructure failures use no credits. Website failures and cancelled runs count for usage already incurred. Check Billing & usage for your balance. When credits run out, new runs stop until the next UTC calendar month. There are no automatic overage charges.",
+    "Your 200 credits refresh each month. Longer tasks and tasks with more steps can use more credits. See credits per task in Cloud and daily totals in Usage.",
   ],
   [
     "Do I need my own domain?",

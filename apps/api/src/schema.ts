@@ -162,6 +162,7 @@ export const messages = pgTable(
       .notNull()
       .references(() => identities.id, { onDelete: "cascade" }),
     deliveryId: text("delivery_id").notNull(),
+    ingestedAt: timestamp("ingested_at",{withTimezone:true}).defaultNow().notNull(),
     sender: text().notNull(),
     fromAddress: text("from_address"),
     senderName: text("sender_name"),
@@ -179,6 +180,7 @@ export const messages = pgTable(
     index("messages_unread").on(t.receivedAt, t.id).where(sql`${t.readAt} is null`),
     index("messages_mailbox_time").on(t.identityId, t.receivedAt, t.id),
     index("messages_time").on(t.receivedAt, t.id),
+    index("messages_arrival").on(t.identityId,t.ingestedAt),
     index("messages_received_at").on(t.receivedAt),
   ],
 );
@@ -218,6 +220,7 @@ export const inventory = pgTable("account_inventory", {
   identityId: uuid("identity_id").notNull(),
   serviceKey: text("service_key").notNull(),
   service: text().notNull(),
+  username: text(),
   method: text().notNull(),
   status: text().notNull(),
   createdAt: createdAt(),

@@ -4,12 +4,12 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { accountService } from "@eachid/contracts";
-import { cloudScope, creditsExhausted, depleted, monthlyUsage } from "./cloud-usage";
+import { dailyCredits, validMonth, cloudScope, creditsExhausted, depleted, monthlyUsage } from "./cloud-usage";
 import { browserRequest, credits, monthlyCloudCredits, type CloudUsage, type Phase } from "@eachid/contracts/browser";
 import {
   browserJobs as jobs,
   identities,
-  forwardingSources,
+  forwardingSources, inventory,
   domains,
   messages,
   vaultEntries,
@@ -74,7 +74,8 @@ export function visible(j: Job) {
     startedAt,
     endedAt,
     timings,
-    meter,
+    pendingCredits: !!meter.incomplete || meter.sessions.some(s=>s.pending) || (Boolean(startedAt) && !endedAt),
+    creditsWaived: !!meter.creditsWaived,
   };
 }
 export function site(value?: string) {
@@ -130,10 +131,12 @@ export async function browserLoginEmail(
 ) {
   if (!inbox.isForwarding || task === "benchmark") return inbox.email;
   const key = accountService(target)!.key;
+  const [account]=await db.select({login:inventory.username}).from(inventory).where(and(eq(inventory.workspaceId,inbox.workspaceId),eq(inventory.identityId,inbox.id),eq(inventory.serviceKey,key))).for("share");
+  if(account?.login && z.email().safeParse(account.login).success)return account.login.toLowerCase();
   const matches = await db.select({ email: forwardingSources.email }).from(forwardingSources)
     .where(and(eq(forwardingSources.workspaceId, inbox.workspaceId),
       sql`${key} = any(${forwardingSources.services})`)).limit(2).for("share");
-  if (matches.length !== 1) return deny("Save a login address for this website in Forwarding first", 422);
+  if (matches.length !== 1) return deny("Save a login address for this website in Vault first", 422);
   return matches[0].email;
 }
 
@@ -311,6 +314,7 @@ export function browserRoutes(
       task: jobs.task,
       status: jobs.status,
       endedAt: jobs.endedAt,
+      target: sql<string>`case when ${jobs.email} = '' then '' else substring(${jobs.target} from '^https?://[^/]+') end`,
     }).from(jobs)
       .where(and(cloudScope(c.get("workspaceId")), isNotNull(jobs.endedAt)))
       .orderBy(desc(jobs.endedAt), jobs.id)
@@ -321,6 +325,9 @@ export function browserRoutes(
   api.get("/usage", async (c) => {
     const workspaceId = c.get("workspaceId");
     const user = c.env.session.userId;
+    const month=c.req.query("month");
+    if(month !== undefined && !validMonth(month)) return deny("Invalid usage month",400);
+    let renewal: Awaited<ReturnType<NonNullable<Billing["renewal"]>>> = null;
     let plan: CloudUsage["plan"];
     if (allowed.has(user)) plan = "complimentary";
     else if (!billing) plan = "unavailable";
@@ -329,13 +336,17 @@ export function browserRoutes(
       if (!id) plan = "unlinked";
       else {
         const active = await billing.active(id).catch(() => null);
+        if(active && billing.renewal) renewal=await billing.renewal(id).catch(()=>null);
         plan = active === null ? "unknown" : active ? "active" : "inactive";
       }
     }
-    const { credits, ...usage } = await monthlyUsage(db, workspaceId);
+    const at=month ? new Date(month+"-01T00:00:00Z") : new Date();
+    const { credits, from, until, started,succeeded,failed,cancelled,pending,sessions,modelCalls } = await monthlyUsage(db, workspaceId,at);
     const included = plan === "active" ? monthlyCloudCredits : null;
     return c.json({
-      ...usage, plan, creditsIncluded: included,
+      from,until,started,succeeded,failed,cancelled,pending,sessions,modelCalls, plan, creditsIncluded: included,
+      nextPaymentAt:renewal?.nextPaymentAt??null,cancelAtPeriodEnd:renewal?.cancelAtPeriodEnd??null,manageUrl:renewal?.manageUrl??null,
+      daily:await dailyCredits(db,workspaceId,new Date(from),new Date(until),included),
       creditsUsed: included === null ? credits : Math.min(included, credits),
       creditsRemaining: included === null ? null : Math.max(0, included - credits),
     } satisfies CloudUsage);

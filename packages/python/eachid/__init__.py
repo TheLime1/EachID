@@ -19,6 +19,13 @@ InventoryStatus = Literal["pending", "active", "suspended", "closed"]
 InventoryMethod = Literal["password", "passwordless", "sso", "unknown"]
 
 
+class _Unset:
+    """An omitted field, distinct from an explicit JSON null."""
+
+
+_UNSET = _Unset()
+
+
 class EachIDError(Exception):
     """Request failure with HTTP status, if available. Excludes request and response data."""
 
@@ -81,7 +88,7 @@ class EachID:
 
     def _request(
         self, path: str, http_method: str = "GET", body: Record | None = None, *,
-        key: str | None = None, **query: Any,
+        key: str | None = None, wait_seconds: int = 0, **query: Any,
     ) -> Any:
         token = self._token() if callable(self._token) else self._token or os.getenv("EACHID_TOKEN")
         if not token or not re.fullmatch(r"[!-~]+", token):
@@ -98,7 +105,7 @@ class EachID:
         if key is not None:
             request.add_header("Idempotency-Key", _uuid(key))
         try:
-            with self._opener.open(request, timeout=self._timeout) as response:
+            with self._opener.open(request, timeout=self._timeout + wait_seconds) as response:
                 return None if response.status == 204 else json.load(response)
         except HTTPError as error:
             with error:
@@ -149,17 +156,22 @@ class EachID:
     def inbox_preferences(self) -> Record:
         return self._request("inboxes/preferences")
 
-    def set_inbox_preferences(self, *, domain: str | None, automatic: bool) -> Record:
-        return self._request("inboxes/preferences", "PATCH", {"domain": domain, "automatic": automatic})
+    def set_inbox_preferences(self, *, automatic: bool, domain: str | None = None) -> Record:
+        """Set numbering. The legacy domain argument is ignored."""
+        return self._request("inboxes/preferences", "PATCH", {"automatic": automatic})
 
     def provision_inboxes(
         self, service: str, *, idempotency_key: str, count: int = 1,
-        domain: str | None = None, remember: bool | None = None, icon: str | None = None,
+        domain: str | None = None, reuse: bool | None = None,
+        remember: bool | None = None, icon: str | None = None,
         names: Sequence[str] | None = None, addresses: Sequence[str] | None = None,
     ) -> Record:
-        """Return results or a needs prompt. Preserve the UUID when retrying."""
+        """Reuse suitable mailboxes by default. Names, addresses or reuse=False request new ones.
+
+        Preserve the UUID when retrying. The legacy remember option is ignored.
+        """
         return self._request("inboxes/provision", "POST", _fields(
-            service=service, count=count, domain=domain, remember=remember, icon=icon,
+            service=service, count=count, domain=domain, reuse=reuse, remember=remember, icon=icon,
             names=names, addresses=addresses, idempotencyKey=_uuid(idempotency_key),
         ))
 
@@ -175,6 +187,19 @@ class EachID:
     def delete_message(self, message_id: str) -> None:
         self._request("messages/" + _uuid(message_id), "DELETE")
 
+    def wait_for_message(self, inbox: str, *, sender: str | None = None,
+                         since: str | None = None, timeout_seconds: int = 30) -> Record:
+        """Wait once for matching message metadata. Adds the wait to the HTTP timeout."""
+        if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 60:
+            raise ValueError("timeout_seconds must be an integer from 1 to 60.")
+        return self._request("messages/wait", "POST", _fields(
+            inbox=_uuid(inbox), sender=sender, since=since, timeoutSeconds=timeout_seconds,
+        ), wait_seconds=timeout_seconds)
+
+    def mark_all_as_read(self, inbox: str | None = None) -> Record:
+        """Mark every message in one mailbox as read. Omit the ID for all mailboxes."""
+        return self._request("messages/read-all", "POST", {} if inbox is None else {"inbox": _uuid(inbox)})
+
     def list_inventory(
         self, *, page: int = 1, size: int = 25, q: str | None = None, inbox: str | None = None,
         status: InventoryStatus | None = None, method: InventoryMethod | None = None,
@@ -186,27 +211,35 @@ class EachID:
                              status=status, method=method, service=service)
 
     def create_inventory_entry(self, identity_id: str, service: str, *,
-                               status: InventoryStatus, method: InventoryMethod) -> Record:
-        return self._request("inventory", "POST", {
-            "identityId": _uuid(identity_id), "service": service, "status": status, "method": method,
-        })
+                               status: InventoryStatus, method: InventoryMethod,
+                               username: str | None = None) -> Record:
+        return self._request("inventory", "POST", _fields(
+            identityId=_uuid(identity_id), service=service, status=status, method=method,
+            username=username,
+        ))
 
     def update_inventory_entry(self, entry_id: str, *,
-                               status: InventoryStatus, method: InventoryMethod) -> Record:
-        return self._request("inventory/" + _uuid(entry_id), "PATCH", {"status": status, "method": method})
+                               status: InventoryStatus, method: InventoryMethod,
+                               username: str | None | _Unset = _UNSET) -> Record:
+        """Omit username to leave it unchanged, or pass None to clear it."""
+        data: Record = {"status": status, "method": method}
+        if username is not _UNSET:
+            data["username"] = username
+        return self._request("inventory/" + _uuid(entry_id), "PATCH", data)
 
     def delete_inventory_entry(self, entry_id: str) -> Record:
         """Remove a record only when it has no linked Vault login."""
         return self._request("inventory/" + _uuid(entry_id), "DELETE")
 
     def list_vault(self, *, service: str | None = None, page: int = 1,
-                   size: int = 25, q: str | None = None) -> Record:
-        return self._request("vault", service=service, page=page, size=size, q=q)
+                   size: int = 25, q: str | None = None, standalone: bool = False) -> Record:
+        return self._request("vault", service=service, page=page, size=size, q=q,
+                             standalone=1 if standalone else None)
 
     def save_account(self, identity_id: str, service: str, *, password: str,
-                     username: str | None = None) -> Record:
+                     username: str | None = None, status: InventoryStatus | None = None) -> Record:
         return self._request("vault", "POST", _fields(identityId=_uuid(identity_id), service=service,
-                                                       username=username, password=password))
+                                                       username=username, password=password, status=status))
 
     def reveal_account(self, entry_id: str) -> Record:
         """Return a decrypted login. Never log the result."""
@@ -267,8 +300,9 @@ class EachID:
     def cloud_tasks(self, *, page: int = 1, status: Literal["all", "active", "finished"] = "all") -> Record:
         return self._request("browser/cloud", page=page, status=status)
 
-    def cloud_usage(self) -> Record:
-        return self._request("browser/usage")
+    def cloud_usage(self, month: str | None = None) -> Record:
+        """Usage for a UTC month (YYYY-MM). Defaults to the current month."""
+        return self._request("browser/usage", month=month)
 
     def notifications(self) -> Record:
         return self._request("browser/notifications")

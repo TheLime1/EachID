@@ -18,7 +18,9 @@ const members = z.object({
     }),
   ),
 });
-export type Billing = ReturnType<typeof whopBilling>;
+type Whop = ReturnType<typeof whopBilling>;
+export type Billing = Pick<Whop, "match" | "active" | "checkout"> &
+  Partial<Pick<Whop, "renewal" | "subscribers">>;
 export function whopBilling(
   key: string,
   verifiedEmail: (id: string) => Promise<string | null>,
@@ -54,7 +56,84 @@ export function whopBilling(
       });
     }
   }
+  async function memberships(userId?: string) {
+    const rows = [];
+    let after = "";
+    for (let page = 0; page < 100; page++) {
+      const params = new URLSearchParams({
+        account_id: "biz_UdLFzGa6Wnoeyp",
+        first: "100",
+      });
+      if (userId) params.set("user_id", userId);
+      if (after) params.set("after", after);
+      params.append("statuses", "active");
+      params.append("statuses", "canceling");
+      const res = await send(
+        "https://api.whop.com/api/v1/memberships?" + params,
+        {
+          headers: { Authorization: "Bearer " + key },
+          redirect: "error",
+          signal: AbortSignal.timeout(6000),
+        },
+      );
+      if (!res.ok) throw Error("Membership details unavailable");
+      const body = z
+        .object({
+          data: z.array(
+            z.object({
+              user_id: z.string().nullable(),
+              variant_id: z.string().nullable(),
+              status: z.string(),
+              current_period_end: z.iso.datetime({ offset: true }).nullish(),
+              cancel_at_period_end: z.boolean().nullish(),
+              manage_url: z.string().nullish(),
+              product_id: z.string().nullish(),
+            }),
+          ),
+          page_info: z
+            .object({
+              has_next_page: z.boolean(),
+              end_cursor: z.string().nullish(),
+            })
+            .optional(),
+        })
+        .parse(await res.json());
+      rows.push(
+        ...body.data.filter(
+          (row) =>
+            row.status === "active" &&
+            row.variant_id === plan &&
+            row.user_id &&
+            (!row.product_id || row.product_id === "prod_zFr6c4F5nFLS1") &&
+            (!userId || row.user_id === userId),
+        ),
+      );
+      if (!body.page_info?.has_next_page) return rows;
+      if (!body.page_info.end_cursor || after === body.page_info.end_cursor)
+        break;
+      after = body.page_info.end_cursor;
+    }
+    throw Error("Incomplete membership list");
+  }
   return {
+    async renewal(id: string) {
+      const rows = await memberships(id);
+      if (rows.length !== 1) return null;
+      const r = rows[0];
+      return {
+        nextPaymentAt:
+          r.cancel_at_period_end === false
+            ? (r.current_period_end ?? null)
+            : null,
+        cancelAtPeriodEnd: r.cancel_at_period_end ?? null,
+        manageUrl: r.manage_url?.startsWith("https://whop.com/billing/")
+          ? r.manage_url
+          : null,
+      };
+    },
+    async subscribers() {
+      return new Set((await memberships()).map((r) => r.user_id!));
+    },
     async active(id: string) {
       return (await lookup({ user_ids: id }))?.id === id;
     },
@@ -76,7 +155,10 @@ export function whopBilling(
   };
 }
 
-export async function linkedUser(db: Pick<Database, "select">, workspaceId: string) {
+export async function linkedUser(
+  db: Pick<Database, "select">,
+  workspaceId: string,
+) {
   const [row] = await db
     .select({ id: workspaces.whopUserId })
     .from(workspaces)

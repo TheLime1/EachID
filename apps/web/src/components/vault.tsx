@@ -11,11 +11,14 @@ import {
   Pencil,
   Trash2,
   UserRound,
+  Plus,
 } from "lucide-react";
-import { accountService } from "@eachid/contracts";
-import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
-import { AgentPicker } from "./collections";
-import { AgentTag } from "./agent-tag";
+import { Link } from "@tanstack/react-router";
+import {
+  workspaceRequest,
+  type TokenProvider,
+  type InventoryEntry,
+} from "@eachid/sdk";
 import { PasswordEditor } from "./password-review";
 import type { Identity } from "./workspace-overview";
 
@@ -25,7 +28,7 @@ export type AccountEntry = {
   label: string;
   identityId: string | null;
   createdAt: string;
-  mailbox?: Identity | null;
+  mailbox?: Pick<Identity, "email"> | null;
 };
 type Login = { username: string; password: string } | { value: string };
 type Connection = {
@@ -33,91 +36,44 @@ type Connection = {
   getToken: TokenProvider;
   refresh: () => Promise<unknown>;
 };
-type Inventory = { entries: AccountEntry[] };
 
-export function LoginFields({ api, getToken }: Omit<Connection, "refresh">) {
-  const [service, setService] = useState("");
-  const [mailbox, setMailbox] = useState<Identity>();
-  const selected = mailbox?.id ?? "";
-  const key = accountService(service)?.key;
-
-  return (
-    <>
-      <label>
-        App name or website
-        <input
-          name="service"
-          type="text"
-          placeholder="example.com"
-          maxLength={2048}
-          required
-          autoComplete="off"
-          value={service}
-          onChange={(e) => setService(e.target.value)}
-        />
-      </label>
-      {service.trim() && !key && (
-        <small role="alert">
-          Enter an app name or a website without credentials.
-        </small>
-      )}
-      <label>
-        Mailbox
-        <input type="hidden" name="identityId" value={selected} />
-        <AgentPicker
-          api={api}
-          getToken={getToken}
-          current={mailbox}
-          label="Mailbox"
-          empty="Choose a mailbox"
-          service={key}
-          onChange={setMailbox}
-        />
-        {mailbox && <small>{mailbox.email}</small>}
-      </label>
-      <label>
-        {mailbox?.isForwarding ? "Login email or username" : "Username (optional)"}
-        <input
-          name="username"
-          autoComplete="off"
-          required={mailbox?.isForwarding}
-          placeholder={mailbox?.isForwarding ? "Original login for this site" : mailbox?.email ?? "Defaults to the mailbox email"}
-          maxLength={254}
-        />
-        {mailbox?.isForwarding && (
-          <small>Use the account you sign in with. The Forward mailbox only receives mail.</small>
-        )}
-      </label>
-      <label>
-        Password
-        <input
-          name="password"
-          type="password"
-          required
-          autoComplete="new-password"
-          maxLength={8192}
-        />
-      </label>
-    </>
-  );
-}
+export const methods = {
+  password: "Password",
+  passwordless: "Passwordless",
+  sso: "Single sign-on",
+  unknown: "Unknown",
+};
+export const statuses = {
+  pending: "Pending",
+  active: "Active",
+  suspended: "Suspended",
+  closed: "Closed",
+};
+type Edit = (account: InventoryEntry, addPassword?: boolean) => void;
 
 function AccountRow({
   entry,
-  mailbox,
+  account,
   edit,
+  manage,
   api,
   getToken,
   refresh,
-}: Connection & { entry: AccountEntry; mailbox?: Identity; edit: () => void }) {
+}: Connection & {
+  entry?: AccountEntry;
+  account?: InventoryEntry;
+  edit?: Edit;
+  manage: (entry: AccountEntry) => void;
+}) {
+  const label = account?.service ?? entry?.label;
   const [login, setLogin] = useState<Login>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState<string>();
   const [confirm, setConfirm] = useState(false);
-  const path = "/v1/vault/" + entry.id;
+  const path = entry && "/v1/vault/" + entry.id;
   const generation = useRef(0);
-  const legacy = !entry.identityId;
+  const legacy = !account;
   function hide() {
     generation.current++;
     setLogin(undefined);
@@ -146,6 +102,7 @@ function AccountRow({
     return () => clearTimeout(timer);
   }, [copied]);
   async function reveal() {
+    if (!path) return;
     const current = ++generation.current;
     setError("");
     setPending(true);
@@ -160,11 +117,12 @@ function AccountRow({
     }
   }
   async function remove() {
+    if (!path) return;
     setPending(true);
     setError("");
     try {
       await workspaceRequest(api, getToken, path, "DELETE");
-      toast.success("Vault entry removed");
+      toast.success(legacy ? "Secret removed" : "Saved login removed");
       await refresh();
     } catch {
       setError("Couldn’t remove this entry. Refresh and try again.");
@@ -201,99 +159,164 @@ function AccountRow({
     );
   }
   return (
-    <article
-      className="vault-row"
-      data-revealed={!!login}
-      aria-label={entry.label}
-    >
-      <h3 title={entry.label}>{entry.label}</h3>
-      {mailbox && <AgentTag agent={mailbox} />}
-      <div className="vault-field vault-account" data-ph-no-capture>
-        <UserRound size={14} aria-hidden />
-        {username !== undefined ? (
-          <>
-            <code aria-label="Username">{username}</code>
-            {copyButton("username", username)}
-          </>
-        ) : (
-          <span>
-            {mailbox?.email ?? (legacy ? "Legacy secret" : "Linked mailbox")}
+    <article className="vault-row" data-revealed={!!login} aria-label={label}>
+      <div className="vault-service">
+        <h3 title={label}>{label}</h3>
+        {account && (
+          <span className="inventory-status" data-status={account.status}>
+            {statuses[account.status]}
           </span>
         )}
       </div>
-      <div className="vault-field vault-secret" data-ph-no-capture>
-        <KeyRound size={14} aria-hidden />
-        {secret !== undefined ? (
+      <span className="vault-method">
+        {account ? methods[account.method] : "Standalone secret"}
+      </span>
+      {account && (
+        <div className="vault-field vault-account" data-ph-no-capture>
+          <UserRound size={14} aria-hidden />
+          {username !== undefined ? (
+            <>
+              <code aria-label="Username">{username}</code>
+              {copyButton("username", username)}
+            </>
+          ) : (
+            <div>
+              {!account.hasPassword && account.username && (
+                <bdi>{account.username}</bdi>
+              )}
+              <Link
+                className="ws-link"
+                to="/workspace"
+                title={account.name}
+                search={{ view: "Messages", inbox: account.identityId }}
+              >
+                <bdi>{account.email}</bdi>
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
+      <div
+        className={
+          entry ? "vault-field vault-secret" : "vault-field vault-missing-login"
+        }
+        data-ph-no-capture
+      >
+        {entry ? (
           <>
-            <code aria-label={legacy ? "Secret" : "Password"}>{secret}</code>
-            {copyButton(legacy ? "secret" : "password", secret)}
+            <KeyRound size={14} aria-hidden />
+            {secret !== undefined ? (
+              <>
+                <code aria-label={legacy ? "Secret" : "Password"}>
+                  {secret}
+                </code>
+                {copyButton(legacy ? "secret" : "password", secret)}
+              </>
+            ) : (
+              <span className="vault-mask" aria-label={legacy ? "Secret saved" : "Password saved"}>
+                ••••••••
+              </span>
+            )}
           </>
         ) : (
-          <span className="vault-mask" aria-hidden>
-            ••••••••
-          </span>
+          account &&
+          !account.hasPassword && (
+            <button
+              type="button"
+              className="vault-add-password"
+              aria-label={"Add password for " + account.service}
+              onClick={() => edit?.(account, true)}
+            >
+              <Plus size={13} /> Add password
+            </button>
+          )
         )}
       </div>
       {!confirm && (
         <div className="vault-actions">
-          <button
-            type="button"
-            className="vault-eye"
-            onClick={login ? hide : reveal}
-            disabled={pending}
-            aria-label={pending ? "Loading…" : toggleLabel}
-            aria-expanded={!!login}
-            title={
-              login ? "Hide now · Auto-hides after 30 seconds" : toggleLabel
-            }
-          >
-            {pending ? (
-              <LoaderCircle size={16} />
-            ) : login ? (
-              <>
-                <EyeOff size={16} />
-                <svg className="vault-timer" viewBox="0 0 32 32" aria-hidden>
-                  <circle cx="16" cy="16" r="14" pathLength="1" />
-                </svg>
-                <span className="sr-only">
-                  Hides automatically after 30 seconds.
-                </span>
-              </>
-            ) : (
-              <Eye size={17} />
-            )}
-          </button>
-          {!legacy && (
+          {entry && (
+            <button
+              type="button"
+              className="vault-eye"
+              onClick={login ? hide : reveal}
+              disabled={pending}
+              aria-label={pending ? "Loading…" : toggleLabel}
+              aria-expanded={!!login}
+              title={
+                login ? "Hide now · Auto-hides after 30 seconds" : toggleLabel
+              }
+            >
+              {pending ? (
+                <LoaderCircle size={16} />
+              ) : login ? (
+                <>
+                  <EyeOff size={16} />
+                  <svg className="vault-timer" viewBox="0 0 32 32" aria-hidden>
+                    <circle cx="16" cy="16" r="14" pathLength="1" />
+                  </svg>
+                  <span className="sr-only">
+                    Hides automatically after 30 seconds.
+                  </span>
+                </>
+              ) : (
+                <Eye size={17} />
+              )}
+            </button>
+          )}
+          {entry && account && (
             <button
               type="button"
               disabled={pending}
-              aria-label={"Manage password for " + entry.label}
+              aria-label={"Manage password for " + label}
               title="Manage password"
-              onClick={() => { hide(); edit(); }}
+              onClick={() => {
+                hide();
+                manage(entry);
+              }}
+            >
+              <KeyRound size={15} />
+            </button>
+          )}
+          {account && (
+            <button
+              type="button"
+              disabled={pending}
+              aria-label={"Edit " + account.service + " for " + account.email}
+              title="Edit account"
+              onClick={() => {
+                hide();
+                edit?.(account);
+              }}
             >
               <Pencil size={15} />
             </button>
           )}
-          <button
-            type="button"
-            className="vault-remove"
-            disabled={pending}
-            aria-label={"Remove " + entry.label + " from Vault"}
-            title="Remove from Vault"
-            onClick={() => {
-              hide();
-              setError("");
-              setConfirm(true);
-            }}
-          >
-            <Trash2 size={15} />
-          </button>
+          {entry && (
+            <button
+              type="button"
+              className="vault-remove"
+              disabled={pending}
+              aria-label={
+                "Remove " + label + (legacy ? " from Vault" : " login")
+              }
+              title={legacy ? "Remove secret" : "Remove saved login"}
+              onClick={() => {
+                hide();
+                setError("");
+                setConfirm(true);
+              }}
+            >
+              <Trash2 size={15} />
+            </button>
+          )}
         </div>
       )}
       {confirm && (
         <div className="vault-confirm">
           <span>
-            Permanently remove this {legacy ? "secret" : "login"} from Vault?
+            {legacy
+              ? "Permanently remove this secret from Vault?"
+              : "Permanently remove this saved login? Your account record and mailbox will stay."}
           </span>
           <button disabled={pending} onClick={() => setConfirm(false)}>
             Cancel
@@ -308,33 +331,63 @@ function AccountRow({
   );
 }
 
-export function VaultList({ entries, ...connection }: Inventory & Connection) {
+type Rows =
+  | { accounts: InventoryEntry[]; edit: Edit; secrets?: never }
+  | { secrets: AccountEntry[]; accounts?: never; edit?: never };
+
+export function VaultList({
+  accounts,
+  secrets,
+  edit,
+  ...connection
+}: Rows & Connection) {
   const [editing, setEditing] = useState<AccountEntry>();
   return (
     <>
       <div className="vault-columns" aria-hidden>
-        <span>Service</span>
-        <span>Mailbox</span>
-        <span>Login</span>
-        <span>Password</span>
+        <span>{accounts ? "Service" : "Label"}</span>
+        <span>{accounts ? "Sign-in" : "Type"}</span>
+        <span>{accounts ? "Login" : ""}</span>
+        <span>{accounts ? "Password" : "Secret"}</span>
       </div>
-      {entries.map((entry) => (
+      {accounts?.map((account) => (
         <AccountRow
-          key={entry.id + ":" + entry.revision}
-          entry={entry}
-          edit={() => setEditing(entry)}
-          mailbox={entry.mailbox ?? undefined}
+          key={[account.id, account.vaultId, account.revision].join(":")}
+          account={account}
+          edit={edit}
+          entry={
+            account.vaultId && account.revision != null
+              ? {
+                  id: account.vaultId,
+                  revision: account.revision,
+                  label: account.service,
+                  identityId: account.identityId,
+                  createdAt: account.createdAt,
+                  mailbox: { email: account.email },
+                }
+              : undefined
+          }
+          manage={setEditing}
           {...connection}
         />
       ))}
-      {editing && createPortal(
-        <PasswordEditor
-          entry={editing}
-          close={() => setEditing(undefined)}
-          refresh={connection.refresh}
-        />,
-        document.querySelector(".ws-content") ?? document.body,
-      )}
+      {secrets?.map((entry) => (
+        <AccountRow
+          key={entry.id + ":" + entry.revision}
+          entry={entry}
+          manage={setEditing}
+          {...connection}
+        />
+      ))}
+      {editing &&
+        createPortal(
+          <PasswordEditor
+            entry={editing}
+            close={() => setEditing(undefined)}
+            refresh={connection.refresh}
+          />,
+          document.querySelector(".ws-content") ?? document.body,
+        )}
     </>
   );
 }

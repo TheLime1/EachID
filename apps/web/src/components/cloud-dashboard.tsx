@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
   Bell,
+  ChartColumn,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -18,17 +19,14 @@ import { Popover } from "radix-ui";
 import { toast } from "sonner";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
 import {
-  cost,
-  credits,
   monthlyCloudCredits,
   type CloudNotice,
   type CloudSummary,
   type CloudUsage,
 } from "@eachid/contracts/browser";
-import { titles } from "./task-review";
+import { SiteLink, creditLabel, taskName, titles } from "./task-review";
 
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
-const money = (value: number) => "$" + value.toFixed(6);
 const dateTime = (value: string) =>
   new Date(value).toLocaleString(undefined, {
     dateStyle: "medium",
@@ -148,12 +146,22 @@ export function CloudNav() {
       <Link
         className="secondary cloud-billing-link"
         to="/workspace"
-        search={{ view: "Overview", plan: "cloud" }}
-        title="Billing and usage"
-        aria-label="Billing and usage"
+        search={{ view: "Billing" }}
+        title="Billing"
+        aria-label="Billing"
       >
         <CreditCard size={16} />
-        <span>Billing & usage</span>
+        <span>Billing</span>
+      </Link>
+      <Link
+        className="secondary cloud-billing-link"
+        to="/workspace"
+        search={{ view: "Usage" }}
+        title="Usage"
+        aria-label="Usage"
+      >
+        <ChartColumn size={16} />
+        <span>Usage</span>
       </Link>
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger
@@ -178,30 +186,6 @@ export function CloudNav() {
                 <X size={17} />
               </Popover.Close>
             </div>
-            {notices.error && (
-              <p role="alert">Couldn’t refresh notifications.</p>
-            )}
-            {notices.isPending && <p role="status">Loading notifications…</p>}
-            {notices.data?.items.length === 0 && <p>No finished tasks yet.</p>}
-            {notices.data?.items.map((n) => (
-              <Link
-                key={n.id}
-                to="/workspace"
-                search={review(n.id)}
-                data-unread={!!n.endedAt && n.endedAt > seen}
-                onClick={() => setOpen(false)}
-              >
-                {n.status === "success" ? (
-                  <CheckCircle2 size={16} />
-                ) : (
-                  <CircleX size={16} />
-                )}
-                <span>
-                  {titles[n.task]} · {statusLabel[n.status]}
-                  {n.endedAt && <small>{dateTime(n.endedAt)}</small>}
-                </span>
-              </Link>
-            ))}
             <div className="cloud-alert-actions">
               <button
                 disabled={!unread}
@@ -221,6 +205,30 @@ export function CloudNav() {
             {supported && (
               <small>Desktop alerts work while this workspace is open.</small>
             )}
+            {notices.error && (
+              <p role="alert">Couldn’t refresh notifications.</p>
+            )}
+            {notices.isPending && <p role="status">Loading notifications…</p>}
+            {notices.data?.items.length === 0 && <p>No finished tasks yet.</p>}
+            {notices.data?.items.map((n) => (
+              <Link
+                key={n.id}
+                to="/workspace"
+                search={review(n.id)}
+                data-unread={!!n.endedAt && n.endedAt > seen}
+                onClick={() => setOpen(false)}
+              >
+                {n.status === "success" ? (
+                  <CheckCircle2 size={16} />
+                ) : (
+                  <CircleX size={16} />
+                )}
+                <span>
+                  {taskName(n)} · {statusLabel[n.status]}
+                  {n.endedAt && <small>{dateTime(n.endedAt)}</small>}
+                </span>
+              </Link>
+            ))}
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
@@ -314,21 +322,12 @@ export function CloudDashboard() {
             )}
           </div>
         )}
-        {data?.items.map((job) => {
-          const bill = cost(job.meter);
-          return (
-            <Link
-              to="/workspace"
-              search={review(job.id)}
-              key={job.id}
-              className="cloud-task"
-              data-status={job.status}
-            >
+        {data?.items.map((job) => (
+          <article key={job.id} className="cloud-task" data-status={job.status}>
+            <SiteLink job={job} />
+            <Link to="/workspace" search={review(job.id)} className="cloud-review">
               <div>
-                <strong>{titles[job.task]}</strong>
-                {job.target && job.task !== "benchmark" && (
-                  <span> · {new URL(job.target).hostname}</span>
-                )}
+                <strong>{taskName(job)}</strong>
                 <small>{job.email || "Deleted mailbox"}</small>
               </div>
               <div>
@@ -339,20 +338,15 @@ export function CloudDashboard() {
                     : (job.reason ?? dateTime(job.createdAt))}
                 </small>
               </div>
-              <div className="cloud-cost">
-                {job.startedAt ? credits(job.meter) + " credits" : "—"}
-                <small>
-                  {bill.pending
-                    ? "Pending"
-                    : job.startedAt
-                      ? money(bill.total)
-                      : "No usage"}
-                </small>
+              <div className="cloud-credits">
+                {job.startedAt ? creditLabel(job.credits) : "—"}
+                {job.pendingCredits && <small>Pending</small>}
+                {job.creditsWaived && <small>Waived</small>}
               </div>
               <ChevronRight size={17} />
             </Link>
-          );
-        })}
+          </article>
+        ))}
         {data && data.total > data.size && (
           <div className="cloud-pages">
             <button
@@ -392,13 +386,21 @@ const planNames: Record<CloudUsage["plan"], string> = {
   unknown: "Couldn’t verify subscription",
 };
 
+function useCloudUsage(month = "") {
+  const { getToken } = useAuth();
+  return useQuery({
+    queryKey: ["cloud", "usage", month],
+    queryFn: () =>
+      workspaceRequest<CloudUsage>(
+        api, getToken, "/v1/browser/usage", "GET", undefined,
+        month ? new URLSearchParams({ month }) : undefined,
+      ),
+  });
+}
+
 export function BillingDashboard() {
   const { getToken } = useAuth();
-  const usage = useQuery({
-    queryKey: ["cloud", "usage"],
-    queryFn: () =>
-      workspaceRequest<CloudUsage>(api, getToken, "/v1/browser/usage"),
-  });
+  const usage = useCloudUsage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [checkout, setCheckout] = useState<string>();
@@ -415,172 +417,236 @@ export function BillingDashboard() {
       if (status.active) toast.success("Cloud is active");
       await usage.refetch();
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Could not check your subscription.",
-      );
+      setError(e instanceof Error ? e.message : "Could not check your subscription.");
     } finally {
       setBusy(false);
     }
   }
   const data = usage.data;
   return (
-    <div className="ws-panel cloud-billing">
+    <main className="ws-panel cloud-billing">
       <div className="ws-page-heading">
-        <h1>Billing & usage</h1>
-        <Link className="secondary" to="/workspace" search={{ view: "Cloud" }}>
-          Cloud tasks <ChevronRight size={15} />
+        <h1>Billing</h1>
+        <Link className="secondary" to="/workspace" search={{ view: "Usage" }}>
+          View usage <ChevronRight size={15} />
         </Link>
       </div>
       {usage.error && <p role="alert">{usage.error.message}</p>}
       {usage.isPending && <p role="status">Loading your plan…</p>}
       {data && (
-        <div className="billing-grid">
-          <section
-            className="ws-card cloud-plan"
-            aria-label="Cloud subscription"
-          >
-            <div className="ws-card-heading">
-              <h2>{planNames[data.plan]}</h2>
-              <CreditCard size={18} />
-            </div>
-            {data.plan === "complimentary" ? (
-              <p>Cloud is included with your account.</p>
-            ) : data.plan === "unavailable" ? (
-              <p>
-                Checkout is temporarily unavailable. You can still review past
-                usage.
-              </p>
-            ) : (
-              <>
-                <p>EachID Cloud · $9 / month · {monthlyCloudCredits} credits</p>
-                {data.plan === "unlinked" ? (
-                  <p>
-                    Use your verified EachID email on Whop. Check your
-                    subscription after checkout to activate Cloud.
-                  </p>
-                ) : (
+        <section className="ws-card cloud-plan" aria-label="Cloud subscription">
+          <div className="ws-card-heading">
+            <h2>{planNames[data.plan]}</h2>
+            <CreditCard size={18} />
+          </div>
+          {data.plan === "complimentary" ? (
+            <p>Cloud is included with your account.</p>
+          ) : data.plan === "unavailable" ? (
+            <p>Checkout is temporarily unavailable. You can still review your usage.</p>
+          ) : (
+            <>
+              <div className="billing-price">
+                <strong>$9</strong> / month
+              </div>
+              <p>EachID Cloud includes {monthlyCloudCredits} credits per UTC calendar month.</p>
+              {data.plan === "unlinked" ? (
+                <p>
+                  Use your verified EachID email on Whop. Check your
+                  subscription after checkout to activate Cloud.
+                </p>
+              ) : (
+                <>
+                  {data.plan === "active" && (
+                    <p>
+                      {data.cancelAtPeriodEnd
+                        ? "Renewal is off. Your access continues until the end of the current period."
+                        : data.nextPaymentAt
+                          ? "Next payment on " + dateTime(data.nextPaymentAt)
+                          : "Check your next payment date on Whop."}
+                    </p>
+                  )}
                   <a
                     className="ws-link"
-                    href="https://whop.com/orders/"
+                    href={data.manageUrl ?? "https://whop.com/orders/"}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     Manage on Whop <ArrowUpRight size={15} />
                   </a>
-                )}
-                {checkout && data.plan === "unlinked" && (
-                  <p role="status">
-                    No active subscription found. If you just paid, check again
-                    before subscribing.
-                  </p>
-                )}
-                {error && <p role="alert">{error}</p>}
-                <div className="cloud-plan-actions">
-                  {checkout && data.plan === "unlinked" && !busy && (
-                    <a
-                      className="primary"
-                      href={checkout}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Subscribe on Whop <ArrowUpRight size={15} />
-                    </a>
-                  )}
-                  <button
-                    className={checkout ? "secondary" : "primary"}
-                    onClick={check}
-                    disabled={busy}
-                  >
-                    {busy
-                      ? "Checking…"
-                      : checkout
-                        ? "Check again"
-                        : "Check subscription"}
-                  </button>
-                </div>
-              </>
-            )}
-          </section>
-          <section className="ws-card" aria-label="Monthly Cloud usage">
-            <div className="ws-card-heading">
-              <h2>
-                {new Date(data.from).toLocaleString(undefined, {
-                  month: "long",
-                  year: "numeric",
-                  timeZone: "UTC",
-                })}{" "}
-                usage
-              </h2>
-              <button
-                className="secondary"
-                onClick={() => void usage.refetch()}
-                disabled={usage.isFetching}
-              >
-                <RefreshCw size={14} /> Refresh
-              </button>
-            </div>
-            {data.creditsIncluded != null && data.creditsRemaining != null ? (
-              <div className="cloud-balance">
-                <strong>{data.creditsRemaining} credits left</strong>
-                <span>
-                  {data.creditsUsed} / {data.creditsIncluded} used
-                </span>
-                <progress
-                  aria-label="Monthly credits used"
-                  max={data.creditsIncluded}
-                  value={data.creditsUsed}
-                />
-                <small>
-                  Resets{" "}
-                  {new Date(data.until).toLocaleDateString(undefined, {
-                    month: "long",
-                    day: "numeric",
-                    timeZone: "UTC",
-                  })}{" "}
-                  at 00:00 UTC. No automatic overages.
-                </small>
-              </div>
-            ) : (
-              data.started > 0 && (
-                <p>
-                  {data.creditsUsed} credits of usage
-                  {data.plan === "complimentary" && " · No monthly limit"}
+                </>
+              )}
+              {checkout && data.plan === "unlinked" && (
+                <p role="status">
+                  No active subscription found. If you just paid, check again before subscribing.
                 </p>
-              )
-            )}
-            <div className="billing-total">
-              <strong>{money(data.total)}</strong>
-              <small>
-                {data.pending ? "Charges pending" : "Recorded spend"}
-              </small>
+              )}
+              {error && <p role="alert">{error}</p>}
+              <div className="cloud-plan-actions">
+                {checkout && data.plan === "unlinked" && !busy && (
+                  <a
+                    className="primary"
+                    href={checkout}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Subscribe on Whop <ArrowUpRight size={15} />
+                  </a>
+                )}
+                <button
+                  className={checkout ? "secondary" : "primary"}
+                  onClick={check}
+                  disabled={busy}
+                >
+                  {busy ? "Checking…" : checkout ? "Check again" : "Check subscription"}
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </main>
+  );
+}
+
+const utcDay = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+const monthKey = (date: Date) => date.toISOString().slice(0, 7);
+function offsetMonth(month: string, offset: number) {
+  const date = new Date(month + "-01T00:00:00Z");
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return monthKey(date);
+}
+
+function DailyCredits({ data }: { data: CloudUsage }) {
+  const byDay = new Map(data.daily.map(({ date, credits }) => [date, credits]));
+  const count = Math.round((Date.parse(data.until) - Date.parse(data.from)) / 86_400_000);
+  const days = Array.from({ length: count }, (_, index) => {
+    const date = data.from.slice(0, 8) + String(index + 1).padStart(2, "0");
+    return { date, credits: byDay.get(date) ?? 0 };
+  });
+  const peak = Math.max(1, ...days.map((d) => d.credits));
+  const [selected, setSelected] = useState(() =>
+    days.reduce((last, d, index) => d.credits > 0 ? index : last, 0),
+  );
+  const selectedDay = days[selected];
+  const label = ({ date, credits }: (typeof days)[number]) =>
+    utcDay(date) + " · " + creditLabel(credits);
+  return (
+    <figure className="credit-chart" aria-label="Daily credit usage">
+      <figcaption>
+        Daily credits <span aria-live="polite">{label(selectedDay)}</span>
+      </figcaption>
+      <div className="credit-bars">
+        {days.map((day, index) => (
+          <button
+            key={day.date}
+            type="button"
+            aria-label={label(day)}
+            aria-pressed={selected === index}
+            tabIndex={selected === index ? 0 : -1}
+            onClick={() => setSelected(index)}
+            onFocus={() => setSelected(index)}
+            onPointerEnter={() => setSelected(index)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+              event.preventDefault();
+              const next = index + (event.key === "ArrowRight" ? 1 : -1);
+              event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
+            }}
+          >
+            <span style={{ height: (day.credits / peak) * 100 + "%" }} />
+            {(index === 0 || (index + 1) % 7 === 0) && <small>{index + 1}</small>}
+          </button>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
+export function UsageDashboard() {
+  const [month, setMonth] = useState("");
+  const usage = useCloudUsage(month);
+  const data = usage.data;
+  const current = monthKey(new Date());
+  const period = month || data?.from.slice(0, 7) || current;
+  const historical = period < current;
+  return (
+    <main className="ws-panel cloud-usage">
+      <div className="ws-page-heading">
+        <h1>Usage</h1>
+        <button
+          className="secondary"
+          onClick={() => void usage.refetch()}
+          disabled={usage.isFetching}
+        >
+          <RefreshCw size={14} /> Refresh
+        </button>
+      </div>
+      <section className="ws-card" aria-label="Monthly Cloud usage">
+        <div className="ws-card-heading">
+          <h2>
+            {new Date(period + "-01T00:00:00Z").toLocaleString(undefined, {
+              month: "long", year: "numeric", timeZone: "UTC",
+            })}
+          </h2>
+          <div className="cloud-month" role="group" aria-label="Usage month">
+            <button
+              className="secondary"
+              aria-label="Previous month"
+              disabled={period <= "2020-01"}
+              onClick={() => setMonth(offsetMonth(period, -1))}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              className="secondary"
+              aria-label="Next month"
+              disabled={!historical}
+              onClick={() => {
+                const next = offsetMonth(period, 1);
+                setMonth(next >= current ? "" : next);
+              }}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+        {usage.error && <p role="alert">{usage.error.message}</p>}
+        {usage.isPending && <p role="status">Loading Cloud usage…</p>}
+        {data && (
+          <>
+            <div className="cloud-balance">
+              {!historical && data.creditsIncluded != null && data.creditsRemaining != null ? (
+                <>
+                  <strong>{creditLabel(data.creditsRemaining)} left</strong>
+                  <span>{data.creditsUsed} / {data.creditsIncluded} used</span>
+                  <progress
+                    aria-label="Monthly credits used"
+                    max={data.creditsIncluded}
+                    value={data.creditsUsed}
+                  />
+                  <small>Resets {utcDay(data.until)} at 00:00 UTC. No automatic overages.</small>
+                </>
+              ) : (
+                <>
+                  <strong>{creditLabel(data.creditsUsed)} used</strong>
+                  {!historical && data.plan === "complimentary" && <span>No monthly limit</span>}
+                </>
+              )}
+              {data.pending && <small role="status">Credits pending</small>}
             </div>
+            <DailyCredits key={data.from} data={data} />
             <p>
               {data.started} tasks started · {data.succeeded} succeeded ·{" "}
               {data.failed} failed · {data.cancelled} cancelled
             </p>
-            <dl>
-              <div>
-                <dt>Model · {data.modelCalls} calls</dt>
-                <dd>{money(data.model)}</dd>
-              </div>
-              <div>
-                <dt>Browser · {data.sessions} sessions</dt>
-                <dd>{money(data.browser)}</dd>
-              </div>
-              <div>
-                <dt>Proxy · {data.proxyMb.toFixed(2)} MB</dt>
-                <dd>{money(data.proxy)}</dd>
-              </div>
-            </dl>
-            <p>
-              Each started task uses one credit per $0.01 of estimated provider
-              costs, rounded up once. Site failures and cancellations count
-              toward usage. Waiting and infrastructure failures cost no credits.
-              Pending totals may change.
-            </p>
-          </section>
-        </div>
-      )}
-    </div>
+          </>
+        )}
+      </section>
+      <p className="bm-note">
+        Days start at 00:00 UTC. Site failures and cancellations count toward
+        usage. Waiting and infrastructure failures use no credits. Pending totals may change.
+      </p>
+    </main>
   );
 }

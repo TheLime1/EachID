@@ -42,6 +42,52 @@ test("SDK refreshes tokens, preserves retry keys and only edits labels", async (
     server.stop(true);
   }
 });
+test("mailbox reuse, message waits and read receipts, standalone Vault and monthly usage", async () => {
+  const inbox = crypto.randomUUID();
+  const idempotencyKey = crypto.randomUUID();
+  const since = "2026-12-01T00:00:00.000Z";
+  const calls: unknown[] = [];
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (req) => {
+      const url = new URL(req.url);
+      const raw = await req.text();
+      calls.push([req.method, url.pathname + url.search, raw ? JSON.parse(raw) : null]);
+      if (url.pathname.endsWith("/wait"))
+        return Response.json({ timedOut: true, message: null });
+      return Response.json({ updated: 3 });
+    },
+  });
+  try {
+    const api = new EachID("fixture", server.url.origin);
+    await api.setInboxPreferences({ automatic: true });
+    const input = { service: "demo.test", idempotencyKey, reuse: false };
+    await api.provisionInboxes(input);
+    const wait = { sender: "demo.test", since, timeoutSeconds: 60 };
+    expect(await api.waitForMessage(inbox, wait)).toEqual({ timedOut: true, message: null });
+    expect(await api.markAllAsRead(inbox)).toEqual({ updated: 3 });
+    await api.markAllAsRead();
+    await api.listVault({ standalone: true });
+    const login = { service: "demo.test", identityId: inbox, password: "fixture", status: "pending" } as const;
+    await api.saveAccount(login);
+    await api.cloudUsage("2026-12");
+    expect(calls).toEqual([
+      ["PATCH", "/v1/inboxes/preferences", { automatic: true }],
+      ["POST", "/v1/inboxes/provision", input],
+      ["POST", "/v1/messages/wait", { inbox, ...wait }],
+      ["POST", "/v1/messages/read-all", { inbox }],
+      ["POST", "/v1/messages/read-all", {}],
+      ["GET", "/v1/vault?page=1&standalone=1", null],
+      ["POST", "/v1/vault", login],
+      ["GET", "/v1/browser/usage?month=2026-12", null],
+    ]);
+    expect(() => api.markAllAsRead("")).toThrow();
+    expect(() => api.waitForMessage(inbox, { timeoutSeconds: 61 })).toThrow();
+  } finally {
+    server.stop(true);
+  }
+});
 test("inventory sends only metadata and reports a linked Vault login conflict", async () => {
   const id = crypto.randomUUID();
   const identityId = crypto.randomUUID();
@@ -74,17 +120,17 @@ test("inventory sends only metadata and reports a linked Vault login conflict", 
   });
   try {
     const api = new EachID("fixture", server.url.origin);
-    const input = { ...criteria, identityId, password: "excluded" };
+    const input = { ...criteria, identityId, password: "excluded", username: "agent" };
     await api.listInventory(input);
     await api.createInventoryEntry(input);
-    await api.updateInventoryEntry(id, { ...input, status: "active" });
+    await api.updateInventoryEntry(id, { ...input, username: null, status: "active" });
     await expect(api.deleteInventoryEntry(id)).rejects.toMatchObject({ status: 409 });
     expect(await api.deleteInventoryEntry(id)).toEqual({ id });
     const path = "/v1/inventory";
     expect(calls).toEqual([
       ["GET", path, { ...criteria, page: "2", size: "5" }, null],
-      ["POST", path, {}, { identityId, service: "example.org", method: "sso", status: "pending" }],
-      ["PATCH", path + "/" + id, {}, { method: "sso", status: "active" }],
+      ["POST", path, {}, { identityId, service: "example.org", method: "sso", status: "pending", username: "agent" }],
+      ["PATCH", path + "/" + id, {}, { method: "sso", status: "active", username: null }],
       ["DELETE", path + "/" + id, {}, null],
       ["DELETE", path + "/" + id, {}, null],
     ]);

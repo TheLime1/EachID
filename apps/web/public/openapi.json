@@ -569,6 +569,9 @@
             "writeOnly": true,
             "minLength": 1,
             "maxLength": 8192
+          },
+          "status": {
+            "$ref": "#/components/schemas/InventoryStatus"
           }
         },
         "example": {
@@ -797,123 +800,6 @@
           "receivedAt"
         ]
       },
-      "BrowserMeter": {
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "string"
-          },
-          "calls": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "phase": {
-                  "type": "string",
-                  "enum": [
-                    "signup",
-                    "verify",
-                    "logout",
-                    "signin",
-                    "complete"
-                  ]
-                },
-                "input": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "cached": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "writes": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "output": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "reasoning": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "usd": {
-                  "type": "number",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "phase",
-                "input",
-                "cached",
-                "writes",
-                "output",
-                "reasoning",
-                "usd"
-              ]
-            }
-          },
-          "sessions": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "phase": {
-                  "type": "string",
-                  "enum": [
-                    "signup",
-                    "verify",
-                    "logout",
-                    "signin",
-                    "complete"
-                  ]
-                },
-                "browser": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "proxy": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "mb": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "pending": {
-                  "type": "boolean"
-                },
-                "stopped": {
-                  "type": "boolean"
-                },
-                "reconciled": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "phase",
-                "browser",
-                "proxy",
-                "mb",
-                "pending"
-              ]
-            }
-          },
-          "incomplete": {
-            "type": "boolean"
-          },
-          "creditsWaived": {
-            "type": "boolean",
-            "description": "True when an infrastructure failure waived the task credits. Estimated provider spend remains visible."
-          }
-        },
-        "required": [
-          "version",
-          "calls",
-          "sessions"
-        ]
-      },
       "BrowserRun": {
         "type": "object",
         "properties": {
@@ -1012,9 +898,6 @@
               "minimum": 0
             }
           },
-          "meter": {
-            "$ref": "#/components/schemas/BrowserMeter"
-          },
           "url": {
             "type": "string",
             "format": "uri",
@@ -1023,7 +906,15 @@
           "credits": {
             "type": "integer",
             "minimum": 0,
-            "description": "Estimated credits for this task before the monthly account cap. May change while costs are pending."
+            "description": "Credits used by this task before any monthly cap. The amount may change while pending."
+          },
+          "pendingCredits": {
+            "type": "boolean",
+            "description": "True while the credit total may still change."
+          },
+          "creditsWaived": {
+            "type": "boolean",
+            "description": "True if an infrastructure failure waived the credits for this task."
           }
         },
         "required": [
@@ -1042,8 +933,9 @@
           "startedAt",
           "endedAt",
           "timings",
-          "meter",
-          "credits"
+          "credits",
+          "pendingCredits",
+          "creditsWaived"
         ]
       },
       "CloudUsage": {
@@ -1051,11 +943,13 @@
         "properties": {
           "from": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "First instant of the selected month in UTC, inclusive."
           },
           "until": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "First instant of the following month in UTC, exclusive."
           },
           "plan": {
             "type": "string",
@@ -1092,26 +986,6 @@
             "type": "integer",
             "minimum": 0
           },
-          "proxyMb": {
-            "type": "number",
-            "minimum": 0
-          },
-          "model": {
-            "type": "number",
-            "minimum": 0
-          },
-          "browser": {
-            "type": "number",
-            "minimum": 0
-          },
-          "proxy": {
-            "type": "number",
-            "minimum": 0
-          },
-          "total": {
-            "type": "number",
-            "minimum": 0
-          },
           "pending": {
             "type": "boolean"
           },
@@ -1134,7 +1008,51 @@
               "null"
             ],
             "minimum": 0,
-            "description": "Unused paid credits through the end of this UTC month, or null when there is no paid allowance."
+            "description": "Unused credits in the selected month under the current plan, or null if no paid allowance applies."
+          },
+          "daily": {
+            "type": "array",
+            "description": "Daily credits by UTC start date. Dates without tasks are omitted.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "credits": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "date",
+                "credits"
+              ]
+            }
+          },
+          "nextPaymentAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Next scheduled payment, if available."
+          },
+          "cancelAtPeriodEnd": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True if renewal is off. Null when the renewal status is unavailable."
+          },
+          "manageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Whop subscription management link, if available."
           }
         },
         "required": [
@@ -1147,25 +1065,23 @@
           "cancelled",
           "sessions",
           "modelCalls",
-          "proxyMb",
-          "model",
-          "browser",
-          "proxy",
-          "total",
           "pending",
           "creditsIncluded",
           "creditsUsed",
-          "creditsRemaining"
+          "creditsRemaining",
+          "daily",
+          "nextPaymentAt",
+          "cancelAtPeriodEnd",
+          "manageUrl"
         ]
       },
       "InboxPreferences": {
         "type": "object",
         "properties": {
           "domain": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "null",
+            "deprecated": true,
+            "description": "Always null. A domain selection applies only to the current provisioning request."
           },
           "domains": {
             "type": "array",
@@ -1174,7 +1090,8 @@
             }
           },
           "automatic": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Automatically number new mailboxes if no names or addresses are supplied."
           },
           "prefix": {
             "type": [
@@ -1250,6 +1167,34 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "isForwarding": {
+            "type": "boolean"
+          },
+          "vaultId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Linked password record ID, or null if no password is saved."
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Revision of the linked password record, or null when absent."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 254,
+            "description": "Optional username saved as account metadata. Keep passwords and secret values out of this field."
           }
         },
         "required": [
@@ -1262,7 +1207,11 @@
           "method",
           "hasPassword",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "isForwarding",
+          "vaultId",
+          "revision",
+          "username"
         ],
         "additionalProperties": false
       }
@@ -2469,6 +2418,215 @@
         "description": "Returns up to 200 matching message headers, newest first. All supplied filters apply together."
       }
     },
+    "/v1/messages/read-all": {
+      "post": {
+        "operationId": "markMessagesRead",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Mark all messages as read",
+        "description": "Send an empty JSON object for all mailboxes in this workspace. Supply a mailbox ID to mark only that mailbox. Messages already marked as read are skipped.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inbox": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Number of previously unread messages marked as read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "updated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The mailbox is unavailable in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
+          }
+        }
+      }
+    },
+    "/v1/messages/wait": {
+      "post": {
+        "operationId": "waitForEmail",
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Wait for new mail in a mailbox",
+        "description": "Return the first matching arrival without reading its body or changing its read state. A timeout returns a successful response with timedOut set to true and message set to null.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "inbox": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "sender": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "description": "Case-insensitive exact sender email address or sender domain.",
+                    "anyOf": [
+                      {
+                        "format": "email"
+                      },
+                      {
+                        "format": "hostname"
+                      }
+                    ]
+                  },
+                  "timeoutSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60,
+                    "default": 30
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Inclusive arrival time within the last hour, with a UTC offset. Defaults to the start of this request."
+                  }
+                },
+                "required": [
+                  "inbox"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matching message metadata or timeout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "timedOut": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "sender": {
+                              "type": "string"
+                            },
+                            "receivedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "sender",
+                            "receivedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "timedOut",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "The mailbox is unavailable in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many active waits. Retry after an existing wait finishes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
+          }
+        }
+      }
+    },
     "/v1/messages/{id}": {
       "parameters": [
         {
@@ -2680,6 +2838,15 @@
               "type": "string",
               "maxLength": 254
             }
+          },
+          {
+            "name": "standalone",
+            "in": "query",
+            "description": "Set to 1 to list only secrets without a mailbox.",
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
           }
         ]
       },
@@ -2727,6 +2894,16 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedContent"
+          },
+          "422": {
+            "description": "The Forward mailbox requires the original login as username.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/ServiceError"
@@ -3242,7 +3419,7 @@
     },
     "/v1/inboxes/preferences": {
       "get": {
-        "summary": "List eligible domains and inbox preferences",
+        "summary": "List eligible domains and automatic mailbox naming settings",
         "tags": [
           "Agents"
         ],
@@ -3266,16 +3443,13 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
-          "422": {
-            "description": "Choose an active domain."
-          },
           "500": {
             "$ref": "#/components/responses/ServiceError"
           }
         }
       },
       "patch": {
-        "summary": "Set the default domain and automatic naming",
+        "summary": "Set automatic mailbox naming",
         "tags": [
           "Agents"
         ],
@@ -3290,14 +3464,16 @@
                     "type": [
                       "string",
                       "null"
-                    ]
+                    ],
+                    "maxLength": 253,
+                    "deprecated": true,
+                    "description": "Accepted for older clients and ignored. Supply a domain when provisioning instead."
                   },
                   "automatic": {
                     "type": "boolean"
                   }
                 },
                 "required": [
-                  "domain",
                   "automatic"
                 ],
                 "additionalProperties": false
@@ -3325,9 +3501,6 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
-          "422": {
-            "description": "Choose an active domain."
-          },
           "500": {
             "$ref": "#/components/responses/ServiceError"
           }
@@ -3336,7 +3509,7 @@
     },
     "/v1/inboxes/provision": {
       "post": {
-        "summary": "Allocate numbered inboxes with independent results",
+        "summary": "Reuse available mailboxes or create new ones",
         "tags": [
           "Agents"
         ],
@@ -3348,7 +3521,9 @@
                 "type": "object",
                 "properties": {
                   "service": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
                   },
                   "count": {
                     "type": "integer",
@@ -3359,21 +3534,31 @@
                   "names": {
                     "type": "array",
                     "items": {
-                      "type": "string"
-                    }
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "minItems": 1,
+                    "maxItems": 25
                   },
                   "addresses": {
                     "type": "array",
                     "items": {
                       "type": "string",
                       "format": "email"
-                    }
+                    },
+                    "minItems": 1,
+                    "maxItems": 25
                   },
                   "domain": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 253,
+                    "description": "Restrict this request to a verified domain or the available eachid.email domain. For new numbered addresses, the default is eachid.email when available, otherwise the single eligible domain. If several custom domains are eligible, select one."
                   },
                   "remember": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "deprecated": true,
+                    "description": "Accepted for older clients and ignored. Domain selections are never saved."
                   },
                   "idempotencyKey": {
                     "type": "string",
@@ -3381,6 +3566,11 @@
                   },
                   "icon": {
                     "$ref": "#/components/schemas/InboxIcon"
+                  },
+                  "reuse": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Set to false to create new mailboxes. Ignored when names or addresses are supplied."
                   }
                 },
                 "required": [
@@ -3526,7 +3716,7 @@
             "$ref": "#/components/responses/ServiceError"
           }
         },
-        "description": "The service returns one result per requested address. If setup is incomplete, follow the needs prompt. Reuse the same request UUID for retries. Every created inbox is permanent."
+        "description": "By default, reuse mailboxes available for this service before creating permanent addresses. Forward mailboxes, active browser tasks and existing reservations or accounts for this service are excluded. Supplying names or addresses requests new mailboxes. Provide one value per requested mailbox. If a needs field is returned, finish setup before retrying. Repeat the same input and request UUID for idempotent retries."
       }
     },
     "/v1/browser": {
@@ -3677,7 +3867,7 @@
         }
       ],
       "get": {
-        "summary": "Check task status and metering",
+        "summary": "Check task status and credits",
         "tags": [
           "Browser"
         ],
@@ -4170,13 +4360,18 @@
                           "endedAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "target": {
+                            "type": "string",
+                            "description": "Target origin without a path, or an empty string if the mailbox is unavailable."
                           }
                         },
                         "required": [
                           "id",
                           "task",
                           "status",
-                          "endedAt"
+                          "endedAt",
+                          "target"
                         ]
                       }
                     }
@@ -4207,7 +4402,7 @@
           "Billing"
         ],
         "summary": "Check plan and monthly Cloud usage",
-        "description": "Covers Cloud tasks started in the current UTC calendar month. One credit covers $0.01 of combined model, browser and proxy usage in USD, rounded up once per task. Site failures and cancellations count for work already done. Queued tasks and infrastructure failures use no credits. Pending totals may change. New paid launches stop at zero remaining credits. There are no automatic overages.",
+        "description": "Returns current subscription details and credits for Cloud tasks started in the selected UTC calendar month. Site failures and cancellations count for work already done. Waiting and infrastructure failures use no credits. Pending totals may change. New paid launches stop at zero remaining credits. There are no automatic overages.",
         "responses": {
           "200": {
             "description": "Success",
@@ -4219,6 +4414,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
           "401": {
             "$ref": "#/components/responses/InvalidSession"
           },
@@ -4228,7 +4426,18 @@
           "500": {
             "$ref": "#/components/responses/ServiceError"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "UTC year and month from 2020-01 through the current month. Defaults to the current month.",
+            "schema": {
+              "type": "string",
+              "pattern": "^20[2-9]\\d-(0[1-9]|1[0-2])$"
+            }
+          }
+        ]
       }
     },
     "/v1/browser/subscription": {
@@ -4573,9 +4782,9 @@
       "get": {
         "operationId": "listInventory",
         "tags": [
-          "Inventory"
+          "Vault"
         ],
-        "summary": "Find accounts and check whether each has a saved login",
+        "summary": "List accounts in Vault",
         "description": "Returns the most recently updated entries first. Filters can be combined. The total counts all matching entries.",
         "parameters": [
           {
@@ -4673,7 +4882,7 @@
             }
           },
           "400": {
-            "description": "Invalid inventory filters.",
+            "description": "Invalid account filters.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4696,9 +4905,9 @@
       "post": {
         "operationId": "createInventoryEntry",
         "tags": [
-          "Inventory"
+          "Vault"
         ],
-        "summary": "Record an account for an inbox and service",
+        "summary": "Record a Vault account without a password",
         "description": "Tracks an account without signing up on the service or saving a password. Each inbox can have one entry per normalized service.",
         "requestBody": {
           "required": true,
@@ -4722,6 +4931,15 @@
                   },
                   "method": {
                     "$ref": "#/components/schemas/InventoryMethod"
+                  },
+                  "username": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 254,
+                    "description": "Optional username saved as account metadata. Keep passwords and secret values out of this field."
                   }
                 },
                 "required": [
@@ -4796,10 +5014,10 @@
       "patch": {
         "operationId": "updateInventoryEntry",
         "tags": [
-          "Inventory"
+          "Vault"
         ],
-        "summary": "Update account status and sign-in method",
-        "description": "Send both fields. This changes only the inventory record. The external account, inbox address and saved login stay unchanged.",
+        "summary": "Edit Vault account details",
+        "description": "Send status and sign-in method together. Omit username to keep the current value or send null to clear it. Changes apply only to account metadata. The external account, mailbox address and saved credentials stay unchanged.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4812,6 +5030,15 @@
                   },
                   "method": {
                     "$ref": "#/components/schemas/InventoryMethod"
+                  },
+                  "username": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 254,
+                    "description": "Optional username saved as account metadata. Keep passwords and secret values out of this field."
                   }
                 },
                 "required": [
@@ -4844,7 +5071,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "No matching inventory entry.",
+            "description": "No matching Vault account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4861,13 +5088,13 @@
       "delete": {
         "operationId": "deleteInventoryEntry",
         "tags": [
-          "Inventory"
+          "Vault"
         ],
         "summary": "Remove a record with no linked Vault login",
         "description": "The inbox and the account on the external service stay intact.",
         "responses": {
           "200": {
-            "description": "Removed inventory entry ID",
+            "description": "Removed account ID",
             "content": {
               "application/json": {
                 "schema": {
@@ -4893,7 +5120,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "No matching inventory entry.",
+            "description": "No matching Vault account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5037,7 +5264,7 @@
     },
     {
       "name": "Vault",
-      "description": "Save one login per service per mailbox. Reuse a mailbox across services. Keep credentials out of prompts and logs."
+      "description": "Track accounts by mailbox and service, including passwordless and single sign-on accounts. Save one login per mailbox and service. Keep credentials out of prompts and logs."
     },
     {
       "name": "Agent accounts",
@@ -5058,10 +5285,6 @@
     {
       "name": "Billing",
       "description": "Check your Cloud subscription and calendar-month usage. Manage renewal through Whop."
-    },
-    {
-      "name": "Inventory",
-      "description": "Workspace administrators can track accounts by inbox and service, including passwordless and single sign-on accounts. Inventory contains account metadata only."
     }
   ],
   "webhooks": {

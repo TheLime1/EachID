@@ -102,7 +102,7 @@ test("a remote MCP client discovers and reads every published document without a
     expect(tools.map(({ name }) => name).sort()).toEqual([
       "cancel_browser_task", "check_account_mailboxes", "create_agent", "find_recovery_email", "get_account_status", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_password_change", "get_verification_link",
       "list_identities", "list_messages", "prepare_domain", "provision_inboxes", "read_message", "record_account", "request_browser_task",
-      "request_password_change", "save_account", "search_messages", "submit_feedback", "update_agent", "update_password", "verify_domain",
+      "request_password_change", "save_account", "search_messages", "submit_feedback", "update_agent", "update_password", "verify_domain", "wait_for_email",
     ]);
     const { resources } = await client.listResources();
     expect(resources).toEqual(staticCard.resources);
@@ -172,7 +172,7 @@ test("a remote MCP client discovers and reads every published document without a
   }
 });
 
-test("MCP limits browser results to progress and costs, with a launch link only on request", async () => {
+test("MCP limits browser results to progress and credits, with a launch link only on request", async () => {
   const id = crypto.randomUUID();
   const identityId = crypto.randomUUID();
   const url = origin + "/workspace?view=Overview&task=" + id;
@@ -186,6 +186,7 @@ test("MCP limits browser results to progress and costs, with a launch link only 
       status: path.endsWith("/cancel") ? "cancelled" : req.method === "POST" ? "pending" : "failed",
       credentialSaved: req.method === "GET" ? false : undefined,
       phase: "verify", retries: 1, timings: { signup: 20 },
+      credits:175,pendingCredits:true,
       meter: {
         calls: [{ usd: 0.25 }],
         sessions: [{ browser: 1, proxy: 0.5, pending: true, internal: "private" }],
@@ -195,7 +196,7 @@ test("MCP limits browser results to progress and costs, with a launch link only 
   const progress = {
     phase: "verify", retries: 1, timings: { signup: 20 },
     credits: 175,
-    costs: { model: 0.25, browser: 1, proxy: 0.5, total: 1.75, pending: true },
+    pendingCredits:true,
   };
   const start = await callWorkspaceTool(dispatch, "user", "request_browser_task", {
     identityId, mode: "cloud", task: "signup", website: "https://example.test",

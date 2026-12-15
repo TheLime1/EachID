@@ -34,7 +34,15 @@ test("Vault replaces one password without revealing it and reviews recovery requ
     if (path === "/v1/messages") return json({ items: [], total: 0 });
     if (path === "/v1/browser") return json({ cloud: false, runs: [] });
     if (path === "/v1/browser/notifications") return json({ items: [] });
-    if (path === "/v1/vault") return json({ items: [account], total: 1 });
+    if (path === "/v1/inventory") return json({
+      items: [{
+        id: "record", identityId: inbox.id, email: inbox.email, name: inbox.name,
+        vaultId: account.id, revision: account.revision, hasPassword: true,
+        method: "password", status: "active", service: account.label, username: null,
+      }],
+      total: 1,
+    });
+    if (path === "/v1/vault") return json({ items: [], total: 0 });
     if (path === "/v1/vault/login") reveals++;
     if (path === "/v1/vault/login/password") {
       expect(req.method()).toBe("PATCH");

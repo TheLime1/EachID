@@ -1,9 +1,9 @@
 import { workspaceRequest } from "@eachid/sdk";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Copy, LockKeyhole, MailPlus, Forward, Plus, X } from "lucide-react";
+import { ArrowUpRight, Copy, LockKeyhole, MailPlus, Forward, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   forwardingPrompt,
@@ -14,7 +14,7 @@ import {
 import { openOutlook, takeOutlookReturn } from "../lib/outlook-return";
 import type { Connection } from "./collections";
 
-type Source = { email: string; provider: "manual" | "outlook"; services: string[] };
+type Source = { email: string; provider: "manual" | "outlook" };
 type Settings = { destination: string; outlookEnabled: boolean; sources: Source[] };
 const path = "/v1/forwarding";
 
@@ -53,7 +53,6 @@ export function ForwardingDialog({
   onClose: () => void;
 }) {
   const [provider, setProvider] = useState<ForwardingProvider>("Gmail");
-  const [editing, setEditing] = useState<Source | "new">();
   const [removing, setRemoving] = useState<Source>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -65,6 +64,7 @@ export function ForwardingDialog({
     enabled: !!assigned,
   });
   const { data } = settings;
+  const outlook = data?.sources.filter((source) => source.provider === "outlook") ?? [];
   const request = <T,>(route: string, body: unknown, method = "POST") =>
     workspaceRequest<T>(api, getToken, path + route, method, body);
 
@@ -75,7 +75,6 @@ export function ForwardingDialog({
       const success = await action();
       if (!success) return; // Leaving the page for Microsoft's consent screen.
       toast.success(success);
-      setEditing(undefined);
       setRemoving(undefined);
       // A slow first read can overlap Microsoft's return and list stale sources.
       await client.cancelQueries({ queryKey: ["forwarding", assigned] });
@@ -109,31 +108,6 @@ export function ForwardingDialog({
       );
       openOutlook(url);
       return "";
-    });
-  }
-
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const email = String(form.get("email")).trim().toLowerCase();
-    if (editing === "new" && data?.sources.some((s) => s.email === email)) {
-      setError("Address already saved. Edit it to change its websites.");
-      return;
-    }
-    const services = String(form.get("services"))
-      .split(/[,\s]+/)
-      .filter(Boolean);
-    void run("Saving address…", async () => {
-      await request("/sources", { email, services });
-      return "Login address saved";
-    });
-  }
-
-  function remove(source: Source) {
-    if (source.provider === "outlook") return microsoft(source.email);
-    void run("Removing address…", async () => {
-      await request("/sources", { email: source.email }, "DELETE");
-      return "Login address removed";
     });
   }
 
@@ -176,7 +150,7 @@ export function ForwardingDialog({
               {busy}
             </p>
           )}
-          {error && !editing && !removing && (
+          {error && !removing && (
             <p className="ws-feedback" role="alert">
               {error}
             </p>
@@ -254,132 +228,52 @@ export function ForwardingDialog({
                   </button>
                 </div>
               </section>
-              <section>
-                <div className="forward-controls">
-                  <h3>Login addresses</h3>
-                  {!editing && !removing && (
-                    <button
-                      className="ws-link"
-                      onClick={() => {
-                        setEditing("new");
-                        setError("");
-                      }}
-                    >
-                      <Plus size={15} /> Add address
-                    </button>
-                  )}
-                </div>
-                <p>
-                  Save the original email for each website so agents know which login to use even
-                  when mail headers are missing.
-                </p>
-                {editing ? (
-                  <form className="workspace-form" onSubmit={save}>
-                    <label>
-                      Login email
-                      <input
-                        type="email"
-                        name="email"
-                        required
-                        maxLength={254}
-                        readOnly={editing !== "new"}
-                        defaultValue={editing === "new" ? "" : editing.email}
-                        autoComplete="off"
-                        placeholder="agent@example.com"
-                      />
-                      {editing === "new" && (
-                        <small>Saving an address here does not enable forwarding.</small>
-                      )}
-                    </label>
-                    <label>
-                      Websites (optional)
-                      <input
-                        name="services"
-                        defaultValue={editing === "new" ? "" : editing.services.join(", ")}
-                        autoComplete="off"
-                        placeholder="example.com, example.org"
-                      />
-                      <small>
-                        Separate hostnames with commas. Each site can use one login address.
-                      </small>
-                    </label>
-                    <div className="forward-controls">
-                      <button className="primary" type="submit">
-                        Save address
-                      </button>
-                      <button
-                        className="secondary"
-                        type="button"
-                        onClick={() => {
-                          setEditing(undefined);
-                          setError("");
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
-                ) : removing ? (
-                  <div>
-                    <strong>{removing.email}</strong>
-                    <p>
-                      {removing.provider === "outlook"
-                        ? "Sign in to Microsoft again to remove the EachID rule and forget this address and its websites."
-                        : "This forgets the address and its websites. Disable forwarding in your mail app to stop delivery."}
-                    </p>
-                    <div className="forward-controls">
-                      <button className="secondary dns-danger" onClick={() => remove(removing)}>
-                        {removing.provider === "outlook"
-                          ? "Continue to Microsoft"
-                          : "Remove address"}
-                      </button>
-                      <button
-                        className="secondary"
-                        onClick={() => {
-                          setRemoving(undefined);
-                          setError("");
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  data.sources.map((source) => (
-                    <div className="forward-source" key={source.email}>
-                      <div>
-                        <strong>{source.email}</strong>
-                        <small>
-                          {source.provider === "outlook" ? "Outlook" : "Manual"}
-                          {" · "}
-                          {source.services.join(", ") || "No websites"}
-                        </small>
+              {outlook.length > 0 && (
+                <section>
+                  <h3>Connected Outlook accounts</h3>
+                  {removing ? (
+                    <div>
+                      <strong>{removing.email}</strong>
+                      <p>
+                        Sign in to Microsoft again to remove the EachID forwarding
+                        rule. Disconnecting also removes the saved address and its website links.
+                      </p>
+                      <div className="forward-controls">
+                        <button className="secondary dns-danger" onClick={() => microsoft(removing.email)}>
+                          Continue to Microsoft
+                        </button>
+                        <button
+                          className="secondary"
+                          onClick={() => {
+                            setRemoving(undefined);
+                            setError("");
+                          }}
+                        >
+                          Cancel
+                        </button>
                       </div>
-                      <button
-                        className="ws-link"
-                        onClick={() => {
-                          setEditing(source);
-                          setError("");
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="ws-link"
-                        onClick={() => {
-                          setRemoving(source);
-                          setError("");
-                        }}
-                      >
-                        {source.provider === "outlook" ? "Disconnect" : "Remove"}
-                      </button>
                     </div>
-                  ))
-                )}
-              </section>
+                  ) : (
+                    outlook.map((source) => (
+                      <div className="forward-source" key={source.email}>
+                        <div><strong>{source.email}</strong></div>
+                        <button
+                          className="ws-link"
+                          onClick={() => {
+                            setRemoving(source);
+                            setError("");
+                          }}
+                        >
+                          Disconnect
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </section>
+              )}
             </fieldset>
           )}
-          {error && (editing || removing) && (
+          {error && removing && (
             <p className="ws-feedback" role="alert">
               {error}
             </p>

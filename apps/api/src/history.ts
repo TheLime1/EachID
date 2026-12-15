@@ -13,6 +13,8 @@ const actions: Record<string, string> = {
   "POST identities": "create_agent",
   "PATCH identities/:id": "update_agent",
   "POST inboxes/provision": "provision_inboxes",
+  "POST messages/read-all":"mark_all_as_read",
+  "POST messages/wait":"wait_for_email",
   "GET messages/:id": "read_message",
   "DELETE messages/:id": "delete_message",
   "GET vault/:id": "reveal_login",

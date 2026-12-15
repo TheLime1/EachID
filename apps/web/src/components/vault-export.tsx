@@ -124,8 +124,9 @@ export function VaultExport({
           </div>
           <Dialog.Title>Export all Vault entries</Dialog.Title>
           <Dialog.Description>
-            Export websites, usernames or emails, and passwords from all pages.
-            Filters won’t limit the download.
+            Download saved logins and standalone secrets from all pages.
+            Filters won’t limit the download. Accounts without a saved login
+            are excluded.
           </Dialog.Description>
           <fieldset>
             <legend>File format</legend>

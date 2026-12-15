@@ -38,7 +38,7 @@ export function forwardingPrompt(provider: ForwardingProvider, destination?: str
     ...setup(provider, destination),
     steps[provider],
     "If verification is required, use only the fresh confirmation for this request in the assigned EachID inbox. Check the official provider origin before opening any link. Hand off privately if uncertain.",
-    "Check that forwarding is active at the provider. In EachID forwarding settings, use Add address or Edit to save the source as Login email. Preserve existing Websites and add only hostnames I identify. Report any pending steps and how to turn forwarding off.",
+    "Check that forwarding is active at the provider. Save site logins only when authorized in Vault. Report any pending steps and how to turn forwarding off.",
   ].filter(Boolean).join("\n\n");
 }
 
@@ -46,6 +46,6 @@ export function outlookPrompt(destination?: string) {
   return [
     ...setup("personal Outlook or Hotmail", destination),
     "Use Connect Outlook in EachID. Let me choose the personal Microsoft account and review User.Read, MailboxSettings.Read and MailboxSettings.ReadWrite for the inbox redirect rule. Never request my API key or copy OAuth parameters. Stop on unexpected access.",
-    "After the return to EachID, check the connected address and destination. Associate only websites I identify. Report any pending steps and how to disconnect. Do not also enable manual forwarding.",
+    "After the return to EachID, check the connected address and destination. Use Vault for site logins. Report any pending steps and how to disconnect. Do not also enable manual forwarding.",
   ].filter(Boolean).join("\n\n");
 }

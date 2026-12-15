@@ -9,7 +9,7 @@ const policies = {
     sections: [
       [
         "Your workspace",
-        "EachID uses your sign-in identifier to keep workspaces separate. We use a verified GitHub username to reserve your shared email prefix and a verified primary email to match a paid subscription when you request a check. We store the domains you connect, their verification records, mailbox addresses and display names. Inventory stores the service, mailbox, sign-in method, status and timestamps. Removing a Vault login leaves this record in Inventory until you remove it separately.",
+        "EachID uses your sign-in identifier to keep workspaces separate. We use a verified GitHub username to reserve your shared email prefix and a verified primary email to match a paid subscription when you request a check. We store the domains you connect, their verification records, mailbox addresses and display names. Vault stores the service, mailbox, sign-in method, status and timestamps. Account labels, passwordless usernames and forwarded login email addresses are readable for account management and routing. Removing a password leaves the account record until you remove it separately.",
       ],
       [
         "Messages and saved logins",
@@ -64,7 +64,7 @@ const policies = {
       ],
       [
         "Plans and cancellation",
-        "Local is free. You supply your own browser, device and agent services. Cloud costs $9 USD per month and renews through Whop until cancelled. Check the price and taxes shown at checkout. Manage renewal and billing requests through your Whop account. Cloud includes 200 credits per UTC calendar month and runs one task per user at a time. Credits cover provider usage rounded up once per task to whole cents. When your balance is exhausted, you can start new paid tasks after the monthly reset. There are no automatic overage charges. Usage records may include estimated costs and failed attempts. Applicable consumer rights remain in effect.",
+        "Local is free. You supply your own browser, device and agent services. Cloud costs $9 USD per month and renews through Whop until cancelled. Check the price and taxes shown at checkout. Manage renewal and billing requests through your Whop account. Cloud includes 200 credits per UTC calendar month and runs one task per user at a time. Credits vary with the work each task requires. When your balance is exhausted, you can start new paid tasks after the monthly reset. There are no automatic overage charges. Usage records may include pending credits and failed attempts. Applicable consumer rights remain in effect.",
       ],
       [
         "Availability and changes",

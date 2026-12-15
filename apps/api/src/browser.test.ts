@@ -12,7 +12,7 @@ import { providers, price } from "./cloud-provider";
 import { site, startJobCleanup } from "./browser";
 import { drive, TaskFailed } from "./cloud-drive";
 import { chromium } from "playwright-core";
-import { credits, summarize, type BrowserRun } from "@eachid/contracts/browser";
+import { credits, type BrowserRun } from "@eachid/contracts/browser";
 import * as schema from "./schema";
 const {
   browserJobs: jobs,
@@ -241,6 +241,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     (
       await post("inboxes/provision", {
         service: "Test",
+        reuse: false,
         idempotencyKey: uuid(),
         domain: "eachid.email",
       })
@@ -334,7 +335,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       routingVerifiedAt: new Date(),
       challenge: uuid(),
     });
-    expect((await provision(uuid())).needs).toBe("choose_domain");
+    expect((await provision(uuid())).results[0].email).toBe(prefix + ".steam5@eachid.email");
     const batch = await post("inboxes/provision", {
       service: "Test",
       domain,
@@ -347,7 +348,56 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       name: "Blue",
       email: "ocean@" + domain,
     });
-    expect((await provision(uuid())).results[0].email).toBe("steam1@" + domain);
+    expect((await post("inboxes/preferences")).domain).toBeNull();
+    const fresh = await post("inboxes/provision", {
+      service: "Steam", reuse: false, idempotencyKey: uuid(),
+    });
+    expect(fresh.results[0].email).toBe(prefix + ".steam7@eachid.email");
+    const reuse = await provision(uuid());
+    expect(reuse.results[0]).toEqual(batch.results[0]);
+    expect(reuse.results[1].email).toBe(prefix + ".steam8@eachid.email");
+  });
+  test("reuse skips registered accounts and busy mailboxes and preserves explicit names", async () => {
+    const { workspaceId } = await allocate();
+    const domain = uuid() + ".example.org";
+    await db.insert(domains).values({
+      workspaceId, name: domain, verifiedAt: new Date(), routingVerifiedAt: new Date(), challenge: uuid(),
+    });
+    const batch = (data: object) => post("inboxes/provision", {
+      domain, service: "demo.test", idempotencyKey: uuid(), ...data,
+    });
+    const { results: [a, b, c, d] } = await batch({
+      service: "unrelated", names: ["Alpha", "Beta", "Charlie", "Delta"], count: 4,
+    });
+    await db.insert(schema.inventory).values({
+      workspaceId, identityId: a.id, service: "demo.test", serviceKey: "demo.test",
+      method: "passwordless", status: "active",
+    });
+    const job = await post("browser", {
+      identityId: c.id, task: "benchmark", mode: "local", idempotencyKey: uuid(),
+    });
+    const [login] = await db.insert(schema.vaultEntries).values({
+      workspaceId, id: uuid(), identityId: b.id, label: "demo.test", serviceKey: "demo.test",
+      wrappedKey: "fixture", wrapIv: "fixture", dataIv: "fixture", ciphertext: "fixture",
+    }).returning();
+    try {
+      const key = uuid();
+      const reused = await batch({ service: "https://www.Demo.test/login", idempotencyKey: key });
+      expect(reused.results).toEqual([d]);
+      expect(await batch({ service: "https://www.Demo.test/login", idempotencyKey: key })).toEqual(reused);
+      const settings = await request("inboxes/preferences", { automatic: false }, owner, "PATCH");
+      expect(settings.status).toBe(200);
+      expect((await batch({})).needs).toBe("explicit_names");
+      expect((await batch({ service: "different.test" })).results).toEqual([a]);
+      expect((await batch({ names: ["Nimbus"] })).results[0]).toMatchObject({
+        email: "nimbus@" + domain, name: "Nimbus",
+      });
+      expect((await batch({ names: ["Nimbus"] })).results).toEqual([{error:"Address already in use"}]);
+    } finally {
+      await request("inboxes/preferences", { automatic: true }, owner, "PATCH");
+      await post("browser/" + job.id + "/cancel", {});
+      await db.delete(schema.vaultEntries).where(eq(schema.vaultEntries.id, login.id));
+    }
   });
   test("directory pages remain bounded across thousands of records", async () => {
     const inbox = await allocate();
@@ -643,15 +693,17 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       const usage = await post("browser/usage");
       expect(usage).toMatchObject({
         started: 22, failed: 22, plan: "complimentary",
-        sessions: 44, modelCalls: 22, pending: true, proxyMb: 66,
+        sessions: 44, modelCalls: 22, pending: true,
         creditsIncluded: null, creditsUsed: 88, creditsRemaining: null,
       });
-      expect(usage.total).toBeCloseTo(22 * .03502, 8);
+      expect(usage.daily.reduce((n:number,d:{credits:number})=>n+d.credits,0)).toBe(88);
+      for(const field of ["model","browser","proxy","total","proxyMb"]) expect(usage).not.toHaveProperty(field);
+      expect(first.items[0]).not.toHaveProperty("meter");
       const notices = await post("browser/notifications");
       expect(notices.items.length).toBe(15);
-      expect(Object.keys(notices.items[0]).sort()).toEqual(["endedAt", "id", "status", "task"]);
+      expect(Object.keys(notices.items[0]).sort()).toEqual(["endedAt", "id", "status", "target","task"]);
       expect(await post("browser/cloud", undefined, other)).toMatchObject({ items: [], total: 0 });
-      expect(await post("browser/usage", undefined, other)).toMatchObject({ started: 0, total: 0 });
+      expect(await post("browser/usage", undefined, other)).toMatchObject({ started: 0, creditsUsed: 0 });
       expect(await post("browser/notifications", undefined, other)).toEqual({ items: [] });
       expect((await request("browser/cloud?page=-1")).status).toBe(400);
     } finally {
@@ -855,11 +907,11 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       const view = await post("browser/" + j.id);
       expect(view.status).toBe("success");
       expect([opened, closed]).toEqual([2, 2]);
-      expect(view.meter.calls).toHaveLength(9);
+      expect(view).not.toHaveProperty("meter");
       expect(
         (await post("messages?page=1&unread=true&inbox=" + j.identityId)).total,
       ).toBe(0);
-      expect(summarize([view]).perLogin).toBeCloseTo(0.01018, 7);
+      expect(view.credits).toBe(2);
     },
     30000,
   );
@@ -929,7 +981,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     await w.processJob((await w.claim())!);
     visible = true;
     await w.recover();
-    expect(summarize([await post("browser/" + job.id)]).pending).toBe(true);
+    expect((await post("browser/" + job.id)).pendingCredits).toBe(true);
     metered = true;
     await db
       .update(jobs)
@@ -938,10 +990,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     await w.recover();
     const result = await post("browser/" + job.id);
     expect(result.status).toBe("failed");
-    expect(summarize([result])).toMatchObject({
-      pending: false,
-      wasted: 0.003,
-    });
+    expect(result.pendingCredits).toBe(false);
     expect([creates, stops]).toEqual([1, 1]);
   });
   test("a verified subscription is unique and revocation prevents queued execution", async () => {
@@ -1231,11 +1280,9 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     const failed = await post("browser/" + a.id);
     expect(failed.status).toBe("failed");
     expect(failed.credits).toBe(0);
-    expect(failed.meter.creditsWaived).toBe(true);
+    expect(failed.creditsWaived).toBe(true);
     expect(JSON.stringify(failed)).not.toContain("sensitive provider text");
-    expect(summarize([failed, { ...failed, status: "success" }])).toMatchObject(
-      { wasted: 0.005, perLogin: 0.01 },
-    );
+    expect(failed).not.toHaveProperty("meter");
     expect((await w.claim())?.id).toBe(b.id);
     await db
       .update(jobs)

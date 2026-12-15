@@ -252,6 +252,12 @@ test("public pages link to readable content and the workspace opts out of indexi
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("get_verification_link");
   expect(full).toContain("EachID pricing");
+  expect(full).not.toMatch(/\$0\.01|whole cents|one cent per|combined model, browser|If a site needs your help, the browser closes/i);
+  const guide=await (await request.get("/developer.md")).text();
+  expect(guide).toContain("wait_for_email");
+  expect(guide).toContain("200 credits");
+  expect(guide).not.toMatch(/\$[0-9]|provider costs|remember=true|view=Inventory/i);
+  expect(guide.split("```").length%2).toBe(1);
   expect(full).toContain("contact@eachid.dev");
   expect(full).toContain("request_password_change");
   for (const name of ["pricing","benchmark","index","terms","privacy"]) {

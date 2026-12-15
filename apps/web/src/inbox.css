@@ -150,8 +150,11 @@
   justify-content: space-between;
   margin: 16px 10px 10px;
 }
-.inbox-shortcuts .ws-kicker a {
-  padding: 4px;
+.inbox-shortcuts .ws-kicker span {
+  margin-left: auto;
+}
+.inbox-shortcuts .ws-kicker[aria-expanded="true"] svg {
+  transform: rotate(90deg);
 }
 .inbox-shortcuts > div:last-child {
   overflow: auto;

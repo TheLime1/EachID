@@ -247,6 +247,7 @@ export function PasswordReview({ id }: { id: string }) {
   useEffect(() => {
     if (change?.status === "completed" || change?.status === "superseded")
       void cache.invalidateQueries({ queryKey: ["vault"] });
+      void cache.invalidateQueries({ queryKey: ["inventory"] });
   }, [change?.status, cache]);
   async function review(approve: boolean) {
     await write(path + "/review", "POST", { approve });

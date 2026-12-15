@@ -1186,3 +1186,59 @@
   .inventory-filters .agent-selector { flex-basis: 100% }
   .inventory .mail-search { width: 100% }
 }
+
+/* Unified account records and standalone secrets in Vault. */
+.inventory .inventory-filters .mail-search { flex: 1 1 230px; min-width: 0 }
+.inventory .inventory-filters .agent-selector { min-width: 0; max-width: min(100%, 240px) }
+.inventory .vault-standalone { margin-top: 20px }
+.inventory .vault-service { grid-area: service; min-width: 0; overflow-wrap: anywhere }
+.inventory .vault-service h3 { margin-bottom: 2px }
+.inventory .vault-method { grid-area: agent; color: var(--muted); font-size: 12px }
+.inventory .vault-account > div { min-width: 0 }
+.inventory .vault-account > div > bdi { color: var(--ink) }
+.inventory .vault-account .ws-link { display: block; color: var(--muted); overflow-wrap: anywhere }
+.inventory .vault-account .ws-link:hover { color: var(--green) }
+.inventory .vault-missing-login { grid-area: secret }
+.inventory .vault-row button.vault-add-password {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  margin: 0;
+  color: var(--green);
+  font: 500 12px/1.25 "Geist Variable", sans-serif;
+}
+.inventory .vault-add-password svg { flex: none }
+.vault-mailbox { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 550 }
+.vault-mailbox .ws-link { justify-self: start }
+.vault-details { display: flex; gap: 12px; flex-wrap: wrap }
+.vault-details label { flex: 1 1 145px }
+.account-editor .workspace-form { grid-template-columns: minmax(0, 1fr) }
+.account-editor small { color: var(--muted); font: 400 12px/1.5 "Geist Variable", sans-serif }
+.account-editor [role="alert"] { color: #ffa69d }
+@container (min-width: 420px) and (max-width: 639px) {
+  .inventory .inventory-filters .mail-search { flex-basis: 100% }
+  .inventory .inventory-filters .agent-selector { flex: 1 1 130px; max-width: none }
+}
+@container (min-width: 640px) and (max-width: 759px) {
+  .inventory .inventory-filters .mail-search { flex-basis: 210px }
+  .inventory .inventory-filters .agent-selector { flex-basis: 160px }
+}
+@container (min-width: 690px) {
+  .inventory .records[data-layout="list"] :is(.vault-row, .vault-columns) {
+    grid-template-columns: minmax(0, 1fr) minmax(82px, 0.7fr) minmax(0, 1.45fr) minmax(102px, 1fr) 137px;
+  }
+}
+@container (max-width: 419px) {
+  .inventory .records .vault-row {
+    grid-template-areas: "service actions" "agent actions" "account account" "secret secret";
+  }
+  .inventory .vault-row .vault-actions {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+  }
+}
+@media (max-width: 540px) {
+  .inventory .inventory-filters .agent-selector { max-width: 100% }
+  .inventory .ws-heading-actions { margin-left: auto }
+}

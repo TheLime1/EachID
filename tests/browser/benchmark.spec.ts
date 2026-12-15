@@ -7,6 +7,8 @@ test("benchmark has accessible public content and private exercise pages", async
   expect(xml).toContain("https://eachid.dev/benchmark</loc>");
   expect(xml).not.toContain("/benchmark/run");
   await page.goto("/benchmark");
+  await expect(page.locator(".bm-method")).toContainText("credits each run used");
+  await expect(page.locator(".bm-method")).not.toContainText(/\$|provider costs|proxy costs/);
   await expect(
     page.getByRole("button", { name: "Copy agent prompt" }),
   ).toBeVisible();

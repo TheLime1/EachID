@@ -66,8 +66,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     if (path === "/v1/browser/usage") return json({
       plan: linked ? "active" : "unlinked", from: "2026-12-01T00:00:00Z", until: "2027-01-01T00:00:00Z",
       creditsIncluded: linked ? 200 : null, creditsUsed: 1, creditsRemaining: linked ? 199 : null,
-      started: 1, succeeded: 1, failed: 0, cancelled: 0, sessions: 1, modelCalls: 2, proxyMb: 0.25,
-      model: 0.001, browser: 0.002, proxy: 0.004, total: 0.007, pending: false,
+      started: 1, succeeded: 1, failed: 0, cancelled: 0, sessions: 1, modelCalls: 2,
+      daily: [{ date: "2026-12-01", credits: 1 }], pending: false,
+      nextPaymentAt: null, cancelAtPeriodEnd: null, manageUrl: null,
     });
     if (path === "/v1/browser/subscription") {
       expect(req.method()).toBe("POST");
@@ -160,15 +161,29 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
         })),
         total: filtered.length,
       });
-    if (path === "/v1/vault")
+    if (path === "/v1/vault") {
+      expect(url.searchParams.get("standalone")).toBe("1");
+      const items = rows.filter((a) => a.id === "agent2").map((a) => ({
+        id: a.id, identityId: null, revision: 1, label: "Account " + a.name,
+      }));
+      return json({ items, total: items.length });
+    }
+    if (path === "/v1/inventory")
       return json({
-        items: rows.map((a) => ({
-          id: a.id,
-          identityId: a.id === "agent2" ? null : a.id,
-          label: "Account " + a.name,
-          mailbox: a.id === "agent2" ? null : a,
+        items: rows.filter((a) => a.id !== "agent2").map((a) => ({
+          id: "account-" + a.id,
+          vaultId: a.id,
+          revision: 1,
+          identityId: a.id,
+          service: "Account " + a.name,
+          method: "password",
+          status: "active",
+          hasPassword: true,
+          username: null,
+          email: a.email,
+          name: a.name,
         })),
-        total: filtered.length,
+        total: filtered.filter((a) => a.id !== "agent2").length,
       });
     if (path === "/v1/messages")
       return json(
@@ -185,8 +200,8 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await expect(page.getByRole("heading", { name: "Mailboxes", exact: true })).toBeVisible();
   const sections = page.getByRole("navigation", { name: "Workspace sections" });
   await expect(sections.getByRole("link", { name: "Mailboxes" })).toHaveAttribute("aria-current", "page");
-  await expect(sections.getByRole("link", { name: "Inventory" })).toHaveAttribute("href", "/workspace?view=Inventory");
-  await expect(sections).toContainText(/Mailboxes\s*Inventory/);
+  await expect(sections.getByRole("link", { name: "Inventory" })).toHaveCount(0);
+  await expect(sections.getByRole("link", { name: "Vault" })).toHaveAttribute("href", "/workspace?view=Vault");
   await expect(page.locator(".agent-row")).toHaveCount(25);
   await expect(page.locator(".ws-content")).toHaveJSProperty("offsetLeft", 232);
   await capture("agents");
@@ -257,6 +272,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(page.locator(".ws-metric")).toHaveCount(3);
   const side = page.getByRole("region", { name: "Unread inbox" });
+  await side.getByRole("button", { name: "Collapse inbox shortcuts" }).click();
+  await expect(side.locator(".unread-link")).toBeHidden();
+  await side.getByRole("button", { name: "Expand inbox shortcuts" }).click();
   await side.getByRole("button", { name: /Latest fixture/ }).click();
   await expect(page.getByText("Message opened")).toBeVisible();
   // Radix disables background pointer events. Include the cards in hit testing
@@ -392,9 +410,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     await expect(page.getByText(/fixture-download/)).toHaveCount(0);
   }
   expect(exportsRequested).toEqual(["csv", "txt"]);
-  await page.getByRole("button", { name: "New login" }).click();
-  await page.getByLabel("App name or website").fill("Demo");
-  await page.getByRole("button", { name: "Mailbox" }).click();
+  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByLabel("Service or website").fill("Demo");
+  await page.getByRole("button", { name: "Account mailbox", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /Agent 0.*already linked/ }),
   ).toBeDisabled();
@@ -402,10 +420,8 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     .getByRole("searchbox", { name: "Search mailboxes" })
     .fill("agent1248");
   await page.getByRole("button", { name: /Agent 1248/ }).click();
-  await expect(page.locator('input[name="identityId"]')).toHaveValue(
-    "agent1248",
-  );
-  await page.getByRole("button", { name: "Close editor" }).click();
+  await expect(page.getByRole("dialog")).toContainText("agent1248@example.test");
+  await page.getByRole("button", { name: "Close account editor" }).click();
   await page.getByRole("link", { name: "Domains", exact: true }).click();
   await expect(page.locator(".domain-row")).toHaveCount(4);
   await layout("Grid").click();

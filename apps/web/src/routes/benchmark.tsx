@@ -158,8 +158,8 @@ function Benchmark() {
             <p>
               Your agent reports completion time, retries and any failed steps
               privately. Local runs are free and can run in parallel with
-              separate inboxes. Cloud runs one task per user at a time and
-              includes model, browser and proxy costs.
+              separate mailboxes. Cloud runs one task per user at a time.
+              Cloud task reports show how many credits each run used.
             </p>
           </section>
         )}

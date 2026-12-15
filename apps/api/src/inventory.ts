@@ -24,20 +24,28 @@ const columns = {
   id: records.id,
   identityId: records.identityId,
   service: records.service,
+  username: records.username,
   status: records.status,
   method: records.method,
   createdAt: records.createdAt,
   updatedAt: records.updatedAt,
 };
-const mailbox = { email: inbox.email, name: inbox.name };
+const mailbox = {
+  email: inbox.email,
+  name: inbox.name,
+  isForwarding: inbox.isForwarding,
+};
+const username = z.string().trim().min(1).max(254).nullish();
+const credential = and(
+  eq(vault.workspaceId, records.workspaceId),
+  eq(vault.identityId, records.identityId),
+  eq(vault.serviceKey, records.serviceKey),
+);
 const linked = and(
   eq(inbox.workspaceId, records.workspaceId),
   eq(inbox.id, records.identityId),
 );
-const hasPassword = sql<boolean>`exists (select 1 from ${vault} where
-  ${vault.workspaceId} = ${records.workspaceId} and ${vault.identityId} = ${records.identityId}
-  and ${vault.serviceKey} = ${records.serviceKey})`;
-const missing = { error: "Inventory entry not found" };
+const missing = { error: "Account not found" };
 
 export function inventoryRoutes(db: Database) {
   const api = new Hono<AppEnv>();
@@ -49,7 +57,7 @@ export function inventoryRoutes(db: Database) {
   api.get("/", async (c) => {
     const parsed = filters.safeParse(c.req.query());
     if (!parsed.success)
-      return c.json({ error: "Invalid inventory filters" }, 400);
+      return c.json({ error: "Invalid account filters" }, 400);
     const { inbox: id, service, status, method, page, size, q } = parsed.data;
     const normalized = service && accountService(service);
     if (service && !normalized)
@@ -71,9 +79,16 @@ export function inventoryRoutes(db: Database) {
     );
     const [items, [counts]] = await Promise.all([
       db
-        .select({ ...columns, ...mailbox, hasPassword })
+        .select({
+          ...columns,
+          ...mailbox,
+          vaultId: vault.id,
+          revision: vault.revision,
+          hasPassword: sql<boolean>`${vault.id} is not null`,
+        })
         .from(records)
         .innerJoin(inbox, linked)
+        .leftJoin(vault, credential)
         .where(where)
         .orderBy(desc(records.updatedAt), desc(records.id))
         .limit(size)
@@ -82,16 +97,17 @@ export function inventoryRoutes(db: Database) {
         .select({ total: sql<number>`count(*)::int` })
         .from(records)
         .innerJoin(inbox, linked)
+        .leftJoin(vault, credential)
         .where(where),
     ]);
     return c.json({ items, total: counts.total });
   });
   api.post("/", async (c) => {
-    const parsed = inventoryInput.safeParse(
-      await c.req.json().catch(() => null),
-    );
+    const parsed = inventoryInput
+      .extend({ username })
+      .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
-      return c.json({ error: "Invalid inventory entry" }, 400);
+      return c.json({ error: "Invalid account entry" }, 400);
     const workspaceId = c.get("workspaceId");
     const { identityId, status, method } = parsed.data;
     const service = accountService(parsed.data.service);
@@ -110,22 +126,32 @@ export function inventoryRoutes(db: Database) {
         identityId,
         status,
         method,
+        username: parsed.data.username,
         serviceKey: service.key,
         service: service.label,
       })
       .onConflictDoNothing()
       .returning(columns);
     if (!entry)
-      return c.json({ error: "This account is already in Inventory" }, 409);
-    return c.json({ ...entry, ...target, hasPassword: false }, 201);
+      return c.json({ error: "This account is already in Vault" }, 409);
+    return c.json(
+      {
+        ...entry,
+        ...target,
+        vaultId: null,
+        revision: null,
+        hasPassword: false,
+      },
+      201,
+    );
   });
   api.patch("/:id", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
-    const parsed = inventoryDetails.safeParse(
-      await c.req.json().catch(() => null),
-    );
+    const parsed = inventoryDetails
+      .extend({ username })
+      .safeParse(await c.req.json().catch(() => null));
     if (!id.success || !parsed.success)
-      return c.json({ error: "Invalid inventory update" }, 400);
+      return c.json({ error: "Invalid account update" }, 400);
     const entry = await db.transaction(async (tx) => {
       const where = and(
         eq(records.workspaceId, c.get("workspaceId")),
@@ -138,9 +164,16 @@ export function inventoryRoutes(db: Database) {
         .returning({ id: records.id });
       if (!updated) return;
       const [row] = await tx
-        .select({ ...columns, ...mailbox, hasPassword })
+        .select({
+          ...columns,
+          ...mailbox,
+          vaultId: vault.id,
+          revision: vault.revision,
+          hasPassword: sql<boolean>`${vault.id} is not null`,
+        })
         .from(records)
         .innerJoin(inbox, linked)
+        .leftJoin(vault, credential)
         .where(where);
       return row;
     });
@@ -164,9 +197,10 @@ export function inventoryRoutes(db: Database) {
         .for("update");
       if (!locked) return;
       const [match] = await tx
-        .select({ hasPassword })
+        .select({ hasPassword: sql<boolean>`${vault.id} is not null` })
         .from(records)
         .innerJoin(inbox, linked)
+        .leftJoin(vault, credential)
         .where(where);
       if (!match.hasPassword) await tx.delete(records).where(where);
       return { ...match, ...locked };

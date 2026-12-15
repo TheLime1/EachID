@@ -585,7 +585,7 @@ body:has(.account-backdrop) {
     inset: auto 0 0;
     z-index: 4;
     height: var(--workspace-nav-height);
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
     padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px));
     background: #101113;
@@ -804,3 +804,5 @@ body:has(.account-backdrop) {
   .ws-sidebar nav a { gap: 3px; font-size: 10px }
   .ws-sidebar nav svg { width: 17px; height: 17px }
 }
+
+@media (min-width:480px) and (max-width:760px){.ws-sidebar nav:has(a:nth-child(8)){grid-template-columns:repeat(8,minmax(0,1fr))}}

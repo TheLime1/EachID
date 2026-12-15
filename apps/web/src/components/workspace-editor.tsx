@@ -1,7 +1,6 @@
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import {
-  accountService,
   mailboxMaxLength,
   sharedDomain,
   suggestIcon,
@@ -11,16 +10,14 @@ import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { workspaceRequest } from "@eachid/sdk";
 import type { TokenProvider } from "@eachid/sdk";
-import { Globe2, Mailbox, KeyRound, Plus } from "lucide-react";
+import { Globe2, Mailbox, Plus } from "lucide-react";
 import type { Identity } from "./workspace-overview";
 import { Choice } from "./collections";
 import { IconPicker, ColorPicker } from "./agent-tag";
-import { LoginFields } from "./vault";
 
-const formIcons = { Domains: Globe2, Agents: Mailbox, Vault: KeyRound };
+const formIcons = { Domains: Globe2, Agents: Mailbox };
 type EditorProps = {
   view: keyof typeof formIcons;
-  mailboxes: Identity[];
   api: string;
   getToken: TokenProvider;
   domain?: string;
@@ -31,7 +28,6 @@ type EditorProps = {
 
 export function WorkspaceEditor({
   view,
-  mailboxes,
   api,
   getToken,
   domain,
@@ -40,7 +36,6 @@ export function WorkspaceEditor({
   onSaved,
 }: EditorProps) {
   const Icon = formIcons[view];
-  const [formVersion, setFormVersion] = useState(0);
   const hosts = prefix
     ? [sharedDomain, ...(verifiedDomains ?? [])]
     : (verifiedDomains ?? []);
@@ -77,13 +72,11 @@ export function WorkspaceEditor({
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form));
     setOperationError("");
-    // Keep secret values out of the React Query mutation cache.
     setSaving(true);
     try {
       const path = {
         Domains: "/v1/domains",
         Agents: "/v1/agents",
-        Vault: "/v1/vault",
       }[view];
       if (view === "Agents") {
         const email = addressFor(mailbox);
@@ -121,24 +114,14 @@ export function WorkspaceEditor({
           description: "Your mailbox is ready to receive mail.",
         });
       } else {
-        if (view === "Vault") {
-          const service = accountService(String(values.service));
-          if (!service) throw new Error("Enter a service name or website.");
-          if (!values.identityId) throw new Error("Select a mailbox.");
-          values.service = service.label;
-        }
         const created = await call<{ id: string }>(path, "POST", values);
-        if (view === "Domains") {
-          toast.success("Domain added");
-          await onSaved();
-          form.reset();
-          requestAnimationFrame(() =>
-            document.getElementById("domain-" + created.id)?.focus(),
-          );
-          return;
-        }
-        toast.success("Login saved to your Vault");
-        if (view === "Vault") setFormVersion((version) => version + 1);
+        toast.success("Domain added");
+        await onSaved();
+        form.reset();
+        requestAnimationFrame(() =>
+          document.getElementById("domain-" + created.id)?.focus(),
+        );
+        return;
       }
       if (!createAttempt.current) form.reset();
       await onSaved();
@@ -157,11 +140,7 @@ export function WorkspaceEditor({
     <section className="ws-card ws-editor">
       <div className="ws-card-heading">
         <h2>
-          {view === "Agents"
-            ? "Create a mailbox"
-            : view === "Vault"
-              ? "Save a login"
-              : "Add a custom domain"}
+          {view === "Agents" ? "Create a mailbox" : "Add a custom domain"}
         </h2>
         <Icon size={20} />
       </div>
@@ -180,22 +159,9 @@ export function WorkspaceEditor({
           </Link>
         </>
       )}
-      {view === "Vault" && !mailboxes.length && (
-        <>
-          <p>Create a mailbox before saving your first login.</p>
-          <Link
-            className="primary"
-            to="/workspace"
-            search={{ view: "Agents", create: "new" }}
-          >
-            Create a mailbox
-          </Link>
-        </>
-      )}
-      {(view !== "Agents" || canCreate) &&
-        (view !== "Vault" || mailboxes.length > 0) && (
+      {(view !== "Agents" || canCreate) && (
           <form
-            key={view + formVersion}
+            key={view}
             className="workspace-form"
             onSubmit={(event) => {
               void submit(event);
@@ -286,14 +252,9 @@ export function WorkspaceEditor({
                 )}
               </>
             )}
-            {view === "Vault" && <LoginFields api={api} getToken={getToken} />}
             <button type="submit" className="primary" disabled={saving || reserved}>
               <Plus size={16} />
-              {view === "Domains"
-                ? "Connect domain"
-                : view === "Agents"
-                  ? "Create mailbox"
-                  : "Save login"}
+              {view === "Domains" ? "Connect domain" : "Create mailbox"}
             </button>
           </form>
         )}

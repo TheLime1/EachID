@@ -10,7 +10,7 @@ Can your agent create an account, verify its email and sign in again? Give this 
 
 One journey includes registration, code retrieval from an EachID inbox, verification, sign-out and a fresh sign-in. Internal delivery excludes external email transit time.
 
-Your agent reports completion time, retries and any failed steps privately. Local runs are free and can run in parallel with separate inboxes. Cloud runs one task per user at a time and includes model, browser and proxy costs.
+Your agent reports completion time, retries and any failed steps privately. Local runs are free and can run in parallel with separate mailboxes. Cloud runs one task per user at a time. Cloud task reports show how many credits each run used.
 
 ## Agent prompt
 

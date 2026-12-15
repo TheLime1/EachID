@@ -1,6 +1,6 @@
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { accountService } from "@eachid/contracts";
-import { cost, credits, type BrowserRun } from "@eachid/contracts/browser";
+import { type BrowserRun } from "@eachid/contracts/browser";
 import { mcpTools, type ToolName } from "@eachid/contracts/mcp";
 import { z } from "zod";
 import { signupVerification } from "./signup-verification";
@@ -27,15 +27,14 @@ function withInboxUrl<T extends { id: string }>(row: T) {
 class WorkspaceError extends Error {}
 
 // REST also includes the target, mailbox, launch URL and internal failure details.
-function taskProgress({ status, phase, retries, timings, meter, credentialSaved }: BrowserRun) {
+function taskProgress({ status, phase, retries, timings, credits, pendingCredits, credentialSaved }: BrowserRun) {
   return {
     status,
     phase,
     retries,
     timings,
     credentialSaved,
-    credits: credits(meter),
-    costs: cost(meter),
+    credits, pendingCredits,
     reason: status === "failed" ? "Check the workspace for failure details"
       : null,
   };
@@ -45,7 +44,7 @@ function taskProgress({ status, phase, retries, timings, meter, credentialSaved 
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
   "Connect GitHub to enable forwarding",
-  "Save a login address for this website in Forwarding first",
+  "Save a login address for this website in Vault first",
   "Only the Forward inbox color can be changed",
   "Provide the original login for the Forward inbox",
   "Activate Cloud at https://eachid.dev/workspace?view=Overview&plan=cloud",
@@ -57,7 +56,7 @@ const publicErrors = new Set([
   "Invalid inbox filters",
   "Identity not found",
   "This mailbox already has an account for this service",
-  "This account is already in Inventory",
+  "This account is already in Vault",
   "Invalid service name or website",
   "No matching Vault login",
   "Password request unavailable",
@@ -86,6 +85,7 @@ export async function callWorkspaceTool(
   userId: string,
   name: PrivateTool,
   input: unknown,
+  signal?:AbortSignal,
 ) {
   // Only these paths can reach the internal router. Never forward client headers,
   // credentials, workspace IDs or arbitrary URLs.
@@ -98,7 +98,7 @@ export async function callWorkspaceTool(
     const response = await dispatch(
       userId,
       new Request("https://api.eachid.dev/v1/" + path, {
-        method,
+        method, signal,
         headers: {
           "Content-Type": "application/json",
           ...(key ? { "Idempotency-Key": key } : {}),
@@ -125,13 +125,14 @@ export async function callWorkspaceTool(
         if (service && !key?.includes(".")) throw new WorkspaceError("Invalid service name or website");
         const setup = await request<{
           destination: string;
+          vaultLogin?:string;
           outlookEnabled: boolean;
           sources: { email: string; services: string[]; provider: string }[];
-        }>("forwarding");
+        }>("forwarding"+(key?"?service="+encodeURIComponent(key):""));
         const matches = setup.sources.filter(row => key && row.services.includes(key));
         return {
           ...setup,
-          loginEmail: matches.length === 1 ? matches[0].email : null,
+          loginEmail: setup.vaultLogin ?? (matches.length === 1 ? matches[0].email : null),
           setupUrl: "https://eachid.dev/workspace?view=Agents&forwarding=setup",
           guideUrl: "https://eachid.dev/docs#forwarding",
         };
@@ -232,6 +233,8 @@ export async function callWorkspaceTool(
           }),
         );
       }
+      case "wait_for_email":
+        return request("messages/wait","POST",parse(mcpTools[name].schema,input));
       case "list_messages":
       case "search_messages": {
         const args = parse(mcpTools[name].schema, input);

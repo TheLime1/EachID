@@ -2,12 +2,14 @@ import { toast } from "sonner";
 import scrollbars from "../scrollbars.css?raw";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useAuth } from "@clerk/react";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 import {
   ChevronLeft,
   ChevronRight,
   Inbox,
+  MailCheck,
   Plus,
   RefreshCw,
   Trash2,
@@ -15,7 +17,7 @@ import {
   Minimize2,
   X,
 } from "lucide-react";
-import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
+import { productionApi, workspaceRequest, type TokenProvider } from "@eachid/sdk";
 import { usePage, AgentPicker, Pager, SearchBox } from "./collections";
 import { AgentTag, AgentIcon } from "./agent-tag";
 import { ForwardingLink } from "./forwarding-dialog";
@@ -29,6 +31,13 @@ export function InboxShortcuts({
   hideSpam,
   onOpen,
 }: Connection & { hideSpam: boolean; onOpen: (message: Message) => void }) {
+  const [expanded, setExpanded] = useState(() => {
+    try {
+      return localStorage.getItem("eachid.inbox.shortcuts") !== "collapsed";
+    } catch {
+      return true;
+    }
+  });
   const unread = usePage<Message>({ api, getToken }, "messages", {
     params: { unread: "true", ...(hideSpam ? { hideSpam: "true" } : {}) },
     size: 8,
@@ -36,13 +45,28 @@ export function InboxShortcuts({
   });
   return (
     <section className="inbox-shortcuts" aria-label="Unread inbox">
-      <div className="ws-kicker">
+      <button
+        type="button"
+        className="ws-kicker"
+        aria-expanded={expanded}
+        aria-controls="unread-shortcuts"
+        aria-label={expanded ? "Collapse inbox shortcuts" : "Expand inbox shortcuts"}
+        onClick={() => {
+          setExpanded(!expanded);
+          try {
+            localStorage.setItem("eachid.inbox.shortcuts", expanded ? "collapsed" : "expanded");
+          } catch {
+            // Browsers can disable persistent preferences.
+          }
+        }}
+      >
         Inbox{" "}
         <span aria-label={unread.total + " unread"}>
           {unread.total || ""}
         </span>
-      </div>
-      <div>
+        <ChevronRight size={14} aria-hidden />
+      </button>
+      <div id="unread-shortcuts" hidden={!expanded}>
         {unread.error ? (
           <button className="ws-link" onClick={() => void unread.refetch()}>
             Retry inbox
@@ -350,6 +374,52 @@ export function MessageReader({
   );
 }
 
+export function MarkRead({
+  inbox,
+  label,
+  compact = false,
+  disabled = false,
+}: {
+  inbox?: string;
+  label?: string;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
+  const { getToken } = useAuth();
+  const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
+  const client = useQueryClient();
+  const markRead = useMutation({
+    mutationFn: (id?: string) => workspaceRequest<{ updated: number }>(
+      api, getToken, "/v1/messages/read-all", "POST", id ? { inbox: id } : {},
+    ),
+    onSuccess: async ({ updated }) => {
+      toast.success(updated
+        ? updated.toLocaleString() + (updated === 1 ? " message marked as read" : " messages marked as read")
+        : "No unread messages");
+      await Promise.all(["messages", "mail", "history", "message", "identities"].map((key) =>
+        client.invalidateQueries({ queryKey: [key] }),
+      ));
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const description = label
+    ? "Mark all as read for " + label
+    : inbox ? "Mark all as read in this mailbox" : "Mark all mailboxes as read";
+  return (
+    <button
+      type="button"
+      className={compact || inbox ? "ws-link" : "secondary"}
+      aria-label={compact ? "Mark all as read" : description}
+      title={description + ", including hidden messages"}
+      disabled={markRead.isPending || disabled}
+      onClick={() => markRead.mutate(inbox)}
+    >
+      <MailCheck size={15} />
+      {markRead.isPending ? "Marking as read…" : "Mark all as read"}
+    </button>
+  );
+}
+
 export function WorkspaceInbox({
   api,
   getToken,
@@ -470,6 +540,8 @@ export function WorkspaceInbox({
         >
           Unread only
         </button>
+        <MarkRead compact inbox={inbox} label={current.items[0]?.email}
+          disabled={pending || !!error || mail.isPlaceholderData} />
         {filtered && (
           <button className="ws-link" onClick={clear}>
             <X size={13} /> Clear filters
