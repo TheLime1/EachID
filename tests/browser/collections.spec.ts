@@ -479,11 +479,11 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await page.goto("/workspace?view=Overview&plan=cloud");
   await page.getByRole("button", { name: "Check subscription" }).click();
   await expect(
-    page.getByRole("link", { name: "Subscribe on Whop" }),
+    page.getByRole("link", { name: "Subscribe to Cloud" }),
   ).toHaveAttribute("href", "https://whop.com/checkout/fixture/");
   await page.getByRole("button", { name: "Check again" }).click();
   await expect(page.locator(".cloud-plan")).toContainText("Cloud · Active");
   await expect(
-    page.getByRole("link", { name: "Subscribe on Whop" }),
+    page.getByRole("link", { name: "Subscribe to Cloud" }),
   ).toHaveCount(0);
 });

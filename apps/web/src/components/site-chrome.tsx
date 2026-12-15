@@ -74,7 +74,6 @@ export function SiteFooter() {
         <Brand />
         <nav aria-label="Footer navigation">
           <a href="/#platform">Platform</a>
-          <a href="/#domains">Domains</a>
           <a href="/pricing">Pricing</a>
           <a href="/docs">Documentation</a>
           <a href="/blog">Blog</a>

@@ -1,6 +1,8 @@
+import { BenchmarkStart } from "../components/benchmark-start";
+import { BenchmarkResults } from "../components/benchmark-results";
 import { benchmarkPrompt } from "../lib/benchmark";
 import { createFileRoute } from "@tanstack/react-router";
-import { Bot, LockKeyhole, ArrowRight } from "lucide-react";
+import { LockKeyhole, ArrowRight } from "lucide-react";
 import { Exercise } from "../components/exercise";
 import { useState } from "react";
 import { SiteHeader, SiteFooter } from "../components/site-chrome";
@@ -10,10 +12,14 @@ import css from "../browser.css?url";
 
 const title = "AI Agent Login Benchmark";
 const description =
-  "Test how fast your AI agent can create an account, verify email and sign in again. Compare private results for Codex, Claude and other browser agents.";
+  "Explore EachID Cloud login times and form readiness. Run your own private signup, verification and sign-in test.";
 export const Route = createFileRoute("/benchmark")({
-  validateSearch: (s): { id?: string } =>
-    typeof s.id === "string" ? { id: s.id } : {},
+  validateSearch: (s): { id?: string; manual?: 1 } =>
+    typeof s.id === "string"
+      ? { id: s.id }
+      : String(s.manual) === "1"
+        ? { manual: 1 }
+        : {},
   head: ({ match }) => {
     if (match.search.id !== undefined)
       return {
@@ -95,71 +101,92 @@ function Preview() {
   );
 }
 function Benchmark() {
-  const { id } = Route.useSearch();
+  const { id, manual: resume } = Route.useSearch();
   const active = id !== undefined;
+  const [manual, setManual] = useState(!!resume);
   return (
     <div className="public-site bm-site">
       <SiteHeader />
       <main className="bm-wrap">
-        <section className="bm-hero">
+        {!active && <BenchmarkResults />}
+        <section className="bm-hero" id="try">
           <div>
-            <small className="bm-tag">
-              <Bot size={18} /> EachID / Agent testing
-            </small>
-            <h1>
-              AI Agent Login
-              <br />
-              Benchmark<span>.</span>
-            </h1>
             {active ? (
-              <p>
-                Use only the assigned inbox and a disposable test password. Your
-                agent will report the result.
-              </p>
+              <>
+                <small className="bm-tag">
+                  <LockKeyhole size={16} /> Private exercise
+                </small>
+                <h1>
+                  Login test<span>.</span>
+                </h1>
+                <p>
+                  Use only the assigned inbox and a disposable password. Your
+                  results stay in your workspace.
+                </p>
+              </>
             ) : (
               <>
+                <small className="bm-tag">
+                  <LockKeyhole size={15} /> Private benchmark
+                </small>
+                <h2>
+                  Try it yourself<span>.</span>
+                </h2>
                 <p>
-                  Can your agent create an account, verify its email and sign in
-                  again? Give this prompt to Codex, Claude or another browser
-                  agent connected to EachID.
+                  Copy the prompt into your connected agent or try the same
+                  steps in your browser. Your results stay private and never
+                  change the charts above.
                 </p>
                 <div className="bm-actions">
                   <CopyButton
                     label="Copy agent prompt"
                     className="bm-btn primary"
                     value={benchmarkPrompt}
+                    feedback="Paste into your agent"
                   />
-                  <a className="bm-link" href="/docs#website-accounts">
-                    Set up EachID <ArrowRight size={15} />
-                  </a>
+                  <button
+                    className="bm-btn"
+                    aria-expanded={manual}
+                    aria-controls="practice"
+                    onClick={() => setManual(!manual)}
+                  >
+                    {manual ? "Show preview" : "Run manually"}
+                  </button>
                 </div>
+                <a className="bm-link" href="/docs#website-accounts">
+                  Set up EachID <ArrowRight size={15} />
+                </a>
               </>
             )}
           </div>
           <section
+            id="practice"
             className="bm-card practice-card"
             aria-label="Practice account"
+            data-ph-no-capture=""
           >
             <div className="practice-label">
               <strong>Practice account</strong>
-              <small>{active ? "Exercise" : "Preview"}</small>
+              <small>
+                {active ? "Exercise" : manual ? "Local" : "Preview"}
+              </small>
             </div>
-            {active ? <Exercise key={id} id={id} /> : <Preview />}
+            {active ? (
+              <Exercise key={id} id={id} />
+            ) : manual ? (
+              <BenchmarkStart />
+            ) : (
+              <Preview />
+            )}
           </section>
         </section>
         {!active && (
           <section className="bm-method">
             <h2>What counts as one login?</h2>
             <p>
-              One journey includes registration, code retrieval from an EachID
-              inbox, verification, sign-out and a fresh sign-in. Internal
-              delivery excludes external email transit time.
-            </p>
-            <p>
-              Your agent reports completion time, retries and any failed steps
-              privately. Local runs are free and can run in parallel with
-              separate mailboxes. Cloud runs one task per user at a time.
-              Cloud task reports show how many credits each run used.
+              Register, verify the email code, sign out and sign back in. Your
+              agent reports timings and retries. Local tests are free. Cloud
+              task reports show how many credits each run used.
             </p>
           </section>
         )}

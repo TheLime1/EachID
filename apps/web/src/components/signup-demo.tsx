@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowUp,
+  Code2,
+  MessagesSquare,
+  BookOpen,
+  Gamepad2,
+  Music,
+  ShoppingBag,
+  NotebookPen,
   Check,
   ChevronDown,
   CircleCheck,
@@ -13,27 +20,25 @@ import {
 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
-const gpt = "GPT-6.3 Astra";
-const claude = "Opus 5.5";
 const agents = [
-  { name: "Codex", icon: "Codex", model: gpt },
-  { name: "Claude Code", icon: "Claude", model: claude },
-  { name: "Gemini CLI", icon: "Gemini CLI", model: "Gemini 3.5 Flash" },
-  { name: "ChatGPT", icon: "ChatGPT", model: gpt },
-  { name: "Grok Build", icon: "Grok Build", model: "Grok 4.7" },
-  { name: "OpenCode", icon: "OpenCode", model: claude },
+  { name: "Codex", icon: "Codex" },
+  { name: "Claude Code", icon: "Claude" },
+  { name: "Gemini CLI", icon: "Gemini CLI" },
+  { name: "ChatGPT", icon: "ChatGPT" },
+  { name: "Grok Build", icon: "Grok Build" },
+  { name: "OpenCode", icon: "OpenCode" },
 ];
 
-// Service marks from Simple Icons 16.40.0 (CC0). These are examples, not API integrations.
-const services = [
-  "GitHub",
-  "Discord",
-  "Reddit",
-  "Steam",
-  "X",
-  "Facebook",
-  "Notion",
+const platforms = [
+  { name: "Coding", Icon: Code2 },
+  { name: "Chat", Icon: MessagesSquare },
+  { name: "Learning", Icon: BookOpen },
+  { name: "Gaming", Icon: Gamepad2 },
+  { name: "Music", Icon: Music },
+  { name: "Shopping", Icon: ShoppingBag },
+  { name: "Notes", Icon: NotebookPen },
 ];
+const services = platforms.map((site) => site.name);
 const steps = [
   { label: "Mailbox", Icon: Inbox, at: 2 },
   { label: "Verify", Icon: MailCheck, at: 4 },
@@ -41,7 +46,7 @@ const steps = [
 ];
 const complete = 6;
 const example = (service: string) =>
-  `Make me ${service === "X" ? "an" : "a"} ${service} account.`;
+  "Create a " + service.toLowerCase() + " account.";
 
 // Both the lines and buttons use seven equal-height rows. Stretch the SVG
 // without scaling the strokes so the connections stay aligned at every width.
@@ -81,10 +86,9 @@ function AgentPicker({
       <DropdownMenu.Trigger
         type="button"
         className="demo-picker"
-        aria-label={`Choose demo model, ${agent.name} with ${agent.model}`}
+        aria-label={`Choose demo agent, ${agent.name}`}
       >
         <span data-integration={agent.icon}>{agent.name}</span>
-        <small>{agent.model}</small>
         <ChevronDown size={14} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -103,7 +107,6 @@ function AgentPicker({
                 onSelect={() => choose(item)}
               >
                 <span data-integration={item.icon}>{item.name}</span>
-                <small>{item.model}</small>
                 <DropdownMenu.ItemIndicator>
                   <Check size={15} />
                 </DropdownMenu.ItemIndicator>
@@ -121,8 +124,8 @@ function AgentPicker({
 export function SignupDemo() {
   const panel = useRef<HTMLElement>(null);
   const [agent, setAgent] = useState(agents[0]);
-  const [target, setTarget] = useState("Steam");
-  const [prompt, setPrompt] = useState(example("Steam"));
+  const [target, setTarget] = useState("Gaming");
+  const [prompt, setPrompt] = useState(example("Gaming"));
   const [stage, setStage] = useState(0);
   const [visible, setVisible] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -222,7 +225,7 @@ export function SignupDemo() {
           <button
             type="button"
             aria-label={reduced ? "Reset demo" : "Replay demo"}
-            onClick={() => start(reduced ? "Steam" : target)}
+            onClick={() => start(reduced ? "Gaming" : target)}
           >
             <RotateCcw size={16} />
           </button>
@@ -265,7 +268,7 @@ export function SignupDemo() {
           role="group"
           aria-label="Choose an example platform"
         >
-          {services.map((name) => (
+          {platforms.map(({ name, Icon }) => (
             <button
               key={name}
               type="button"
@@ -274,12 +277,10 @@ export function SignupDemo() {
               title={name}
               onClick={() => start(name)}
             >
-              <img
-                src={"/images/accounts/" + name.toLowerCase() + ".svg"}
-                loading="lazy"
-                width="23"
-                height="23"
-                alt=""
+              <Icon
+                className="demo-example-icon"
+                aria-hidden="true"
+                size={23}
               />
               <span>{name}</span>
               {done && target === name && <CircleCheck size={16} />}
@@ -303,7 +304,7 @@ export function SignupDemo() {
             value={prompt}
             aria-invalid={error}
             maxLength={100}
-            placeholder="Make me a Steam account."
+            placeholder="Create a gaming account."
             onChange={(event) => {
               setPrompt(event.target.value);
               setEditing(true);

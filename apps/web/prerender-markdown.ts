@@ -45,7 +45,11 @@ function render(node: Node): string {
       text +
       "\n\n"
     );
+  if (tag === "caption") return "\n\n**" + text + "**\n\n";
+  if (tag === "table") return "\n\n" + content.trim() + "\n\n";
   if (tag === "p") return "\n\n" + text + "\n\n";
+  if (tag === "details" && attr("class") === "price-scope")
+    return " (" + text.replace(/\.$/, "") + ")";
   if (tag === "li") return "\n- " + text;
   if (tag === "ul" || tag === "ol" || tag === "section" || tag === "nav")
     return "\n\n" + content.trim() + "\n\n";
@@ -86,6 +90,7 @@ for (const page of ["index", "pricing", "benchmark", "privacy", "terms"]) {
   if (!body) throw Error("Missing public page " + page);
   let md = render(body)
     .trim()
+    .replace(/\*\* +([.,!?])/g, "**$1")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/\]\(([^)]+)\)\[/g, "]($1) · [");
   if (page === "index") {
@@ -113,7 +118,6 @@ const guides = [
   "benchmark.md",
   "privacy.md",
   "terms.md",
-  "blog.md",
   ".well-known/agent-skills/eachid/SKILL.md",
   ".well-known/agent-skills/eachid-accounts/SKILL.md",
 ];

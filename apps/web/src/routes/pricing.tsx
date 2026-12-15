@@ -1,6 +1,14 @@
 import { monthlyCloudCredits } from "@eachid/contracts/browser";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, Check, Globe2, Layers2, Plus, X } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Globe2,
+  Info,
+  Layers2,
+  Plus,
+  X,
+} from "lucide-react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { withIntegrationMarks } from "../components/integration-name";
 import { publicHead } from "../seo";
@@ -34,7 +42,7 @@ const offerings = [
       "Parallel runs with your own sub-agents",
       "Unlimited agents, inboxes and domains",
       "Email verification",
-      "Encrypted Vault for approved logins",
+      "Encrypted Vault",
       "Bring your own browser and proxies",
       "Handle private challenges yourself",
     ],
@@ -49,12 +57,11 @@ const offerings = [
       "Run signups and sign-ins in the cloud, even when your computer is off.",
     features: [
       `${monthlyCloudCredits} Cloud credits per month`,
-      "GPT-6 Luna with high reasoning",
       "One managed browser per user",
       "Unlimited agents, inboxes and domains",
-      "Encrypted Vault for confirmed signups",
+      "Encrypted Vault",
       "Stealth browsers and residential proxies",
-      "Challenge support on authorized test sites",
+      "Auto reCAPTCHA solving",
     ],
     link: "/workspace?view=Billing",
     action: "Get Cloud",
@@ -76,7 +83,7 @@ const questions = [
   ],
   [
     "How does Cloud billing work?",
-    `Cloud costs $9 USD per month through Whop and includes ${monthlyCloudCredits} credits. Use your verified EachID email at checkout. Manage your subscription or cancel renewal in Whop. Local stays free.`,
+    `Cloud costs $9 USD per month and includes ${monthlyCloudCredits} credits. Use your verified EachID email at checkout. Manage your subscription or cancel renewal from Billing. Local stays free.`,
   ],
   [
     "How do Cloud credits work?",
@@ -84,7 +91,7 @@ const questions = [
   ],
   [
     "Do I need my own domain?",
-    "No. Connect GitHub and choose a mailbox name to get an address like lime1.gaming@eachid.email. You can also connect your own domain.",
+    "No. Use your assigned prefix and choose a mailbox name to get an address like lime1.gaming@eachid.email. You can also connect your own domain.",
   ],
   [
     "Can I keep my current mail provider?",
@@ -277,6 +284,16 @@ function Pricing() {
                     <li key={feature}>
                       <Check size={16} aria-hidden />
                       <span>{withIntegrationMarks(feature)}</span>
+                      {feature === "Auto reCAPTCHA solving" && (
+                        <details className="price-scope">
+                          <summary aria-label="Where is automatic solving available?">
+                            <Info size={15} />
+                          </summary>
+                          <p>
+                            Available for configured test environments only.
+                          </p>
+                        </details>
+                      )}
                     </li>
                   ))}
                 </ul>

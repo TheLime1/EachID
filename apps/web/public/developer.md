@@ -251,7 +251,7 @@ Save your original login in [Vault](https://eachid.dev/workspace?view=Vault). Us
 Use a subdomain such as `mail.example.com` if you already receive email at your main domain.
 
 1. Open [Domains](https://eachid.dev/workspace?view=Domains) and add your hostname.
-2. Review the existing MX records. Use Cloudflare setup or copy the TXT and MX records into your DNS settings.
+2. Review the existing MX records. Use guided setup or copy the TXT and MX records into your DNS settings.
 3. Select **Verify DNS**. EachID also checks automatically. Keep the records in place for continued delivery.
 
 ### Receive mail

@@ -290,7 +290,7 @@ export function TaskReview({ id }: { id: string }) {
                 : j.task === "signup"
                   ? "email and a generated password"
                   : "email and a disposable password"}{" "}
-              in a browser hosted by Browser Use. The model receives only the
+              in a temporary Cloud browser. The model receives only the
               current step and available actions.
             </p>
             <p>

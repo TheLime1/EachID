@@ -87,6 +87,6 @@ Read the [developer guide](https://eachid.dev/docs) or [OpenAPI specification](h
 
 ## Create an inbox in your workspace
 
-Sign in with GitHub to use your assigned prefix on eachid.email, or verify [your own domain](https://eachid.dev/docs#verify-a-domain). Under **Agents**, enter the agent and mailbox names, choose a domain and select **Create agent**. Direct REST clients send the signed-in user’s short-lived workspace session bearer to https://api.eachid.dev/v1/. [Open the workspace](https://eachid.dev/workspace).
+Use your assigned prefix on eachid.email, or verify [your own domain](https://eachid.dev/docs#verify-a-domain). Under **Agents**, enter the agent and mailbox names, choose a domain and select **Create agent**. Direct REST clients send the signed-in user’s short-lived workspace session bearer to https://api.eachid.dev/v1/. [Open the workspace](https://eachid.dev/workspace).
 
 To perform the same operation through the API, send `POST /v1/agents` with a workspace session bearer, `Content-Type: application/json`, and `{"name":"Research","email":"research@example.com"}`. Use a UUID in `Idempotency-Key` for safe retries. Open the returned identity in your workspace or list identities with `GET /v1/identities`.

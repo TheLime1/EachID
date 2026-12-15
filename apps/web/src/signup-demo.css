@@ -257,10 +257,9 @@
     color 0.18s,
     background 0.18s;
 }
-.demo-targets img {
+.demo-targets .demo-example-icon {
   width: 23px;
   height: 23px;
-  filter: invert(1);
   opacity: 0.83;
 }
 .demo-targets button:hover {
@@ -272,10 +271,10 @@
   color: var(--lime);
   background: #c0ff180e;
 }
-.demo-targets button[aria-pressed="true"] img {
+.demo-targets button[aria-pressed="true"] .demo-example-icon {
   opacity: 1;
 }
-.demo-targets button svg {
+.demo-targets button svg:not(.demo-example-icon) {
   margin-left: auto;
 }
 .demo-status {
@@ -391,15 +390,6 @@
 .demo-picker svg {
   color: #a4a5aa;
 }
-.demo-picker small,
-.demo-menu small {
-  color: #a8aab1;
-  font-size: 12px;
-}
-.demo-picker small {
-  padding-left: 9px;
-  border-left: 1px solid #ffffff24;
-}
 :is(.demo-picker, .demo-menu) [data-integration]::before {
   width: 17px;
   height: 17px;
@@ -419,7 +409,7 @@
 }
 .demo-menu [role="menuitemradio"] {
   display: grid;
-  grid-template-columns: 1fr auto 16px;
+  grid-template-columns: 1fr 16px;
   gap: 10px;
   padding: 10px;
   border-radius: 7px;
@@ -506,14 +496,14 @@
   }
   .demo-source small,
   .demo-targets button span,
-  .demo-targets button svg {
+  .demo-targets button svg:not(.demo-example-icon) {
     display: none;
   }
   .demo-targets button {
     padding: 0;
     justify-content: center;
   }
-  .demo-targets img {
+  .demo-targets .demo-example-icon {
     width: 21px;
     height: 21px;
   }

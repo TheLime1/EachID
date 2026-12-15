@@ -40,7 +40,7 @@ export function Exercise({ id }: { id: string }) {
 }
 function Local({ id }: { id: string }) {
   const { isLoaded, isSignedIn, getToken } = useAuth();
-  const [grant, setGrant] = useState<Grant>();
+  const [grant, setGrant] = useState<Grant & { identityId: string }>();
   const [error, setError] = useState("");
   useEffect(() => {
     if (!isSignedIn) return;
@@ -63,7 +63,7 @@ function Local({ id }: { id: string }) {
           approveVault: false,
         },
       );
-      if (active) setGrant(result);
+      if (active) setGrant({ ...result, identityId: job.identityId });
     })().catch((e) => {
       if (active) setError(e.message);
     });
@@ -75,7 +75,7 @@ function Local({ id }: { id: string }) {
     return <p>Sign into EachID in the browser that requested this exercise.</p>;
   if (error) return <p role="alert">{error}</p>;
   return grant ? (
-    <Form initial={grant} id={id} cloud={false} />
+    <Form initial={grant} id={id} idForInbox={grant.identityId} cloud={false} />
   ) : (
     <p>Opening exercise…</p>
   );
@@ -84,7 +84,9 @@ function Form({
   initial,
   id,
   cloud,
+  idForInbox,
 }: {
+  idForInbox?: string;
   initial: Grant;
   id: string;
   cloud: boolean;
@@ -144,7 +146,7 @@ function Form({
       <h2>{phase === "logout" ? "Email verified" : label}</h2>
       {phase === "complete" ? (
         <p>
-          One full login recorded.{" "}
+          Private login test complete.{" "}
           {!cloud && (
             <a className="bm-link" href={"/workspace?view=Overview&task=" + id}>
               View phase timings
@@ -194,6 +196,19 @@ function Form({
                   required
                 />
               </label>
+              {!cloud && idForInbox && (
+                <a
+                  className="bm-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={
+                    "/workspace?view=Messages&inbox=" +
+                    encodeURIComponent(idForInbox)
+                  }
+                >
+                  Open inbox in a new tab
+                </a>
+              )}
             </>
           )}
           {phase === "logout" && (

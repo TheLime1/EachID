@@ -12,7 +12,7 @@ Run your agent in your own browser. Your computer stays on while it works.
 - Parallel runs with your own sub-agents
 - Unlimited agents, inboxes and domains
 - Email verification
-- Encrypted Vault for approved logins
+- Encrypted Vault
 - Bring your own browser and proxies
 - Handle private challenges yourself
 
@@ -25,12 +25,11 @@ $9 / month
 Run signups and sign-ins in the cloud, even when your computer is off.
 
 - 200 Cloud credits per month
-- GPT-6 Luna with high reasoning
 - One managed browser per user
 - Unlimited agents, inboxes and domains
-- Encrypted Vault for confirmed signups
+- Encrypted Vault
 - Stealth browsers and residential proxies
-- Challenge support on authorized test sites
+- Auto reCAPTCHA solving (Available for configured test environments only)
 
 [Get Cloud](https://eachid.dev/workspace?view=Billing)
 
@@ -64,7 +63,7 @@ Cloud runs one task at a time for each user. Approved tasks wait in order and st
 
 ### How does Cloud billing work?
 
-Cloud costs $9 USD per month through Whop and includes 200 credits. Use your verified EachID email at checkout. Manage your subscription or cancel renewal in Whop. Local stays free.
+Cloud costs $9 USD per month and includes 200 credits. Use your verified EachID email at checkout. Manage your subscription or cancel renewal from Billing. Local stays free.
 
 ### How do Cloud credits work?
 
@@ -72,7 +71,7 @@ Your 200 credits refresh each month. Longer tasks and tasks with more steps can 
 
 ### Do I need my own domain?
 
-No. Connect GitHub and choose a mailbox name to get an address like lime1.gaming@eachid.email. You can also connect your own domain.
+No. Use your assigned prefix and choose a mailbox name to get an address like lime1.gaming@eachid.email. You can also connect your own domain.
 
 ### Can I keep my current mail provider?
 

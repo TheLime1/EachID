@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "1.5.0"
+  version: "1.5.1"
 description: Create, verify, sign in to or link website accounts in the browser. Change a password, recover a lost login and update the saved EachID Vault password with the owner’s approval. Use eachid for mailbox and domain administration.
 ---
 

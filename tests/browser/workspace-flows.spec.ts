@@ -356,7 +356,7 @@ test("Cloud approval describes the hosted browser and the task's verification fl
     );
     await page.goto(review);
     const form = page.locator(".bm-panel form");
-    await expect(form).toContainText("browser hosted by Browser Use");
+    await expect(form).toContainText("temporary Cloud browser");
     await expect(form).toContainText(
       task === "signup"
         ? "generated password"
@@ -452,7 +452,18 @@ test("completed Local exercise links to the report without starting a second run
   await page.route(origin + "/v1/exercise/" + id, (route) =>
     route.fulfill({ json: { phase: "complete" } }),
   );
-  await page.goto("/benchmark?id=" + id);
+  await page.route(origin + "/v1/identities", route => route.fulfill({json: [agent]}));
+  await page.route(origin + "/v1/browser", route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    expect(route.request().postDataJSON()).toEqual({
+      mode: "local", task: "benchmark", identityId: agent.id, idempotencyKey: expect.any(String),
+    });
+    return route.fulfill({json: {id}});
+  });
+  await page.goto("/benchmark");
+  await page.getByLabel("Practice mailbox").selectOption(agent.id);
+  await page.getByRole("button", {name: "Start private test"}).click();
+  await expect(page).toHaveURL("/benchmark?id=" + id);
   await page.getByLabel("Email", { exact: true }).fill(agent.email);
   await page.getByLabel("Password").fill("fictional-form-test");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -522,7 +533,7 @@ test("Billing links Cloud, Usage charts current and historical credits without p
   await page.getByRole("button", {name: "Check subscription"}).click();
   await expect(page.getByText("Cloud · Active")).toBeVisible();
   await expect(page.getByText(/Next payment on/)).toBeVisible();
-  await expect(page.getByRole("link", {name: "Manage on Whop"}))
+  await expect(page.getByRole("link", {name: "Manage subscription"}))
     .toHaveAttribute("href", "https://whop.com/orders/fixture/");
   await page.getByRole("link", {name: "Usage", exact: true}).click();
   await expect(page.getByRole("heading", {name: "Usage", exact: true})).toBeVisible();

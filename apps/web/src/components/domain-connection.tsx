@@ -455,7 +455,7 @@ export function DomainConnection({
                       Type {domain.name} to confirm
                       <input autoComplete="off" autoCapitalize="none" spellCheck={false}
                         value={name} onChange={e => setName(e.target.value)} required />
-                      <small>Clerk may ask you to verify your identity.</small>
+                      <small>You may need to verify your identity.</small>
                     </label>
                   )}
                   <div className="dns-actions">

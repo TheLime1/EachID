@@ -1061,7 +1061,7 @@
               "null"
             ],
             "format": "uri",
-            "description": "Whop subscription management link, if available."
+            "description": "Subscription management link, if available."
           }
         },
         "required": [
@@ -1875,9 +1875,9 @@
                       "type": "boolean",
                       "description": "Whether hosted consent for the ownership TXT alone is available."
                     },
-                    "cloudflare": {
+                    "assistedRouting": {
                       "type": "boolean",
-                      "description": "When true the owner can use Set up with Cloudflare in Domains to add missing TXT and MX records together. Existing mail conflicts block automatic setup."
+                      "description": "When true the owner can use guided setup in Domains to add missing TXT and MX records together. Existing mail conflicts block automatic setup."
                     },
                     "routing": {
                       "type": "object",
@@ -2178,7 +2178,7 @@
       },
       "post": {
         "summary": "Create an inbox on eachid.email or a verified custom domain",
-        "description": "Use the assigned GitHub prefix for personal eachid.email inboxes. Addresses are normalized to lowercase.",
+        "description": "Use the assigned prefix for personal eachid.email inboxes. Addresses are normalized to lowercase.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3562,7 +3562,7 @@
     "/v1/inbox-prefix": {
       "get": {
         "summary": "Get your assigned eachid.email prefix",
-        "description": "Reserves the lowercase verified GitHub username on first use. Returns null without a linked GitHub account or outside a personal workspace. Reserving a prefix creates the protected prefix.forward@eachid.email inbox.",
+        "description": "Reserves the verified username in lowercase on first use. Returns null without a linked account or outside a personal workspace. Reserving a prefix creates the protected prefix.forward@eachid.email inbox.",
         "tags": [
           "Agents"
         ],
@@ -3593,7 +3593,7 @@
             "$ref": "#/components/responses/InvalidSession"
           },
           "409": {
-            "description": "The GitHub prefix is reserved by another workspace."
+            "description": "The prefix is reserved by another workspace."
           }
         }
       }
@@ -4723,7 +4723,7 @@
           "Billing"
         ],
         "summary": "Check or link a Cloud subscription",
-        "description": "Check an existing subscription or match the verified primary email to an active Whop subscription. If eligible, the workspace is linked. A checkout URL is returned when no matching subscription is found.",
+        "description": "Check an existing subscription or match the verified primary email to an active subscription. If eligible, the workspace is linked. A checkout URL is returned when no matching subscription is found.",
         "responses": {
           "200": {
             "description": "Success",
@@ -4987,8 +4987,8 @@
     },
     "/v1/forwarding/outlook/finish": {
       "post": {
-        "summary": "Complete Microsoft consent",
-        "description": "Use only the current tab’s matching Microsoft callback. Never log or share callback values. The server consumes state once and discards Microsoft tokens.",
+        "summary": "Complete mailbox consent",
+        "description": "Use only the current tab’s matching authorization callback. Never log or share callback values. The server consumes state once and discards the access tokens.",
         "tags": [
           "Agents"
         ],
@@ -5588,7 +5588,7 @@
     },
     {
       "name": "Billing",
-      "description": "Check your Cloud subscription and calendar-month usage. Manage renewal through Whop."
+      "description": "Check your Cloud subscription and calendar-month usage. Manage renewal from Billing."
     }
   ],
   "webhooks": {

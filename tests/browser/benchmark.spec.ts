@@ -7,6 +7,18 @@ test("benchmark has accessible public content and private exercise pages", async
   expect(xml).toContain("https://eachid.dev/benchmark</loc>");
   expect(xml).not.toContain("/benchmark/run");
   await page.goto("/benchmark");
+  const chart = page.locator(".bm-results");
+  await expect(chart.locator(".bm-column")).toHaveCount(10);
+  await expect(chart.locator(".bm-strip [data-ready=true]")).toHaveCount(29);
+  await expect(chart.locator(".bm-metric").first()).toContainText("28.31");
+  await chart.getByRole("button", { name: "Steps" }).click();
+  await expect(chart.locator(".bm-column")).toHaveCount(4);
+  await chart.getByRole("button", { name: "Runs" }).click();
+  await chart.locator("summary").click();
+  await expect(chart.locator("table").first().locator("tbody tr")).toHaveCount(10);
+  await expect(chart).not.toContainText(/\$|provider costs|proxy costs/);
+  await chart.locator("summary").click();
+  await expect(page.getByRole("button", {name: "Run manually"})).toBeVisible();
   await expect(page.locator(".bm-method")).toContainText("credits each run used");
   await expect(page.locator(".bm-method")).not.toContainText(/\$|provider costs|proxy costs/);
   await expect(
@@ -83,6 +95,7 @@ test("private test forms use scoped mock grants without authenticating a cloud b
   );
   const run = "/benchmark?id=" + id;
   await page.goto(run);
+  await expect(page.locator(".bm-results")).toHaveCount(0);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password").fill("fictional-form-test");
   await page.getByRole("button", { name: "Create account" }).click();

@@ -451,7 +451,7 @@ export function BillingDashboard() {
               <p>EachID Cloud includes {monthlyCloudCredits} credits per UTC calendar month.</p>
               {data.plan === "unlinked" ? (
                 <p>
-                  Use your verified EachID email on Whop. Check your
+                  Use your verified EachID email at checkout. Check your
                   subscription after checkout to activate Cloud.
                 </p>
               ) : (
@@ -462,7 +462,7 @@ export function BillingDashboard() {
                         ? "Renewal is off. Your access continues until the end of the current period."
                         : data.nextPaymentAt
                           ? "Next payment on " + dateTime(data.nextPaymentAt)
-                          : "Check your next payment date on Whop."}
+                          : "Open your subscription to see your next payment date."}
                     </p>
                   )}
                   <a
@@ -471,7 +471,7 @@ export function BillingDashboard() {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Manage on Whop <ArrowUpRight size={15} />
+                    Manage subscription <ArrowUpRight size={15} />
                   </a>
                 </>
               )}
@@ -489,7 +489,7 @@ export function BillingDashboard() {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Subscribe on Whop <ArrowUpRight size={15} />
+                    Subscribe to Cloud <ArrowUpRight size={15} />
                   </a>
                 )}
                 <button

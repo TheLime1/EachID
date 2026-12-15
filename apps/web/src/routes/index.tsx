@@ -90,7 +90,7 @@ const features = [
       <>
         <LockKeyhole />
         <div>
-          <strong>GitHub · Research</strong>
+          <strong>Research account</strong>
           research@example.com
         </div>
       </>

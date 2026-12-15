@@ -412,7 +412,9 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     const row = await workspaceDomain(c.get("workspaceId"), id.data);
     if (!row) return c.json({ error: "Domain not found" }, 404);
     const setup = await domainSetup(row, Boolean(entri), resolve);
-    return c.json({ ...setup, cloudflare: Boolean(dnsKey && c.get("isPersonal") && c.get("isAdmin") && canAddRecords(setup)) });
+    const assistedRouting = Boolean(dnsKey && c.get("isPersonal") && c.get("isAdmin") && canAddRecords(setup));
+    // Older dashboard builds still read the original capability field.
+    return c.json({ ...setup, assistedRouting, cloudflare: assistedRouting });
   });
   // Browser approval is only available to the signed-in owner. No MCP delegate
   // receives the PKCE transaction or Cloudflare credentials.

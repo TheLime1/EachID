@@ -42,7 +42,8 @@ test("public navigation avoids sign-in and the explicit sign-in link leads to Cl
   await expect(page.locator(".hero-copy > p")).toHaveText("Inboxes and secure logins for AI agents");
   await nav.getByRole("link", { name: "Platform" }).click();
   await expect(page.locator("#platform")).toBeInViewport();
-  await page.getByRole("contentinfo").getByRole("link", { name: "Domains" }).click();
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Domains" })).toHaveCount(0);
+  await page.getByRole("link", {name:/Agent domains/}).click();
   await expect(page.locator("#domains")).toBeInViewport();
   await nav.getByRole("link", { name: "Docs" }).click();
   await expect(page.getByRole("link", {name: "Sign in to EachID"})).toHaveAttribute("href", "/workspace?view=Overview");
@@ -90,6 +91,11 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   await expect(page.getByText("Free forever", { exact: true })).toBeVisible();
+  await expect(page.getByText("Encrypted Vault", {exact: true})).toHaveCount(2);
+  await expect(page.getByText("Auto reCAPTCHA solving", {exact: true})).toBeVisible();
+  await page.locator(".price-scope summary").click();
+  await expect(page.locator(".price-scope p")).toBeVisible();
+  await page.locator(".price-scope summary").click();
   await expect(page.locator(".rate").last()).toHaveText("$9 / month");
   await expect(page.getByRole("link", {name: "Get Cloud"})).toHaveAttribute("href", "/workspace?view=Billing");
   await expect(page.getByRole("table")).toContainText("AgentMail");
@@ -119,9 +125,7 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.getByRole("heading",{level:1})).toContainText("Benchmark");
   await expect(page.getByRole("button",{name:"Create account"})).toBeDisabled();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
-  await page.getByRole("navigation",{name:"Footer navigation"}).getByRole("link",{name:"Domains"}).click();
-  await expect(page).toHaveURL(/\/#domains$/);
-  await expect(page.locator("#domains")).toBeInViewport();
+  await expect(page.getByRole("navigation",{name:"Footer navigation"}).getByRole("link",{name:"Domains"})).toHaveCount(0);
   await page.getByRole("button", { name: "Open menu" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();

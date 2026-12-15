@@ -27,6 +27,7 @@ const result = await Bun.build({
       export const useAuth=()=>({isLoaded:true,isSignedIn:true,userId:"fixture",getToken});
       export const useUser=()=>({user:{externalAccounts:[]}});
       export const useReverification=fn=>fn;
+      export const SignInButton=({children})=>children;
       export const ClerkProvider=({children})=>children;
       export const SignIn=()=>null;
       import {useState} from "react";
@@ -70,13 +71,14 @@ const result = await Bun.build({
               (await Bun.file(args.path).text()) +
               `
       import {createRootRoute,createRoute,createRouter,RouterProvider} from "@tanstack/react-router";
+      import {BenchmarkStart} from "../components/benchmark-start";
       import {Exercise} from "../components/exercise";
       import {createRoot} from "react-dom/client";
       const root=createRootRoute();
       const child=Route.update({getParentRoute:()=>root,path:"/workspace"});
       const benchmark=createRoute({
         getParentRoute:()=>root,path:"/benchmark",
-        component:()=> <Exercise id={new URLSearchParams(location.search).get("id")}/>
+        component:()=> location.search ? <Exercise id={new URLSearchParams(location.search).get("id")}/> : <BenchmarkStart/>
       });
       const router=createRouter({routeTree:root.addChildren([child, benchmark])});
       createRoot(document.getElementById("root")).render(<RouterProvider router={router}/>);
