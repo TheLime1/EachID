@@ -852,6 +852,52 @@
   gap: 3px;
   justify-content: flex-end;
 }
+.ws-shell .password-review {
+  margin: clamp(16px, 3vw, 36px) clamp(16px, 4vw, 48px) 0;
+  border-color: #c0ff1840;
+}
+.editor-dialog.password-editor {
+  width: min(465px, 100% - 24px);
+}
+.password-editor .ws-card {
+  padding: clamp(16px, 4vw, 26px);
+}
+.password-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 9px;
+}
+.password-options button {
+  color: var(--muted);
+  padding: 8px 4px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.password-options button[aria-pressed="true"] {
+  color: var(--lime);
+  background: var(--highlight);
+}
+.password-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.password-actions a {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.password-review p[role="alert"],
+.password-editor [role="alert"] {
+  color: #ffa69d;
+}
 .vault-eye {
   position: relative;
 }
@@ -935,7 +981,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(
         0,
         1.55fr
-      ) minmax(0, 1.3fr) 67px;
+      ) minmax(0, 1.3fr) 102px;
     grid-template-areas: "service agent account secret actions";
     column-gap: 14px;
     padding-block: 8px;
@@ -1069,3 +1115,17 @@
     font-size: 14px;
   }
 }
+
+.history .ws-card + .ws-card {margin-top:18px}
+.history .ws-card-heading,.history .ws-page-heading,.history-line {display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+.history-line {padding:16px 0;border-top:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.history-line > div {flex:1;min-width:min(100%,200px)}
+.history-line strong {display:block;font-size:14px;font-weight:550}
+.history-line strong::first-letter {text-transform:uppercase}
+.history-line p {margin:5px 0 0}
+.history-line time {color:#a5a8ae;font-size:12px}
+.history-line span[data-success] {font-size:12px;color:#ff9e96}
+.history-line span[data-success=true] {color:#c0ff18}
+.history .workspace-form,.hook-secret {margin:16px 0;max-width:540px}
+.hook-secret code {overflow-wrap:anywhere;display:block;margin:12px 0}
+.agent-tools > .mail-icon {flex-shrink:0}

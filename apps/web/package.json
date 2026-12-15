@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "generate-routes": "vite build",
-    "build": "vite build",
+    "build": "vite build && bun prerender-markdown.ts",
     "preview": "vite preview",
     "deploy": "bun build-edge.ts && cf deploy --prebuilt"
   },
@@ -49,6 +49,7 @@
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "latest",
     "marked": "17.0.6",
+    "parse5": "8.1.1",
     "shiki": "4.6.0",
     "typescript": "latest",
     "vite": "latest"

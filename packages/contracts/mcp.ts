@@ -1,6 +1,6 @@
 import { browserRequest, provision } from "./browser.ts";
 import { z } from "zod";
-import { accountInput, inboxColors, inboxIcon } from "./index.ts";
+import { accountInput, inboxColors, inboxIcon, passwordRequest } from "./index.ts";
 
 export const mcpUrl = "https://api.eachid.dev/mcp";
 export const skillUrl =
@@ -19,6 +19,9 @@ const name = z.string().trim().min(1).max(160);
 const color = z.enum(inboxColors);
 const message = z.strictObject({
   id: z.uuid().describe("Message ID from list_messages or search_messages"),
+});
+const change = z.strictObject({
+  id: z.uuid().describe("Request ID from request_password_change"),
 });
 const page = {
   originalRecipient: z.email().max(254).optional().describe("Exact untrusted original address hint. Omit to include messages without that header."),
@@ -94,7 +97,7 @@ const tools = {
   },
   provision_inboxes: {
     description:
-      "Create numbered inboxes for an authorized task, including the first one. Give count, optional exact names/addresses and a stable UUID. If choose_domain is returned ask once and resubmit with domain and remember=true.",
+      "Create permanent numbered inboxes for an authorized task, including the first one. Give count, optional exact names/addresses and a stable UUID. If choose_domain is returned ask once and resubmit with domain and remember=true.",
     scope: "inboxes:write",
     schema: provision,
   },
@@ -105,7 +108,7 @@ const tools = {
     schema: browserRequest,
   },
   get_browser_task: {
-    description: "Check a task you requested. Returns progress and costs only.",
+    description: "Check task progress, costs and whether Cloud saved a signup password. Cloud ends on private challenges. Never retry a possible submission automatically.",
     scope: "inboxes:read",
     schema: z.strictObject({ id: z.uuid() }),
   },
@@ -116,7 +119,7 @@ const tools = {
   },
   create_agent: {
     description:
-      "Create a mailbox using the workspace's assigned GitHub prefix on eachid.email or a verified custom domain. Use letters, digits, dots, underscores or hyphens. Reuse the UUID on retries.",
+      "Create a permanent mailbox using the workspace's assigned GitHub prefix on eachid.email or a verified custom domain. Use letters, digits, dots, underscores or hyphens. Reuse the UUID on retries.",
     scope: "inboxes:write",
     schema: z.strictObject({
       name,
@@ -157,6 +160,30 @@ const tools = {
       "Save a user-approved login to one mailbox, once per service. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
     scope: "vault:save",
     schema: accountInput,
+  },
+  request_password_change: {
+    description:
+      "Request one owner-approved password replacement for an existing Vault login. Confirm the service and mailbox first. Use reason change for a known password or recovery for a lost one. Share the private review URL with the owner. This does not contact the site or change credentials.",
+    scope: "vault:save",
+    schema: passwordRequest,
+  },
+  get_password_change: {
+    description:
+      "Check a password request from this client. Only approved requests may proceed. Stop on expiry, decline or supersession. Never approve on the owner's behalf.",
+    scope: "vault:save",
+    schema: change,
+  },
+  find_recovery_email: {
+    description:
+      "Check for recent matching reset mail after an approved recovery request. Returns a delivery hint and private inbox URL without reading the body. Let the owner verify and complete the reset privately. Never retrieve reset secrets in chat.",
+    scope: "mail:read",
+    schema: change,
+  },
+  update_password: {
+    description:
+      "Replace the saved Vault password once after the owner approves and the website accepts the new password. Use only protected tool inputs. Preserves the username and cancels queued sign-ins. Never send an old password or reset token. Check get_password_change if the result is uncertain.",
+    scope: "vault:save",
+    schema: change.extend({ password: accountInput.shape.password }),
   },
   prepare_domain: {
     description:
@@ -200,10 +227,10 @@ export const serverCard = {
   serverInfo: {
     name: "dev.eachid/workspace",
     title: "EachID",
-    version: "2.4.0",
+    version: "2.5.0",
   },
   description:
-    "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and saving account logins.",
+    "Public documentation and approved workspace actions for mailboxes, incoming mail, domains, saved logins and account recovery.",
   documentationUrl: "https://eachid.dev/docs#workspace-mcp",
   transport: { type: "streamable-http", endpoint: mcpUrl },
   authentication: {
@@ -225,6 +252,8 @@ export const serverCard = {
       name === "list_messages" ||
       name === "search_messages" ||
       name === "get_browser_task" ||
+      name === "get_password_change" ||
+      name === "find_recovery_email" ||
       name === "check_account_mailboxes";
     return {
       name,
@@ -235,6 +264,7 @@ export const serverCard = {
         destructiveHint:
           name === "cancel_browser_task" ||
           name === "verify_domain" ||
+          name === "update_password" ||
           name === "update_agent",
         idempotentHint: name !== "verify_domain" && name !== "submit_feedback",
         openWorldHint:

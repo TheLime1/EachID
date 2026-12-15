@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   Copy,
@@ -7,6 +8,7 @@ import {
   EyeOff,
   KeyRound,
   LoaderCircle,
+  Pencil,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -14,10 +16,12 @@ import { accountService } from "@eachid/contracts";
 import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
 import { AgentPicker } from "./collections";
 import { AgentTag } from "./agent-tag";
+import { PasswordEditor } from "./password-review";
 import type { Identity } from "./workspace-overview";
 
 export type AccountEntry = {
   id: string;
+  revision: number;
   label: string;
   identityId: string | null;
   createdAt: string;
@@ -101,10 +105,11 @@ export function LoginFields({ api, getToken }: Omit<Connection, "refresh">) {
 function AccountRow({
   entry,
   mailbox,
+  edit,
   api,
   getToken,
   refresh,
-}: Connection & { entry: AccountEntry; mailbox?: Identity }) {
+}: Connection & { entry: AccountEntry; mailbox?: Identity; edit: () => void }) {
   const [login, setLogin] = useState<Login>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -258,6 +263,17 @@ function AccountRow({
               <Eye size={17} />
             )}
           </button>
+          {!legacy && (
+            <button
+              type="button"
+              disabled={pending}
+              aria-label={"Manage password for " + entry.label}
+              title="Manage password"
+              onClick={() => { hide(); edit(); }}
+            >
+              <Pencil size={15} />
+            </button>
+          )}
           <button
             type="button"
             className="vault-remove"
@@ -293,6 +309,7 @@ function AccountRow({
 }
 
 export function VaultList({ entries, ...connection }: Inventory & Connection) {
+  const [editing, setEditing] = useState<AccountEntry>();
   return (
     <>
       <div className="vault-columns" aria-hidden>
@@ -303,12 +320,21 @@ export function VaultList({ entries, ...connection }: Inventory & Connection) {
       </div>
       {entries.map((entry) => (
         <AccountRow
-          key={entry.id}
+          key={entry.id + ":" + entry.revision}
           entry={entry}
+          edit={() => setEditing(entry)}
           mailbox={entry.mailbox ?? undefined}
           {...connection}
         />
       ))}
+      {editing && createPortal(
+        <PasswordEditor
+          entry={editing}
+          close={() => setEditing(undefined)}
+          refresh={connection.refresh}
+        />,
+        document.querySelector(".ws-content") ?? document.body,
+      )}
     </>
   );
 }

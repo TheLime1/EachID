@@ -10,9 +10,11 @@ import { classifyLegacyMail } from "./mail-filter";
 import { outlookDigest } from "./outlook";
 import { Hono } from "hono";
 import type { AppEnv } from "./types";
-import { domainRoutes } from "./domains";
+import { checkDueDomains, domainRoutes, routeValue } from "./domains";
 import { encryptValue, importVaultKey } from "./crypto";
 import * as schema from "./schema";
+import { deliverNext } from "./webhooks";
+import { verifyWebhook } from "../../../packages/sdk/index";
 
 const { domains, identities, messages, vaultEntries, workspaces } = schema;
 const testUrl = process.env.TEST_DATABASE_URL;
@@ -76,12 +78,14 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         const token = r.headers.get("Authorization")?.slice(7);
         if (token === "member") return { userId: "member-" + suffix, orgId: owner, orgRole: "org:member" };
         if (token === "no-org") return { userId: "owner-" + suffix, orgId: null, orgRole: null };
+        if (token === "stale-other") return { userId: "other-" + suffix, orgId: null, orgRole: null };
         if (token === "owner" || token === "other" || token === "lime" || token === "alex")
           return {
             userId: token + "-" + suffix,
             orgId: token === "owner" ? owner : other,
             orgRole: "org:admin",
             recentlyVerified: true,
+            domainVerified: true,
           };
         return null;
       },
@@ -181,7 +185,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const protectedPath = "/v1/identities/" + directory[0].id;
     for (const body of [{ icon: "bot" }, { name: "edited", color: "blue" }, { agent: "other" }])
       expect((await request(protectedPath, "lime", "PATCH", body, {})).status).toBe(409);
-    expect((await request(protectedPath, "lime", "DELETE", undefined, {})).status).toBe(409);
+    expect((await request(protectedPath, "lime", "DELETE", undefined, {})).status).toBe(405);
     expect((await request(protectedPath, "lime", "PATCH", { color: "blue" }, {})).status).toBe(200);
     expect((await create("lime", directory[0].email)).status).toBe(409);
     expect((await request("/v1/vault", "lime", "POST", {
@@ -440,7 +444,82 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(second.id).not.toBe(first.id);
     expect(second.verification.value).not.toBe(first.verification.value);
     await db.update(domains).set({verifiedAt:new Date()}).where(eq(domains.id,second.id));
-    expect((await request("/v1/domains/" + second.id, "owner", "DELETE")).status).toBe(204);
+    const path = "/v1/domains/" + second.id;
+    expect((await request(path, "owner", "DELETE")).status).toBe(409);
+    expect((await request(path, "owner", "DELETE", { confirmDomain: "wrong.test" })).status).toBe(409);
+    expect((await request(path, "owner", "DELETE", { confirmDomain: name })).status).toBe(204);
+  });
+
+  test("scheduled DNS checks are leased, preserve state on outages and stop when disconnected", async () => {
+    const name = "monitor." + hostname;
+    const add = async () => (await request("/v1/domains", "other", "POST", { name }, {})).json();
+    const first = await add();
+    const path = "/v1/domains/" + first.id;
+    const match = eq(domains.id, first.id);
+    const current = async () => (await db.select().from(domains).where(match))[0];
+    const due = async () => db.update(domains).set({ nextCheckAt: new Date(0) }).where(match);
+    const before = await current();
+    expect(before.nextCheckAt.getTime() - before.createdAt.getTime()).toBe(60_000);
+    const answers = [
+      { name: first.verification.name, type: 16, data: first.verification.value },
+      { name, type: 16, data: routeValue(before) },
+      ...[1, 2].map(i => ({ name, type: 15, data: "0 mx" + i + ".forwardemail.net." })),
+    ];
+    let calls = 0;
+    const resolve = async (url: URL) => {
+      if (![name, first.verification.name].includes(url.searchParams.get("name")!)) throw new Error();
+      calls++;
+      return Response.json({ Status: 0, Answer: answers });
+    };
+    await due();
+    await Promise.all([checkDueDomains(db, resolve), checkDueDomains(db, resolve)]);
+    expect(calls).toBe(3);
+    const active = await current();
+    expect(active.verifiedAt).toBeTruthy();
+    expect(active.routingVerifiedAt).toBeTruthy();
+    expect(active.firstVerifiedAt).toEqual(active.verifiedAt);
+    const [mailbox] = await db.insert(identities).values({
+      workspaceId: active.workspaceId, domainId: active.id,
+      email: "test@" + name, name: "Monitor", agent: "Monitor",
+    }).returning();
+    await due();
+    await checkDueDomains(db, async () => Response.json({ Status: 2 }));
+    expect((await current()).routingVerifiedAt).toEqual(active.routingVerifiedAt);
+    await due();
+    await checkDueDomains(db, async () => Response.json({ Status: 3 }));
+    expect(await current()).toMatchObject({
+      verifiedAt: null, routingVerifiedAt: null, firstVerifiedAt: active.verifiedAt, checkFailures: 1,
+    });
+    const stale = await request(path, "stale-other", "DELETE", { confirmDomain: name }, {});
+    expect(stale.status).toBe(403);
+    expect((await stale.json()).clerk_error.reason).toBe("reverification-error");
+    // DNS responses arriving after removal must not restore delivery.
+    await due();
+    let disconnected = false;
+    await checkDueDomains(db, async url => {
+      if (url.searchParams.get("name") === first.verification.name) {
+        const removed = await request(path, "other", "DELETE", { confirmDomain: name }, {});
+        disconnected = removed.status === 204;
+      }
+      return resolve(url);
+    });
+    expect(disconnected).toBe(true);
+    expect((await current()).disconnectedAt).toBeTruthy();
+    expect((await request(path + "/verify", "other", "POST", undefined, {})).status).toBe(404);
+    expect((await (await request("/v1/domains", "other", "GET", undefined, {})).json())
+      .some((d: { id: string }) => d.id === first.id)).toBe(false);
+    await due();
+    calls = 0;
+    await checkDueDomains(db, resolve);
+    expect(calls).toBe(0);
+    const reconnect = await add();
+    expect(reconnect.id).toBe(first.id);
+    expect(reconnect.verification.value).not.toBe(first.verification.value);
+    const restored = await current();
+    expect(restored.routeKey).not.toBe(before.routeKey);
+    expect(restored.verifiedAt).toBeNull();
+    expect(restored.routingVerifiedAt).toBeNull();
+    expect((await db.select().from(identities).where(eq(identities.id, mailbox.id)))[0]).toEqual(mailbox);
   });
 
   test("verified-domain inboxes stay isolated across users and active organizations", async () => {
@@ -480,7 +559,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await (await request("/v1/identities", "owner")).json()).some((row: { id: string }) => row.id === agent.id)).toBe(false);
     expect((await personal("/v1/domains", "member", "POST", { name: "INBOX.EachID.dev." })).status).toBe(422);
     expect((await personal("/v1/identities", "member", "POST", { name: "Mine", agent: "Mine", email: agent.email })).status).toBe(422);
-    expect((await personal("/v1/identities/" + agent.id, "member", "DELETE")).status).toBe(404);
+    expect((await personal("/v1/identities/" + agent.id, "member", "DELETE")).status).toBe(405);
     const mail = { recipient: agent.email, sender: "team@example.test", deliveryId: "e".repeat(64),
       subject: "Notes", text: "Personal inbox note", receivedAt: new Date().toISOString(), truncated: false };
     expect((await request("/internal/email", ingestSecret, "POST", mail)).status).toBe(201);
@@ -508,7 +587,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const updated = await personal("/v1/identities/" + second.id, "owner", "PATCH", { color: "lime" });
     expect((await updated.json()).color).toBe("lime");
     expect(await filter("")).toEqual(both);
-    expect((await personal("/v1/identities/" + second.id, "owner", "DELETE")).status).toBe(204);
+    expect((await personal("/v1/identities/" + second.id, "owner", "DELETE")).status).toBe(405);
     const detail = "/v1/messages/" + received.id;
     expect((await (await personal(detail, "no-org")).json()).text).toBe(mail.text);
     expect((await personal(detail, "member")).status).toBe(404);
@@ -516,9 +595,9 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(await (await personal(messagesPath, "member")).json()).toEqual([]);
     expect((await personal("/v1/identities/" + agent.id, "owner", "PATCH", { name: "Renamed" })).status).toBe(200);
     expect(await (await create("owner", "Project")).json()).toMatchObject({id:agent.id,name:"Renamed",email:agent.email});
-    expect((await personal("/v1/identities/" + agent.id, "owner", "DELETE")).status).toBe(204);
-    expect((await create("owner", "Project")).status).toBe(410);
-    expect((await request("/internal/email", ingestSecret, "POST", mail)).status).toBe(404);
+    expect((await personal("/v1/identities/" + agent.id, "owner", "DELETE")).status).toBe(405);
+    expect((await create("owner", "Project")).status).toBe(200);
+    expect((await request("/internal/email", ingestSecret, "POST", mail)).status).toBe(200);
     expect((await personal("/v1/agents", "owner", "POST", { name: "Project", email: "other@" + hostname })).status).toBe(201);
     // Existing issued addresses remain deliverable after removing new allocations.
     const [workspace] = await db.select().from(workspaces).where(eq(workspaces.clerkUserId, "owner-" + suffix));
@@ -593,12 +672,38 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       expect((await request(path,full,"DELETE",undefined,{})).status).toBe(401);
     }
     expect((await (await request(savedPath,"owner","GET",undefined,{})).json()).username).toBe(agent.email);
-    expect((await request("/v1/identities/"+agent.id,"owner","DELETE",undefined,{})).status).toBe(409);
+    expect((await request("/v1/identities/"+agent.id,"owner","DELETE",undefined,{})).status).toBe(405);
     expect((await request(savedPath,"owner","DELETE",undefined,{})).status).toBe(204);
     const verificationLink="https://signup.example.test/verify?token=testing";
     const message={recipient:agent.email,deliveryId:"b".repeat(64),sender:"notes@example.test",subject:"Verify your email",
       receivedAt:new Date().toISOString(),text:"private message\nOTP: 000192\n"+verificationLink,truncated:false};
+    const dest={url:"https://events.example.test/mail/private-path",identityId:agent.id};
+    expect((await request("/v1/webhooks","other","POST",dest,{})).status).toBe(404);
+    const hook=await (await request("/v1/webhooks","owner","POST",dest,{})).json();
+    expect(hook.secret).toBeString();
+    const hooks=await (await request("/v1/webhooks","owner","GET",undefined,{})).text();
+    expect(hooks).not.toContain(hook.secret);
+    expect(hooks).not.toContain("private-path");
     expect((await request("/internal/email",ingestSecret,"POST",message)).status).toBe(201);
+    expect((await request("/internal/email",ingestSecret,"POST",message)).status).toBe(200);
+    const payloads:string[]=[];
+    let verified=false;
+    const receive=async (url:URL,body:string,headers:Record<string,string>)=>{
+      payloads.push(body);
+      verified=url.href===dest.url && await verifyWebhook(hook.secret,body,new Headers(headers));
+      return payloads.length===2;
+    };
+    expect(await deliverNext(db,vaultKey,receive)).toBe(true);
+    expect(verified).toBe(true);
+    expect(await deliverNext(db,vaultKey,receive)).toBe(false);
+    await db.update(schema.deliveries).set({nextAt:new Date(0)}).where(eq(schema.deliveries.webhookId,hook.id));
+    expect(await deliverNext(db,vaultKey,receive)).toBe(true);
+    expect(verified).toBe(true);
+    expect(payloads).toHaveLength(2);
+    expect(payloads[0]).toBe(payloads[1]);
+    expect(Object.keys(JSON.parse(payloads[0])).sort()).toEqual(["id","identityId","messageId","receivedAt","type"]);
+    expect((await request("/v1/webhooks/"+hook.id,"other","DELETE",undefined,{})).status).toBe(404);
+    expect((await request("/v1/webhooks/"+hook.id,"owner","DELETE",undefined,{})).status).toBe(204);
     const page=await data("list_messages",{inbox:agent.id});
     expect(page.messages).toHaveLength(1);
     const {id}=page.messages[0];
@@ -627,12 +732,18 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       }
     }
     expect((await data("list_messages",{inbox:agent.id},other)).messages).toEqual([]);
+    const history=await (await request("/v1/history?inbox="+agent.id,"owner","GET",undefined,{})).json();
+    for(const action of ["create_agent","update_agent","read_message","get_otp","get_verification_link","save_account"]){
+      expect(history.items).toContainEqual(expect.objectContaining({action,email:agent.email,clientId:"test-client",success:true}));
+    }
+    expect(JSON.stringify(history)).not.toMatch(/private message|000192|test-only password|test-secret|verify\?token/);
+    expect((await (await request("/v1/history?q="+encodeURIComponent(agent.email),"other","GET",undefined,{})).json()).total).toBe(0);
     expect((await run("read_message",{id},other)).isError).toBe(true);
     expect((await run("update_agent",{id:agent.id,name:"Taken"},other)).isError).toBe(true);
     for(const [name,args] of [["read_message",{id:"../vault"}],["update_agent",{id:agent.id}],["list_messages",{workspaceId:"other"}],["get_vault",{}]] as const){
       expect((await (await tool(full,name,args)).json()).error.code).toBe(-32602);
     }
-    expect((await request("/v1/identities/"+agent.id,"owner","DELETE",undefined,{})).status).toBe(204);
+    expect((await request("/v1/identities/"+agent.id,"owner","DELETE",undefined,{})).status).toBe(405);
   });
 
   test("stores scoped ciphertext, accepts only verified mail, and deduplicates Worker retries", async () => {
@@ -680,7 +791,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(
       (await request("/v1/identities/" + identity.id, "other", "DELETE"))
         .status,
-    ).toBe(404);
+    ).toBe(405);
     const mail = {
       recipient: address,
       sender: "sender@example.test",

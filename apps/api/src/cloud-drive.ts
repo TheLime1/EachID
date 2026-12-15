@@ -8,9 +8,9 @@ import { browserJobs as jobs, vaultEntries, messages } from "./schema";
 import { activeInbox, browserLoginEmail, digest, newGrant, type Job } from "./browser";
 import { encryptValue, decryptValue } from "./crypto";
 import { signupVerification } from "./signup-verification";
-import type { providers } from "./cloud-provider";
+import { ProviderError, type providers } from "./cloud-provider";
 
-export class Pause extends Error {}
+export class TaskFailed extends Error {}
 export type Driver = {
   db: Database;
   kek: CryptoKey;
@@ -18,7 +18,6 @@ export type Driver = {
   signal: AbortSignal;
   provider: ReturnType<typeof providers>;
   check: () => Promise<Job>;
-  handoff: (reason: string) => Promise<void>;
   saveMeter: () => Promise<void>;
   session: <T>(phase: Phase, run: (url: string) => Promise<T>) => Promise<T>;
 };
@@ -103,7 +102,7 @@ async function matchesSignup(
 
 async function getBenchmarkCode(d: Driver) {
   const { job, db, kek } = d;
-  if (job.task !== "benchmark") throw new Pause("Verify privately");
+  if (job.task !== "benchmark") throw new TaskFailed("External verification required");
   for (let attempt = 0; attempt < 20; attempt++) {
     await d.check();
     const [row] = await db
@@ -136,7 +135,7 @@ async function getBenchmarkCode(d: Driver) {
     }
     await sleep(1500);
   }
-  throw new Pause("Check email verification privately");
+  throw new ProviderError("Benchmark verification failed");
 }
 
 export async function drive(
@@ -152,7 +151,7 @@ export async function drive(
     username = job.email;
   const inbox = await activeInbox(db, workspaceId, identityId);
   if (job.email !== await browserLoginEmail(db, inbox, target, task))
-    throw new Pause("Forwarding address changed");
+    throw new TaskFailed("Forwarding address changed");
   if (task === "signin") {
     const [record] = await db
       .select()
@@ -165,12 +164,12 @@ export async function drive(
           eq(vaultEntries.serviceKey, service.key),
         ),
       );
-    if (!record) throw new Pause("Vault login unavailable");
+    if (!record) throw new TaskFailed("Vault login unavailable");
     const data = JSON.parse(await decryptValue(kek, record, "vault"));
     if (data.service !== service.key || data.identityId !== identityId)
       throw Error("Invalid Vault binding");
     if (inbox.isForwarding && data.username.includes("@") && data.username.toLowerCase() !== job.email)
-      throw new Pause("Check the saved login against the forwarding address");
+      throw new TaskFailed("Check the saved login against the forwarding address");
     username = data.username;
     password = data.password;
   }
@@ -183,7 +182,7 @@ export async function drive(
     await d.check();
     await d.session(initial, async (url) => {
       const browser = await connect(url).catch(() => {
-        throw new Pause("Browser connection failed");
+        throw new ProviderError("Browser connection failed");
       });
       const close = () => {
         void browser.close().catch(() => {});
@@ -247,17 +246,12 @@ export async function drive(
             timeout: 20000,
           })
           .catch(() => {
-            throw new Pause("Browser navigation failed");
+            throw new TaskFailed("Browser navigation failed");
           });
         let phase: Phase = initial;
         const submitted = new Set<Phase>();
         let filledPassword = false;
         let submittedPassword = false;
-        let uncertainSignup = false;
-        const handoff = async (reason: string) => {
-          uncertainSignup = true;
-          await d.handoff(reason);
-        };
         for (let step = 0; step < 24; step++) {
           await sleep(450);
           const state = await d.check();
@@ -270,7 +264,7 @@ export async function drive(
             phase = state.phase;
           }
           if (new URL(page.url()).origin !== origin)
-            throw new Pause("Review the destination");
+            throw new TaskFailed("Review the destination");
           if (
             await page
               .locator("[role=alert]:visible")
@@ -280,7 +274,7 @@ export async function drive(
               })
               .count()
           )
-            throw new Pause("Review the site response privately");
+            throw new TaskFailed("The site reported an error");
           if (!bench) {
             const needsCode = await page
               .locator(inputs.code)
@@ -304,10 +298,7 @@ export async function drive(
             if (needsCode) {
               // External From headers are display metadata. Only our benchmark
               // has a trusted delivery ID bound to the current challenge.
-              await d.handoff(
-                "Enter and submit the site's code privately, then resume",
-              );
-              continue;
+              throw new TaskFailed("The site requires a verification code. Cloud stopped without reading your mail.");
             }
             if (
               (submitted.size || phase === "verify") &&
@@ -317,7 +308,9 @@ export async function drive(
                 .first()
                 .isVisible())
             ) {
-              if (task === "signup" && submittedPassword && !uncertainSignup) {
+              if (task === "signup") {
+                if (!submittedPassword)
+                  throw new TaskFailed("Could not verify the submitted login. No password saved.");
                 const id = crypto.randomUUID();
                 const envelope = await encryptValue(
                   kek,
@@ -332,19 +325,29 @@ export async function drive(
                   "vault",
                 );
                 await d.check();
-                const [saved] = await db
-                  .insert(vaultEntries)
-                  .values({
-                    id,
-                    workspaceId,
-                    identityId,
-                    label: service.label,
-                    serviceKey: service.key,
-                    ...envelope,
-                  })
-                  .onConflictDoNothing()
-                  .returning({ id: vaultEntries.id });
-                if (!saved) throw new Pause("Existing Vault entry preserved");
+                // Record the outcome with the credential. If ownership or the
+                // lease changed after submission, roll back both writes.
+                await db.transaction(async (tx) => {
+                  const [running] = await tx
+                    .update(jobs)
+                    .set({ vaultId: id })
+                    .where(owned)
+                    .returning({ id: jobs.id });
+                  if (!running) throw new TaskFailed("Task stopped");
+                  const [saved] = await tx
+                    .insert(vaultEntries)
+                    .values({
+                      id,
+                      workspaceId,
+                      identityId,
+                      label: service.label,
+                      serviceKey: service.key,
+                      ...envelope,
+                    })
+                    .onConflictDoNothing()
+                    .returning({ id: vaultEntries.id });
+                  if (!saved) throw new TaskFailed("Existing Vault entry preserved");
+                });
               }
               if (state.phase === phase)
                 await db
@@ -366,10 +369,8 @@ export async function drive(
               if (name.startsWith("click ")) options.delete(name);
           }
           if (!options.size) {
-            if (step > 6) {
-              await handoff("Complete the private challenge, then resume");
-              continue;
-            }
+            if (step > 6)
+              throw new TaskFailed("The site requires an unsupported step");
             await sleep(500);
             continue;
           }
@@ -385,14 +386,15 @@ export async function drive(
           await d.saveMeter();
           const control = options.get(action);
           if (!control) {
-            await handoff(reason ?? "Review this step privately, then resume");
-            continue;
+            if (reason === "Model response could not be read" || reason === "Model response incomplete")
+              throw new ProviderError(reason);
+            throw new TaskFailed(reason ?? "No suitable action");
           }
           const code =
             action === "fill code" ? await getBenchmarkCode(d) : undefined;
           await d.check();
           if (new URL(page.url()).origin !== origin)
-            throw new Pause("Review the destination");
+            throw new TaskFailed("Review the destination");
           if (action.startsWith("fill ")) {
             await control.fill(
               action === "fill email"
@@ -403,10 +405,8 @@ export async function drive(
             );
             if (action === "fill password") filledPassword = true;
           } else {
-            if (submitted.has(phase)) {
-              await handoff("Check the result privately before continuing");
-              continue;
-            }
+            if (submitted.has(phase))
+              throw new TaskFailed("Submission could not be confirmed. Check the site before retrying.");
             // A signed-in page alone cannot prove a password was used. Only
             // save after a matching, unedited signup form was actually clicked.
             const matchingForm =
@@ -414,6 +414,10 @@ export async function drive(
               phase === "signup" &&
               filledPassword &&
               (await matchesSignup(control, username, password));
+            // Do not create a passwordless or edited account that Cloud
+            // would be unable to save and sign back into.
+            if (task === "signup" && !matchingForm)
+              throw new TaskFailed("Could not confirm the email and password. Signup was not submitted.");
             if (
               phase === "logout" ||
               (await page
@@ -427,7 +431,7 @@ export async function drive(
             if (matchingForm) submittedPassword = true;
           }
         }
-        throw new Pause("Step limit reached");
+        throw new TaskFailed("Step limit reached");
       } finally {
         d.signal.removeEventListener("abort", close);
         await browser.close().catch(() => {});

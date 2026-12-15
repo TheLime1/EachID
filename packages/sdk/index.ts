@@ -1,4 +1,9 @@
 import { identitySchema } from "@eachid/contracts";
+export {EachID, verifyWebhook, type Mailbox, type Page} from "./client.js";
+
+export class EachIDError extends Error {
+  constructor(message:string,readonly status:number,readonly reverificationRequired:boolean) { super(message); this.name="EachIDError"; }
+}
 
 export const productionApi = "https://api.eachid.dev";
 export type TokenProvider = () => Promise<string | null>;
@@ -46,14 +51,15 @@ export async function workspaceRequest<T>(
     cache: "no-store",
   });
   if (!response.ok) {
-    const details = await response.json().catch(() => null);
-    throw new Error(
+    const details = await response.json().catch(() => null) as {error?:unknown;clerk_error?:{reason?:string}} | null;
+    throw new EachIDError(
       details &&
       typeof details === "object" &&
       "error" in details &&
       typeof details.error === "string"
         ? details.error
         : "Workspace request failed (HTTP " + response.status + ").",
+      response.status, details?.clerk_error?.reason==="reverification-error",
     );
   }
   if (response.status === 204) return undefined as T;

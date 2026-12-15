@@ -11,7 +11,8 @@ const prompt = [
   "Connect my personal EachID workspace.",
   connectionPrompt,
   "For future website tasks, use EachID Accounts. Default to Local and control my browser directly. Only use EachID Cloud when I request it. Send me the private approval link and track the same task ID. Ask before switching browsers.",
-  "Use provision_inboxes when new inboxes are needed. Give parallel Local agents separate inboxes and choose icons by purpose.",
+  "Use provision_inboxes when new inboxes are needed. Addresses are permanent. Give parallel Local agents separate inboxes and choose icons by purpose.",
+  "For an authorized password change or account recovery, follow EachID Accounts. Let me approve each replacement in Vault and handle reset challenges privately.",
   "For this setup, call list_identities with page 1 and report only the inbox count from total. Do not read messages, start browser tasks or change workspace data.",
 ].join("\n\n");
 

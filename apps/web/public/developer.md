@@ -146,8 +146,8 @@ Review the client name and requested permissions before approving. A new connect
 | `inboxes:read` | `list_identities`, `get_forwarding_setup`, `get_browser_task` |
 | `inboxes:write` | `create_agent`, `update_agent`, `provision_inboxes`, `request_browser_task`, `cancel_browser_task` |
 | `domains:write` | `prepare_domain`, `verify_domain` |
-| `vault:save` | `check_account_mailboxes`, `save_account` |
-| `mail:read` | `list_messages`, `search_messages`, `read_message`, `get_otp`, `get_verification_link` |
+| `vault:save` | `check_account_mailboxes`, `save_account`, `request_password_change`, `get_password_change`, `update_password` |
+| `mail:read` | `list_messages`, `search_messages`, `read_message`, `get_otp`, `get_verification_link`, `find_recovery_email` |
 
 > The `mail:read` scope covers the entire workspace. Selecting an inbox filters results but does not limit the agent’s permissions.
 
@@ -167,13 +167,13 @@ Keep authorization URLs, codes and tokens private.
 Both modes use the same EachID connection. The EachID skills default to Local. Say “use EachID Cloud” to request a managed browser.
 
 - **Local** Your agent controls your browser. Use it for an open tab, an existing session or several parallel tasks. Keep your computer on.
-- **Cloud** EachID opens a fresh browser after you approve the request. You can turn off your computer. One task runs at a time per user. Other approved tasks queue.
+- **Cloud** EachID opens a fresh browser after you approve the request. One task runs at a time per user. Other approved tasks queue. If the site requires private input, the task fails and the browser closes.
 
 You need an active [Cloud subscription](https://eachid.dev/pricing) or complimentary access for Cloud. If your chosen browser is unavailable, the agent should ask before switching.
 
 ### Website accounts
 
-Copy a prompt into your assistant. The first four use your local browser. For Cloud, specify the website and mailbox.
+Copy a prompt into your assistant. Use your local browser for [password changes and recovery](#password-changes-and-recovery). For Cloud, specify the website and mailbox.
 
 ```text Create | Register on the open site in your browser.
 Use EachID Accounts in my local browser to create an account on the open site.
@@ -190,6 +190,16 @@ Let me enter my password privately if needed.
 ```text Link | Review the permissions before connecting services.
 Use EachID Accounts in my local browser to link my work calendar to the open app.
 Let me review access and confirm which account the app connected.
+```
+```text Change password | Update a known password in your local browser.
+Use EachID Accounts to change my password for the account on the open site.
+Confirm the service and mailbox with me. Let me approve the Vault replacement.
+Update Vault only after the site accepts the new password. Keep all passwords private.
+```
+```text Recover login | Reset a forgotten password privately.
+Use EachID Accounts in my local browser to recover my login on the open site.
+Confirm the service and original mailbox before requesting a reset.
+Let me handle the reset email privately and approve any Vault replacement.
 ```
 ```text Cloud signup | Propose a registration in a fresh Cloud browser.
 Use EachID Accounts to request an EachID Cloud signup.
@@ -209,9 +219,15 @@ After I approve, track that task and report the result. Keep credentials private
 1. Select the mailbox with `list_identities` in the personal workspace. A Cloud sign-in requires a Vault login for that site and mailbox. For signup, choose a mailbox without a saved login for the site.
 2. Call `request_browser_task` with the approved public HTTPS page. Omit credentials, query strings and fragments. Use a new UUID for each request. Reuse it only for a retry with identical inputs.
 3. Share the returned `url` privately with the owner. The request stays pending until they review the website, account and Vault access. The agent cannot approve it.
-4. Check `get_browser_task` with the returned `id`. Keep checking the same ID while queued. If paused, ask the owner to handle the private step. Use `cancel_browser_task` with that ID to stop.
+4. Check `get_browser_task` with the returned `id`. Track the same ID while queued or running. Use `cancel_browser_task` with that ID to stop. Report the outcome, `credentialSaved`, credits and any pending charges.
 
-For external sites, the owner completes email verification in the hosted browser. Only the EachID benchmark reads its own verification code automatically. A successful signup can be passwordless. Check Vault before assuming a password was saved.
+A new Cloud signup succeeds only after EachID confirms the submitted password and saves the login to Vault. Only the EachID benchmark reads its own verification code automatically. For passwordless signups or sites that require a private challenge, choose Local. A failed Cloud task can leave an account on the site. Check before retrying.
+
+Open [Cloud](https://eachid.dev/workspace?view=Cloud) to review pending requests, follow the queue and inspect results. The bell shows your latest 15 finished Cloud tasks. Desktop alerts are optional and work while the workspace is open.
+
+[Billing & usage](https://eachid.dev/workspace?view=Overview&plan=cloud) shows your plan, credit balance and usage for tasks started this UTC calendar month. Paid Cloud includes 200 credits. Each credit covers $0.01 of combined model, browser and proxy usage, rounded up once per task. Waiting and infrastructure failures cost no credits. Site failures and cancellations count for work already done. Pending costs may change. When the balance reaches zero, new paid runs stop until the first day of the next month at 00:00 UTC. No automatic overage charges apply.
+
+Use `GET /v1/browser/cloud?page=1&status=active` to list up to 20 tasks. The status filter accepts `all`, `active` or `finished`. Use `GET /v1/browser/notifications` for recent outcomes and `GET /v1/browser/usage` for plan and credit totals.
 
 ```json Sign-in JSON
 {
@@ -332,7 +348,7 @@ POST /v1/domains/{id}/verify
 
 **Other providers.** Use the relative host if the provider appends the zone name. If setup returns `automatic: true`, request a consent link for the ownership TXT only with `POST /v1/domains/{id}/connect`. Add the three routing records separately.
 
-**Remove a connection.** Select the trash icon beside an unused domain and confirm **Remove domain**, or use `DELETE /v1/domains/{id}`. Pending connections can be removed without verification. This leaves your DNS records unchanged. Reconnecting generates new values for both TXT records. Remove linked mailboxes before disconnecting a domain.
+**Monitoring and removal.** DNS checks start after a minute. Pending checks back off to daily and active connections are checked every six hours. You can also select **Verify DNS**. Remove an unused, unverified domain from Domains. For a previously verified domain, enter the exact hostname and complete any identity prompt. Disconnecting stops mail delivery and preserves existing inboxes. Reconnecting requires fresh DNS proof. External DNS stays unchanged.
 
 ### Create an agent
 
@@ -366,7 +382,7 @@ Use letters, digits, dots, underscores or hyphens. The limit before @ is 64 char
 
 ### Receive mail
 
-Deleting a mailbox cancels unfinished browser tasks and removes its address and site URLs from browser history. EachID keeps task identifiers, timings and costs for retries and accounting.
+An agent is a permanent inbox with an editable display name. Select the pencil in **Agents** to rename it. Login and recovery email still arrive at the original address.
 
 Send a test message from another mailbox and open **Inbox**. Select the agent to see its mail. With MCP, use `list_messages` or `search_messages` to find a message, then `read_message` to retrieve its text.
 
@@ -390,6 +406,18 @@ The API and MCP return text by default. Request `format=html` to include filtere
 
 Owners and administrators can permanently remove one message with the trash icon or `DELETE /v1/messages/{id}`. This keeps the mailbox connected. MCP has no delete permission.
 
+### History
+
+Open [History](https://eachid.dev/workspace?view=History) to search mailbox actions by address, action or connected client. Each entry shows the time and result. The list omits message contents, codes, passwords and search terms. Use `GET /v1/history?page=1&inbox={identityId}` for one mailbox.
+
+### Email webhooks
+
+Open **History → Webhooks**. Choose one inbox or all inboxes and add a public HTTPS endpoint on port 443 with an IPv4 address. Save the signing secret immediately. Up to five endpoints can receive events in a personal workspace. Use `POST /v1/webhooks` with `url` and an optional `identityId`, `GET /v1/webhooks` to check delivery, and `DELETE /v1/webhooks/{id}` to unsubscribe.
+
+On new mail, EachID sends a JSON POST with `type` set to `message.received`, a stable event `id`, `messageId`, `identityId` and `receivedAt`. Retrieve the message separately with workspace authorization. A repeated delivery uses the same event ID.
+
+Verify the raw body before processing. Reject timestamps more than five minutes away. Compute HMAC-SHA256 with the literal signing secret over the Unix seconds from `EachID-Timestamp`, a period and the unchanged request bytes. Compare the lowercase hex digest prefixed with `sha256=` against `EachID-Signature` in constant time. Deduplicate the event ID and return a 2xx response promptly. Failures retry after 30 seconds, 2 minutes, 10 minutes and 1 hour. Redirects are rejected.
+
 ## REST API
 
 Use `https://api.eachid.dev` as the base URL. See the [API reference](https://eachid.dev/docs/api) for request and response schemas.
@@ -406,6 +434,8 @@ Authorization: Bearer <workspace session token>
 
 ### TypeScript
 
+With the EachID TypeScript client installed, construct `new EachID(getToken)` with an async session token provider. Use `listIdentities()`, `listMessages({ inbox })`, `listHistory()` and `cloudUsage()`. For webhook receivers, call `await verifyWebhook(secret, rawBody, request.headers)` before parsing the event.
+
 List your inboxes with the current session. Handle a failed request before reading the JSON response.
 
 ```ts TypeScript
@@ -421,6 +451,8 @@ async function listInboxes(sessionToken: string) {
 ```
 
 ### Python
+
+With the EachID Python client installed, use `from eachid import EachID, verify_webhook` and `client = EachID(token=get_token)`. Call `client.list_identities()`, `client.list_messages(inbox=inbox_id)`, `client.list_history()` and `client.cloud_usage()`. Verify events with `verify_webhook(secret, raw_bytes, headers)`.
 
 Use the standard library to make the same request with a timeout.
 
@@ -450,7 +482,7 @@ You can link one mailbox to different services. For example, the same mailbox ca
 
 Use the same service name or hostname each time. Website paths, queries and a leading `www.` are ignored. Names are case-insensitive. EachID cannot infer that an app name and a different website refer to the same service.
 
-With `vault:save`, call `check_account_mailboxes` with a service and compare `linkedMailboxIds` with `list_identities`. A missing record only means there is no matching login saved in EachID. Use `save_account` to store an approved login through a client that protects secret inputs. Otherwise use the dashboard. MCP cannot retrieve, overwrite or delete saved credentials.
+With `vault:save`, call `check_account_mailboxes` with a service and compare `linkedMailboxIds` with `list_identities`. A missing record only means there is no matching login saved in EachID. Use `save_account` to store an approved login through a client that protects secret inputs. Otherwise use the dashboard. Replacing an existing password requires separate authorization from the owner. MCP cannot retrieve or delete saved credentials.
 
 In Vault, select **Export all** to download an unencrypted CSV or TXT file to your device. This covers the entire workspace Vault, even when a search is active. Confirm the warning and verify your identity if prompted. Websites use the saved hostname with HTTPS. Named apps keep their labels and standalone secrets have a blank username. Keep the file private and delete it after use. Import CSV fields as text because spreadsheet apps can evaluate formulas or change values. This download is unavailable through MCP.
 
@@ -469,9 +501,30 @@ DELETE /v1/vault/{id}
 }
 ```
 
-The list contains IDs, service labels, mailbox IDs and creation dates. Only a single-entry request returns the decrypted login. A duplicate returns `409`. A null mailbox ID identifies a standalone secret. Removal only deletes the saved entry. Remove linked logins before deleting a mailbox.
+The list contains IDs, service labels, mailbox IDs, revisions and creation dates. Only a single-entry request returns the decrypted login. A duplicate returns `409`. A null mailbox ID identifies a standalone secret. Removing a saved login leaves the mailbox and website account intact.
 
 > Keep passwords out of prompts, logs and browser storage. Saving a login in EachID does not register or modify an account on another website.
+
+### Password changes and recovery
+
+In [Vault](https://eachid.dev/workspace?view=Vault), select **Manage password** for the saved login. Use **Change password** for a known password or **Forgot password** to access your original inbox. Complete the change on the official site first. Enter the accepted password twice in the form, select **Update Vault password** and verify your identity if prompted.
+
+For an agent-assisted update, use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md) in your local browser.
+
+1. Confirm the website and mailbox. Your agent calls `request_password_change` with `service`, `identityId`, `reason` and a fresh UUID as `idempotencyKey`. Use `change` for a known password or `recovery` for a lost one.
+2. Open the returned review link within 15 minutes. Check the client, service and address. **Approve once** authorizes that client to replace this saved password for 15 minutes. You can revoke unused approval in the same review. Your agent checks `get_password_change` with the request `id` and waits for `approved`.
+3. On the site, open security settings or request a reset. For recovery, `find_recovery_email` takes the request `id` and returns an inbox link and a delivery hint. A matching sender domain and reset subject are only clues. Check the recipient, time and destination yourself. Complete any reset link or code privately.
+4. After the site confirms the new password, your agent calls `update_password` with the approved `id` and the new `password` through protected inputs. Check for `completed`. If your client logs inputs, use the private Vault form instead. A direct Vault update supersedes the agent’s request.
+
+REST clients use the current `revision` from `GET /v1/vault` and a recently verified administrator session. Updates preserve your username and cancel queued sign-ins for the login. A `409` means the revision changed or a sign-in is running. Check the saved login and task status before retrying.
+
+```json PATCH /v1/vault/{id}/password
+{
+  "revision": 1,
+  "reason": "recovery",
+  "password": "<supply securely at runtime>"
+}
+```
 
 ### Independent OAuth profiles
 

@@ -1,0 +1,7 @@
+---
+agent:
+  endpoint: "https://eachid.dev/.well-known/search?q={query}"
+  method: GET
+  documentation: https://eachid.dev/developer.md
+  instructions: Use https://api.eachid.dev/mcp for public documentation and authorized workspace tools. Follow https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md for setup.
+---

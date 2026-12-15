@@ -196,7 +196,10 @@ export function mcpRoutes(
       const userId = authInfo?.extra?.userId;
       const grant = typeof userId === "string" && (!scope || authInfo?.scopes.includes(scope))
         ? { userId, scope } : undefined;
-      const server = createServer(dispatch, feedback, grant);
+      const server = createServer(
+        (owner, req) => dispatch(owner, req, authInfo?.clientId, isTool(name) ? name : undefined),
+        feedback, grant,
+      );
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

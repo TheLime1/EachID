@@ -585,7 +585,7 @@ body:has(.account-backdrop) {
     inset: auto 0 0;
     z-index: 4;
     height: var(--workspace-nav-height);
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
     padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px));
     background: #101113;
@@ -598,7 +598,7 @@ body:has(.account-backdrop) {
     padding: 0;
     gap: 5px;
     border-radius: 9px;
-    font-size: clamp(9px, 2.7vw, 12px);
+    font-size: clamp(8px, 2.4vw, 12px);
     font-weight: 520;
     line-height: 1.2;
   }
@@ -713,7 +713,11 @@ body:has(.account-backdrop) {
 .dns-icon {background:none;color:var(--muted);border:1px solid transparent;width:34px;height:34px;cursor:pointer}
 .dns-icon:hover,.dns-icon:focus-visible {background:var(--hover);color:var(--lime)}
 .dns-remove:hover,.ws-shell .dns-danger,.ws-shell .dns-danger:hover {color:#ff9e96;background:#ff706a10;border-color:#ff706a40}
-.remove-domain {margin-top:16px;padding:18px;border:1px solid #f286803b;border-radius:9px;background:#f2868006}
+.domain-removal .ws-card {overflow-wrap:anywhere}
+.domain-removal .ws-card > p {margin-top:12px;line-height:1.6}
+.domain-removal .dns-actions {justify-content:flex-end}
+.domain-removal small {color:var(--muted);font-weight:400}
+.domain-removal .ws-card button:disabled {cursor:not-allowed}
 .ws-domains .dns-setup {padding:clamp(14px,2vw,22px);border-radius:10px}
 .dns-top,.dns-check {justify-content:space-between}
 .dns-setup {container-type:inline-size;overflow-wrap:anywhere}

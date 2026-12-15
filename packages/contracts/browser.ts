@@ -51,6 +51,7 @@ export type Meter = {
   calls: Usage[];
   sessions: SessionCost[];
   incomplete?: boolean;
+  creditsWaived?: boolean;
 };
 export type BrowserRun = {
   id: string;
@@ -60,6 +61,8 @@ export type BrowserRun = {
   mode: "local" | "cloud";
   target: string;
   status: RunStatus;
+  credentialSaved?: boolean | null;
+  credits?: number;
   phase: Phase;
   retries: number;
   reason: string | null;
@@ -68,6 +71,37 @@ export type BrowserRun = {
   endedAt: string | null;
   timings: Partial<Record<Phase, number>>;
   meter: Meter;
+};
+export type CloudSummary = {
+  items: BrowserRun[];
+  page: number;
+  size: number;
+  total: number;
+  active: number;
+  pending: number;
+  queued: number;
+  running: number;
+};
+export type CloudNotice = Pick<BrowserRun, "id" | "task" | "status" | "endedAt">;
+export type CloudUsage = {
+  from: string;
+  until: string;
+  started: number;
+  succeeded: number;
+  failed: number;
+  cancelled: number;
+  sessions: number;
+  modelCalls: number;
+  creditsIncluded: number | null;
+  creditsUsed: number;
+  creditsRemaining: number | null;
+  proxyMb: number;
+  model: number;
+  browser: number;
+  proxy: number;
+  total: number;
+  pending: boolean;
+  plan: "complimentary" | "active" | "inactive" | "unlinked" | "unavailable" | "unknown";
 };
 export type Preferences = {
   domain: string | null;
@@ -87,6 +121,14 @@ export function cost(meter: Meter) {
     pending: !!meter.incomplete || meter.sessions.some((s) => s.pending),
   };
 }
+export const monthlyCloudCredits = 200;
+// One credit covers one cent of aggregate provider spend. Normalize to
+// 10 decimal places in USD before rounding up to avoid binary float noise.
+export function credits(meter: Meter) {
+  if (meter.creditsWaived) return 0;
+  return Math.ceil(Math.round(cost(meter).total * 1e10) / 1e8);
+}
+
 export function summarize(runs: BrowserRun[]) {
   const complete = runs.filter((r) => r.status === "success");
   const failed = runs.filter(

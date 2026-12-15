@@ -262,6 +262,7 @@ export default {
             ? "/benchmark.md"
           : /^\/pricing\/?$/.test(path)
             ? "/pricing.md"
+            : /^\/(?:terms|privacy)\/?$/.test(path) ? path.replace(/\/$/, "") + ".md"
             : /^\/blog(?:\/[a-z0-9-]+)?\/?$/.test(path)
               ? path.replace(/\/$/, "") + ".md"
               : undefined;
@@ -340,7 +341,7 @@ export default {
             ? "/docs/api"
           : file === "/developer.md"
             ? "/docs"
-            : /^\/(?:pricing|benchmark|blog(?:\/[a-z0-9-]+)?)\.md$/.test(file)
+            : /^\/(?:privacy|terms|pricing|benchmark|blog(?:\/[a-z0-9-]+)?)\.md$/.test(file)
               ? file.slice(0, -3)
               : undefined;
       if (canonical)

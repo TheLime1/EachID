@@ -1,3 +1,7 @@
+import { CloudNav, CloudDashboard, BillingDashboard } from "../components/cloud-dashboard";
+import { PasswordReview } from "../components/password-review";
+import { ActivityHistory, RenameInbox } from "../components/history";
+import { Cloud, History } from "lucide-react";
 import { Toaster, toast } from "sonner";
 import { TaskReview, InboxSettings } from "../components/task-review";
 import { Pager, SearchBox, usePage } from "../components/collections";
@@ -66,6 +70,7 @@ const sections = {
   Agents: Bot,
   Domains: Globe2,
   Vault: KeyRound,
+  Cloud, History,
 };
 type Section = keyof typeof sections;
 type WorkspaceSearch = {
@@ -73,6 +78,7 @@ type WorkspaceSearch = {
   inbox?: string;
   domain?: string;
   task?: string;
+  passwordChange?: string;
   plan?: "cloud";
   create?: string;
   forwarding?: "setup";
@@ -120,6 +126,8 @@ export const Route = createFileRoute("/workspace")({
       /^[0-9a-f-]{36}$/i.test(s.task)
     )
       search.task = s.task;
+    if (s.view === "Vault" && typeof s.passwordChange === "string" && /^[0-9a-f-]{36}$/i.test(s.passwordChange))
+      search.passwordChange = s.passwordChange;
     return search;
   },
   component: Workspace,
@@ -128,13 +136,13 @@ const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 
 const sectionDescriptions = {
   Overview: "See your agents, domains and latest mail at a glance.",
-  Agents: "Create inboxes with your GitHub username or a verified domain.",
+  Agents: "You can change a display name. Each inbox and its email address are permanent.",
   Domains:
     "Use your GitHub prefix on eachid.email or connect your own domains.",
   Vault: "Save one login per service for each mailbox.",
 };
 const collectionTitles = {
-  Agents: "Agent directory",
+  Agents: "Agent inboxes",
   Domains: "Your domains",
   Vault: "Saved accounts",
 };
@@ -253,7 +261,7 @@ function WorkspaceLayout() {
     }
   }
   const [shortcutMessage, setShortcutMessage] = useState<Message>();
-  const { view, inbox, domain, task, plan, forwarding } = Route.useSearch();
+  const { view, inbox, domain, task, plan, forwarding, passwordChange } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { user } = useUser();
   const prefix = useQuery({
@@ -321,6 +329,7 @@ function WorkspaceLayout() {
             Workspace <ChevronRight size={13} />{" "}
             <b>{view === "Messages" ? "Inbox" : view}</b>
           </span>
+          <CloudNav />
           <AgentSetup />
           <UserButton
             userProfileMode="modal"
@@ -339,9 +348,10 @@ function WorkspaceLayout() {
             }}
           />
         </header>
-        {plan === "cloud" && <CloudPlan />}
+        {plan === "cloud" && <BillingDashboard />}
+        {passwordChange && <PasswordReview key={passwordChange} id={passwordChange} />}
         {task && <TaskReview key={task} id={task} />}
-        {view === "Messages" ? (
+        {view === "Cloud" ? <CloudDashboard /> : view === "History" ? <ActivityHistory /> : view === "Messages" ? (
           <WorkspaceInbox
             api={api}
             getToken={getToken}
@@ -377,96 +387,6 @@ function WorkspaceLayout() {
     </div>
   );
 }
-function CloudPlan() {
-  const { getToken } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [plan, setPlan] = useState<{
-    active: boolean;
-    checkout?: string;
-    linked?: boolean;
-  }>();
-  async function check() {
-    setBusy(true);
-    setError("");
-    try {
-      const status = await workspaceRequest<NonNullable<typeof plan>>(
-        api,
-        getToken,
-        "/v1/browser/subscription",
-        "POST",
-        {},
-      );
-      setPlan(status);
-      if (status.active) toast.success("Cloud is active");
-    } catch (e) {
-      setPlan(undefined);
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <section className="ws-card cloud-plan" aria-label="Cloud subscription">
-      <h2>EachID Cloud · $9 / month</h2>
-      {plan?.active ? (
-        <p role="status">
-          Cloud is active. Ask your agent for a Cloud task and review its
-          request here before it runs.
-        </p>
-      ) : (
-        <>
-          <p>
-            Check for a subscription using your verified EachID email on Whop.
-            Use the same email at checkout, then return here to activate Cloud.
-          </p>
-          {plan?.checkout && (
-            <p role="status">
-              No active subscription found. If you just paid, check again before
-              subscribing.
-            </p>
-          )}
-          {plan?.linked && (
-            <p role="status">
-              Your linked subscription is inactive. Renew it in Whop to
-              continue.
-            </p>
-          )}
-          {error && <p role="alert">{error}</p>}
-          <div>
-            {plan?.checkout && !busy && (
-              <a
-                className="primary"
-                href={plan.checkout}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Subscribe on Whop <ArrowUpRight size={15} />
-              </a>
-            )}
-            <button
-              className={plan ? "secondary" : "primary"}
-              onClick={check}
-              disabled={busy}
-            >
-              {busy ? "Checking…" : plan ? "Check again" : "Check subscription"}
-            </button>
-          </div>
-        </>
-      )}
-      {plan?.linked && (
-        <a
-          className="ws-link"
-          href="https://whop.com/orders/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Manage on Whop <ArrowUpRight size={15} />
-        </a>
-      )}
-    </section>
-  );
-}
 function errorText(error: unknown) {
   return error instanceof Error
     ? error.message
@@ -500,7 +420,7 @@ function Panel({
   prefix,
   hideSpam,
 }: {
-  view: Exclude<Section, "Messages">;
+  view: Exclude<Section, "Messages" | "Cloud" | "History">;
   prefix: UseQueryResult<{ prefix: string | null }>;
   hideSpam: boolean;
 }) {
@@ -520,6 +440,7 @@ function Panel({
     workspaceRequest<T>(api, getToken, path, method, body);
   const domains = useQuery({
     queryKey: ["domains"],
+    refetchInterval: view === "Domains" ? 30_000 : false,
     queryFn: () => call<Array<Domain>>("/v1/domains"),
     enabled: view === "Domains" || view === "Overview" || view === "Agents",
   });
@@ -837,7 +758,7 @@ function DirectoryTag({ agent }: { agent: Identity }) {
   const client = useQueryClient();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  async function save(change: { icon?: InboxIcon; color?: InboxColor }) {
+  async function save(change: { icon?: InboxIcon; color?: InboxColor; name?: string; agent?: string }) {
     if (saving) return;
     setSaving(true);
     setError("");
@@ -872,11 +793,14 @@ function DirectoryTag({ agent }: { agent: Identity }) {
             {agent.isForwarding ? (
               <ForwardingLink compact />
             ) : (
+              <>
+              <RenameInbox agent={agent} save={name => save({name, agent:name})} />
               <IconPicker
                 icon={agent.icon ?? "bot"}
                 label={"Change icon for " + agent.name}
                 onSelect={(icon) => void save({ icon })}
               />
+              </>
             )}
             <ColorMenu
               agent={agent}

@@ -79,6 +79,8 @@ export function SiteFooter() {
           <a href="/docs">Documentation</a>
           <a href="/blog">Blog</a>
           <a href="/benchmark">Benchmark</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
         </nav>
         <DashboardLink />
       </div>

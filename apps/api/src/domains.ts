@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { domainToASCII } from "node:url";
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { reverificationError } from "@clerk/backend/internal";
 import { Hono } from "hono";
 import { z } from "zod";
 import { sharedDomain } from "@eachid/contracts";
@@ -30,6 +31,9 @@ function domainView(row: typeof domains.$inferSelect) {
     id: row.id,
     name: row.name,
     createdAt: row.createdAt,
+    firstVerifiedAt: row.firstVerifiedAt,
+    lastCheckedAt: row.lastCheckedAt,
+    nextCheckAt: row.nextCheckAt,
     verifiedAt: row.verifiedAt,
     routingVerifiedAt: row.routingVerifiedAt,
     verification: {
@@ -209,6 +213,93 @@ function uniqueConflict(error: unknown): boolean {
   return ("code" in error && error.code === "23505") || uniqueConflict(error.cause);
 }
 
+type DomainRow = typeof domains.$inferSelect;
+const minute = 60_000;
+const after = (minutes: number) => new Date(Date.now() + minutes * minute);
+const claimUntil = () => after(2);
+
+// The initial check is scheduled one minute after creation. A healthy domain
+// keeps its original verification date and is checked every six hours.
+export function checkDelay(failures: number) {
+  return failures === 0 ? 360 : Math.min(2 ** Math.min(11, failures), 1440);
+}
+
+async function verifyClaim(db: Database, row: DomainRow, resolve: Resolver) {
+  // The lease ends on a manual recheck or disconnection. Never commit a stale
+  // answer after another replica changed the domain while DNS was in flight.
+  const claim = and(eq(domains.id, row.id), eq(domains.challenge, row.challenge),
+    isNull(domains.disconnectedAt), eq(domains.nextCheckAt, row.nextCheckAt));
+  let proven: boolean;
+  let ready: boolean;
+  try {
+    proven = await hasOwnershipProof(domainView(row).verification, resolve);
+    ready = proven && (await checkRouting(row, resolve)).status === "ready";
+  } catch {
+    // A resolver outage does not establish that the TXT or MX was removed.
+    await db.update(domains).set({ nextCheckAt: after(5) }).where(claim);
+    return { status: "unavailable" } as const;
+  }
+  const now = new Date();
+  const failures = ready ? 0 : Math.min(row.checkFailures + 1, 11);
+  try {
+    const [updated] = await db.update(domains).set({
+      firstVerifiedAt: row.firstVerifiedAt ?? row.verifiedAt ?? (proven ? now : null),
+      verifiedAt: proven ? row.verifiedAt ?? now : null,
+      routingVerifiedAt: ready ? row.routingVerifiedAt ?? now : null,
+      lastCheckedAt: now,
+      checkFailures: failures,
+      nextCheckAt: after(checkDelay(failures)),
+    }).where(claim).returning();
+    if (!updated) return { status: "changed" } as const;
+    return { status: "checked", domain: updated } as const;
+  } catch (e) {
+    if (!uniqueConflict(e)) throw e;
+    await db.update(domains).set({ lastCheckedAt: now, nextCheckAt: after(60) }).where(claim);
+    return { status: "claimed" } as const;
+  }
+}
+
+export async function checkDueDomains(db: Database, resolve: Resolver) {
+  // Claim a bounded batch across all replicas. DNS requests run outside the
+  // transaction, so a slow resolver never holds a lock on an inbound mailbox.
+  const batch = await db.transaction(async (tx) => {
+    const rows = await tx.select({ id: domains.id }).from(domains)
+      .where(and(isNull(domains.disconnectedAt), lte(domains.nextCheckAt, sql`now()`)))
+      .orderBy(asc(domains.nextCheckAt), asc(domains.id))
+      .limit(8).for("update", { skipLocked: true });
+    if (!rows.length) return [];
+    return tx.update(domains).set({ nextCheckAt: claimUntil() })
+      .where(inArray(domains.id, rows.map(r => r.id))).returning();
+  });
+  await Promise.all(batch.map(async (row) => {
+    if (reserved(row.name)) {
+      await db.update(domains).set({ nextCheckAt: after(1440) }).where(eq(domains.id, row.id));
+      return;
+    }
+    await verifyClaim(db, row, resolve);
+  }));
+  return batch.length;
+}
+
+export function startDomainMonitor(db: Database, resolve: Resolver) {
+  let running = false;
+  async function tick() {
+    if (running) return;
+    running = true;
+    try {
+      await checkDueDomains(db, resolve);
+    } catch {
+      console.error("EachID scheduled DNS check failed");
+    } finally {
+      running = false;
+    }
+  }
+  void tick();
+  const timer = setInterval(tick, 10_000);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: Entri, dnsKey?: CryptoKey) {
   const app = new Hono<AppEnv>();
   app.get("/", async (c) => {
@@ -220,7 +311,7 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
         eq(identities.workspaceId, domains.workspaceId),
         eq(identities.domainId, domains.id),
       ))
-      .where(eq(domains.workspaceId, c.get("workspaceId")))
+      .where(and(eq(domains.workspaceId, c.get("workspaceId")), isNull(domains.disconnectedAt)))
       .groupBy(domains.id)
       .orderBy(asc(domains.name));
     return c.json(rows.map(({ domain, mailboxCount }) => ({
@@ -233,7 +324,9 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
     const workspace = c.get("workspaceId");
-    const owned = and(eq(domains.workspaceId, workspace), eq(domains.id, id.data));
+    const owned = and(eq(domains.workspaceId, workspace), eq(domains.id, id.data), isNull(domains.disconnectedAt));
+    const body = z.strictObject({ confirmDomain: z.string().max(253) })
+      .safeParse(await c.req.json().catch(() => null));
     const result = await db.transaction(async (tx) => {
       // Lock before checking dependencies so simultaneous mailbox creation cannot
       // slip between the check and removal. Never cascade into mail.
@@ -242,13 +335,28 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
       if (reserved(row.name)) return "managed";
       const [used] = await tx.select({ id: identities.id }).from(identities)
         .where(eq(identities.domainId, row.id)).limit(1);
-      if (used) return "used";
+      if (row.verifiedAt || row.firstVerifiedAt || used) {
+        if (!body.success || body.data.confirmDomain !== row.name) return "confirm";
+        if (!c.get("domainVerified")) return "reverify";
+      }
+      if (used) {
+        // Disconnect delivery and preserve all existing inboxes, messages and
+        // account links. Old DNS or an in-flight verification cannot reactivate it.
+        await tx.update(domains).set({
+          firstVerifiedAt: row.firstVerifiedAt ?? row.verifiedAt ?? row.createdAt,
+          disconnectedAt: new Date(), verifiedAt: null, routingVerifiedAt: null,
+          challenge: randomBytes(32).toString("base64url"),
+          routeKey: randomBytes(8).toString("hex"),
+        }).where(owned);
+        return "removed";
+      }
       await tx.delete(domains).where(owned);
       return "removed";
     });
     if (result === "missing") return c.json({ error: "Domain not found" }, 404);
     if (result === "managed") return c.json({ error: "The reserved inbox domain cannot be removed." }, 409);
-    if (result === "used") return c.json({ error: "This domain still has mailboxes. Remove them before disconnecting it." }, 409);
+    if (result === "confirm") return c.json({ error: "Confirm the exact domain name before disconnecting." }, 409);
+    if (result === "reverify") return c.json(reverificationError({ level: "multi_factor", afterMinutes: 1 }), 403);
     return c.body(null, 204);
   });
 
@@ -264,8 +372,13 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
       workspaceId, name, challenge: randomBytes(32).toString("base64url"),
     }).onConflictDoNothing({ target: [domains.workspaceId, domains.name] }).returning();
     if (created) return c.json(domainView(created), 201);
+    const sameDomain = and(eq(domains.workspaceId, workspaceId), eq(domains.name, name));
+    const [restored] = await db.update(domains).set({
+      disconnectedAt: null, lastCheckedAt: null, checkFailures: 0, nextCheckAt: after(1),
+    }).where(and(sameDomain, isNotNull(domains.disconnectedAt))).returning();
+    if (restored) return c.json(domainView(restored));
     const [existing] = await db.select().from(domains)
-      .where(and(eq(domains.workspaceId, workspaceId), eq(domains.name, name)));
+      .where(and(sameDomain, isNull(domains.disconnectedAt)));
     if (!existing) return c.json({ error: "Domain changed; retry the connection" }, 409);
     return c.json(domainView(existing));
   });
@@ -274,36 +387,23 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
-    const owned = and(eq(domains.workspaceId, c.get("workspaceId")), eq(domains.id, id.data));
-    const [row] = await db.select().from(domains).where(owned);
+    const owned = and(eq(domains.workspaceId, c.get("workspaceId")), eq(domains.id, id.data), isNull(domains.disconnectedAt));
+    const [row] = await db.update(domains).set({ nextCheckAt: claimUntil() }).where(owned).returning();
     if (!row) return c.json({ error: "Domain not found" }, 404);
     if (reserved(row.name)) return c.json({ error: "Reserved managed inbox domain" }, 422);
-    let proven: boolean;
-    let mailReady = false;
-    try {
-      proven = await hasOwnershipProof(domainView(row).verification, resolve);
-      if (proven) mailReady = (await checkRouting(row, resolve)).status === "ready";
-    } catch {
+    const result = await verifyClaim(db, row, resolve);
+    if (result.status === "unavailable")
       return c.json({ error: "DNS resolver unavailable; retry verification" }, 503);
-    }
-    if (!proven) {
-      if (row.verifiedAt) await db.update(domains).set({ verifiedAt: null, routingVerifiedAt: null }).where(owned);
+    if (result.status === "claimed") return c.json({ error: "Domain already claimed" }, 409);
+    if (result.status === "changed") return c.json({ error: "Domain changed; retry verification" }, 409);
+    if (!result.domain.verifiedAt)
       return c.json({ error: "The expected TXT record was not found" }, 409);
-    }
-    try {
-      const [verified] = await db.update(domains)
-        .set({ verifiedAt: new Date(), routingVerifiedAt: mailReady ? new Date() : null }).where(owned).returning();
-      if (!verified) return c.json({ error: "Domain not found" }, 404);
-      return c.json(domainView(verified));
-    } catch (error) {
-      if (uniqueConflict(error)) return c.json({ error: "Domain already claimed" }, 409);
-      throw error;
-    }
+    return c.json(domainView(result.domain));
   });
 
   async function workspaceDomain(workspaceId: string, id: string) {
     const [row] = await db.select().from(domains)
-      .where(and(eq(domains.workspaceId, workspaceId), eq(domains.id, id)));
+      .where(and(eq(domains.workspaceId, workspaceId), eq(domains.id, id), isNull(domains.disconnectedAt)));
     return row;
   }
   app.get("/:id/setup", async (c) => {

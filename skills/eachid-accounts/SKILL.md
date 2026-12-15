@@ -1,8 +1,8 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "1.1.0"
-description: Use the browser to create an account on a website, resume a signup, verify an EachID email code or link, sign in to an existing account, or link two accounts at the user's request. Use eachid for mailbox and domain administration.
+  version: "1.2.0"
+description: Create, verify, sign in to or link website accounts in the browser. Change a password, recover a lost login and update the saved EachID Vault password with the owner’s approval. Use eachid for mailbox and domain administration.
 ---
 
 # EachID Accounts
@@ -21,7 +21,7 @@ Default to Local. Use EachID Cloud only when the user explicitly requests it. A 
 - **Local benchmark.** Call `request_browser_task` with `mode: "local"`, `task: "benchmark"`, `identityId` and a new UUID as `idempotencyKey`. Open the returned exercise URL in the signed-in browser. The public form is a locked preview. Use a disposable password, match the subject to the exercise ID, verify, sign out and sign in again. Keep test credentials out of Vault.
 - **Cloud.** Use `request_browser_task` with `mode: "cloud"`, `identityId`, a fresh UUID as `idempotencyKey` and `task` set to `benchmark`, `signup` or `signin`. Omit `website` for benchmarks. Otherwise use the authorized public HTTPS URL without credentials, query or fragment. Sign-in requires a matching Vault login. Signup requires an unused site and inbox pair. Never send secrets. A Cloud request creates a proposal. Give the owner the returned private `url` to review and approve the task and any Vault access. Do not approve on their behalf or run a second copy locally.
 
-Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary access. One Cloud task runs at a time per user. For a browser task, use `get_browser_task` with the returned `id`. Track a queued task without resubmitting. For a paused task, report the private step to the owner. Use `cancel_browser_task` when requested. Report the result, timing, retries and any costs, marking pending charges clearly.
+Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary access. One Cloud task runs at a time per user. Track it with `get_browser_task` using the returned `id`. Use `cancel_browser_task` when requested. External verification, private challenges and uncertain steps end a Cloud task. The site might have accepted a submission even if the task failed. Never resubmit automatically. For Cloud signup, confirm both success and `credentialSaved: true`. Report timing, retries and any costs, marking pending charges clearly.
 
 ## Choose the task
 
@@ -32,6 +32,8 @@ Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary acc
 | Sign in or reconnect | The service’s sign-in page or existing session | The intended account is signed in |
 | Connect one account to another | The destination app’s integrations or linked accounts page | The destination shows the intended provider and account as connected |
 | Save a login in EachID | An approved login and matching mailbox | Vault confirms the entry |
+| Change a password | The signed-in account’s security settings | The site accepts the password and any authorized Vault update is confirmed |
+| Recover a login | The site’s official recovery flow for that account | The owner regains access and any authorized Vault update is confirmed |
 
 Use the requested site, account, browser profile and mailbox when specified. Resolve them from the conversation and visible page first. If “connect” could mean signing in, linking services or saving a login, ask which result the user wants. An EachID workspace connection uses the [EachID setup skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md).
 
@@ -92,6 +94,17 @@ For a resumed signup, identify the pending step and original mailbox. Keep the o
 For a request to connect through OAuth, use the linking flow below. For a standalone sign-in, check the current account using a visible profile or account menu. Reuse the correct session. If another account is active, use the account chooser or confirm the intended switch before ending a session.
 
 Choose **Sign in** and use the original sign-in method. Prefer password manager autofill, the user's provider session or private entry. Existing credentials must come from the user or an authorized credential store. EachID MCP cannot retrieve saved passwords. Stop on rejected credentials and let the user decide about recovery. Never generate replacement credentials or create a second account during sign-in.
+
+## Change a password or recover a login
+
+Use the local browser for a password change or recovery. Respect the user’s requested browser mode. If they requested Cloud, explain that this flow needs a local browser and wait for their choice.
+
+1. **Identify the login.** Confirm the owner’s request, the official service, account and original mailbox before requesting a reset. An inbox address is permanent. Never create a substitute account. Match the existing Vault entry with `check_account_mailboxes` and `list_identities`. For a federated login, use the original identity provider and confirm its account separately.
+2. **Authorize one Vault replacement.** When updating an existing saved password through MCP, use `request_password_change` with `identityId`, `service`, a fresh UUID as `idempotencyKey` and `reason` set to `change` or `recovery`. Reuse those inputs for retries. Give the owner the private `url` to review. Check `get_password_change` with the returned `id` from the same client. Wait for `approved`. The approval lasts 15 minutes. Stop on `declined`, `expired` or `superseded`. Never approve for the owner.
+3. **Change a known password.** Check the signed-in identity on the official HTTPS site. Open security settings and choose **Change password**. Use password manager autofill or private entry for the current password. If rejected, stop unless recovery was explicitly requested.
+4. **Recover a lost password.** On the official sign-in page choose **Forgot password** and submit once for the confirmed account. For an approved recovery, call `find_recovery_email` with the request `id` and `mail:read`. If `waiting`, follow the site’s delivery window. A `candidate` is only a hint. For `manual`, `ambiguous` or missing scope, use the same private inbox directly. Let the owner check the recipient, time and exact destination in `inboxUrl` and complete the challenge privately. Never read reset mail into a transcript, use signup extraction tools for recovery or collect signed links, codes or recovery keys. Resume only from a confirmed browser state.
+5. **Retain the replacement.** Use a protected generator or password manager and keep the replacement available to the owner. Submit on the site once. Only after the site confirms the change, use `update_password` with the approved `id` and accepted `password` through protected inputs. This preserves the username and cancels queued sign-ins for that login. Confirm `completed` with `get_password_change` if the response was uncertain. Never replay a completed request or delete a login to overwrite it.
+6. **Handle private entry and failures.** If inputs would be logged or the owner chose private entry, have the owner use **Manage password** in [Vault](https://eachid.dev/workspace?view=Vault). If no entry exists, recover through the original mailbox and use `save_account` only with permission. A Vault update alone changes nothing on the website. If the website succeeds but storage fails, keep the replacement in the owner’s password manager and report the pending Vault update separately.
 
 ## Link two accounts
 

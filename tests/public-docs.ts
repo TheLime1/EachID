@@ -12,5 +12,8 @@ export const codexLogin = "codex mcp login eachid --scopes inboxes:read,mail:rea
 export function containsInternalDetails(text: string) {
   // Codex's published OAuth callback may appear in Markdown or highlighted HTML.
   const publicCallback = /("|&quot;)http:\/\/127\.0\.0\.1\/callback\1/g;
-  return internalDetails.test(text.replace(publicCallback, ""));
+  // These two references are intentional public disclosures.
+  return internalDetails.test(text.replace(publicCallback, "")
+    .replaceAll("/v1/webhooks/{id}", "")
+    .replaceAll("Clerk handles sign-in and connected client authorization.", ""));
 }

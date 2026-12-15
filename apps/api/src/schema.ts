@@ -62,7 +62,7 @@ export const outlookStates = pgTable("outlook_states", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 }, (t) => [index("outlook_states_expiry").on(t.expiresAt)]);
 
-// Allocations survive inbox deletion so an old address can never belong to a new inbox.
+// A retry key stays bound to the original permanent mailbox.
 export const agentAllocations = pgTable("agent_allocations", {
   id: uuid().primaryKey().defaultRandom(),
   workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
@@ -105,11 +105,17 @@ export const domains = pgTable(
     name: text().notNull(),
     challenge: text().notNull(),
     routeKey: text("route_key").notNull().unique().default(sql`left(md5(gen_random_uuid()::text), 16)`),
+    nextCheckAt: timestamp("next_check_at", { withTimezone:true }).notNull().default(sql`now() + interval '1 minute'`),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone:true }),
+    checkFailures: integer("check_failures").notNull().default(0),
+    firstVerifiedAt: timestamp("first_verified_at", { withTimezone:true }),
+    disconnectedAt: timestamp("disconnected_at", { withTimezone:true }),
     routingVerifiedAt: timestamp("routing_verified_at", { withTimezone: true }),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
+    index("domains_monitor").on(t.nextCheckAt).where(sql`${t.disconnectedAt} is null`),
     unique().on(t.workspaceId, t.name),
     unique().on(t.workspaceId, t.id),
     uniqueIndex("domains_verified_name")
@@ -186,6 +192,7 @@ export const vaultEntries = pgTable(
       .references(() => workspaces.id),
     label: text().notNull(),
     identityId: uuid("identity_id"),
+    revision: integer().default(1).notNull(),
     serviceKey: text("service_key"),
     ...envelopeColumns(),
     createdAt: createdAt(),
@@ -265,3 +272,46 @@ export const browserJobs = pgTable(
     index("browser_history").on(t.workspaceId, t.createdAt),
   ],
 );
+
+export const passwordChanges = pgTable("password_changes", {
+  id: uuid().primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  identityId: uuid("identity_id").notNull().references(() => identities.id),
+  vaultId: uuid("vault_id").notNull().references(() => vaultEntries.id, { onDelete: "cascade" }),
+  clientId: text("client_id").notNull(),
+  revision: integer().notNull(),
+  requestKey: uuid("request_key").notNull(),
+  reason: text().notNull(),
+  status: text().notNull().default("pending"),
+  createdAt: createdAt(),
+  expiresAt: date("expires_at").notNull(),
+}, t => [unique().on(t.workspaceId,t.requestKey)]);
+
+export const activities = pgTable("activities", {
+  id: uuid().primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete:"cascade" }),
+  identityId: uuid("identity_id"),
+  action: text().notNull(),
+  clientId: text("client_id"),
+  success: boolean().notNull(),
+  createdAt: createdAt(),
+}, t => [index("activities_recent").on(t.workspaceId,t.createdAt,t.id)]);
+
+export const webhooks = pgTable("webhooks", {
+  id: uuid().primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete:"cascade" }),
+  identityId: uuid("identity_id"),
+  host: text().notNull(),
+  ...envelopeColumns(),
+  createdAt: createdAt(),
+}, t => [index("webhooks_workspace").on(t.workspaceId)]);
+
+export const deliveries = pgTable("webhook_deliveries", {
+  id: uuid().primaryKey().defaultRandom(),
+  webhookId: uuid("webhook_id").notNull().references(() => webhooks.id, { onDelete:"cascade" }),
+  messageId: uuid("message_id").notNull().references(() => messages.id, { onDelete:"cascade" }),
+  attempts: integer().default(0).notNull(),
+  nextAt: date("next_at").defaultNow(),
+  delivered: boolean().default(false).notNull(),
+  createdAt: createdAt(),
+}, t => [unique().on(t.webhookId,t.messageId),index("webhook_due").on(t.nextAt)]);

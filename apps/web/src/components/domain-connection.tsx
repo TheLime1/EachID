@@ -1,5 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth, useReverification } from "@clerk/react";
 import { Link } from "@tanstack/react-router";
+import { Dialog } from "radix-ui";
+import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -17,7 +20,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
-import { workspaceRequest, type TokenProvider } from "@eachid/sdk";
+import { apiOrigin, workspaceRequest, type TokenProvider } from "@eachid/sdk";
 import { sharedDomain } from "@eachid/contracts";
 
 // This is an address template, never a customer-owned DNS connection.
@@ -51,6 +54,9 @@ export type Domain = {
   name: string;
   verifiedAt: string | null;
   routingVerifiedAt: string | null;
+  firstVerifiedAt?: string | null;
+  lastCheckedAt?: string | null;
+  nextCheckAt?: string;
   mailboxCount?: number;
   verification: { name: string; value: string };
 };
@@ -171,12 +177,13 @@ export function DomainConnection({
   const [copied, setCopied] = useState("");
 
   const [confirm, setConfirm] = useState(false);
+  const [name, setName] = useState("");
   const [checkOnReturn, setCheckOnReturn] = useState(false);
   const client = useQueryClient();
   const panel = useRef<HTMLElement>(null);
   const path = "/v1/domains/" + domain.id;
   const setup = useQuery({
-    queryKey: ["domain-setup", domain.id, domain.verifiedAt],
+    queryKey: ["domain-setup", domain.id, domain.verifiedAt, domain.lastCheckedAt],
     enabled: open,
     queryFn: () => workspaceRequest<Setup>(api, getToken, path + "/setup"),
   });
@@ -191,7 +198,20 @@ export function DomainConnection({
     setup.data?.cloudflare && location.origin === "https://eachid.dev";
   const automatic = !setup.isError && (cloudflare || (setup.data?.automatic && !setup.data.record.present && !conflict && !unknown));
   const inUse = Boolean(domain.mailboxCount);
-  const canRemove = !inUse;
+  const protectedDomain = verified || !!domain.firstVerifiedAt || inUse;
+  const { getToken: getFreshToken } = useAuth();
+  const disconnect = useReverification(async (confirmDomain: string) => {
+    const token = await getFreshToken({ skipCache: true });
+    if (!token) throw new Error("Sign in again to remove this domain.");
+    const response = await fetch(apiOrigin(api) + path, {
+      method: "DELETE", redirect: "error", cache: "no-store",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmDomain }),
+    });
+    if (response.status === 403) return response.json();
+    if (response.status !== 204) throw new Error("Couldn’t disconnect the domain. Refresh and retry.");
+    return true;
+  });
   const request = <T,>(suffix: string, data?: unknown) =>
     workspaceRequest<T>(api, getToken, path + suffix, "POST", data);
 
@@ -228,8 +248,16 @@ export function DomainConnection({
     setCheckOnReturn(false);
     try {
       if (mode === "delete") {
-        await workspaceRequest(api, getToken, path, "DELETE");
+        // Release the dialog focus before Clerk opens its verification prompt.
+        setConfirm(false);
+        if (protectedDomain) {
+          if (name !== domain.name || await disconnect(name) !== true)
+            throw new Error("Verify your identity to disconnect this domain.");
+        } else {
+          await workspaceRequest(api, getToken, path, "DELETE");
+        }
         client.removeQueries({ queryKey: ["domain-setup", domain.id] });
+        toast.success(inUse ? "Domain disconnected. Existing inboxes are preserved." : "Domain removed");
       } else if (mode === "cloudflare") {
         const { url, state, proof } = await request<Approval & { url: string }>(
           "/cloudflare/start",
@@ -298,8 +326,9 @@ export function DomainConnection({
       await client.invalidateQueries({ queryKey: ["domains"] });
     } catch (e) {
       setNotice("");
-      const reason =
-        e instanceof Error ? e.message : "DNS setup failed. Try again.";
+      const reason = mode === "delete" && protectedDomain
+        ? "Couldn’t confirm disconnection. Check your domain list and verify your identity if prompted."
+        : e instanceof Error ? e.message : "DNS setup failed. Try again.";
       setError(
         reason === "The expected TXT record was not found"
           ? "The TXT record isn’t visible yet. Allow a few minutes for DNS updates, then select Verify DNS."
@@ -361,10 +390,18 @@ export function DomainConnection({
                 <Clock3 size={13} /> {verified ? "Mail setup needed" : "Pending verification"}
               </span>
             )}
-            {verified && (
+            {(verified || inUse) && (
               <span>
                 {domain.mailboxCount ?? 0}{" "}
                 {domain.mailboxCount === 1 ? "mailbox" : "mailboxes"}
+              </span>
+            )}
+            {domain.nextCheckAt && (
+              <span>
+                Next DNS check{" "}
+                <time dateTime={domain.nextCheckAt}>
+                  {new Date(domain.nextCheckAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
+                </time>
               </span>
             )}
           </div>
@@ -387,54 +424,54 @@ export function DomainConnection({
           >
             DNS setup <ChevronDown size={15} />
           </button>
-          {canRemove && (
-            <button
+          <Dialog.Root open={confirm} onOpenChange={(value) => {
+            setConfirm(value);
+            setName("");
+            setError("");
+            setCheckOnReturn(false);
+          }}>
+            <Dialog.Trigger
               className="dns-icon dns-remove"
               disabled={!!busy}
-              title="Remove domain"
-              aria-label={"Remove " + domain.name}
-              aria-expanded={confirm}
-              onClick={() => {
-                setConfirm(!confirm);
-                setError("");
-                setCheckOnReturn(false);
-              }}
+              title={inUse ? "Disconnect domain" : "Remove domain"}
+              aria-label={(inUse ? "Disconnect " : "Remove ") + domain.name}
             >
               <Trash2 size={17} />
-            </button>
-          )}
+            </Dialog.Trigger>
+            <Dialog.Overlay className="editor-backdrop" />
+            <Dialog.Content className="editor-dialog domain-removal" data-ph-no-capture>
+              <div className="ws-card">
+                <Dialog.Title>{inUse ? "Disconnect" : "Remove"} {domain.name}?</Dialog.Title>
+                <Dialog.Description>
+                  {inUse && "Incoming mail and recovery emails will stop. Your inboxes, messages and saved logins will stay in this workspace. "}
+                  Your DNS records will stay unchanged. To reconnect, add the domain again and publish both new TXT records.
+                </Dialog.Description>
+                <form className="workspace-form" onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!protectedDomain || name === domain.name) void action("delete");
+                }}>
+                  {protectedDomain && (
+                    <label>
+                      Type {domain.name} to confirm
+                      <input autoComplete="off" autoCapitalize="none" spellCheck={false}
+                        value={name} onChange={e => setName(e.target.value)} required />
+                      <small>Clerk may ask you to verify your identity.</small>
+                    </label>
+                  )}
+                  <div className="dns-actions">
+                    <Dialog.Close type="button" className="secondary">Cancel</Dialog.Close>
+                    <button className="secondary dns-danger" type="submit"
+                      disabled={!!busy || (protectedDomain && name !== domain.name)}>
+                      {inUse ? "Disconnect domain" : "Remove domain"}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </Dialog.Content>
+          </Dialog.Root>
         </div>
       </div>
-      {confirm ? (
-        <div
-          className="remove-domain"
-          role="group"
-          aria-label="Confirm domain removal"
-        >
-          <strong>Remove {domain.name}?</strong>
-          <p>
-            This disconnects it from EachID. Your DNS records
-            stay unchanged. Reconnecting generates new ownership and routing TXT values.
-          </p>
-          <div className="dns-actions">
-            <button
-              className="secondary"
-              disabled={!!busy}
-              onClick={() => setConfirm(false)}
-            >
-              Cancel
-            </button>
-            <button
-              className="secondary dns-danger"
-              disabled={!!busy}
-              onClick={() => void action("delete")}
-            >
-              {busy === "delete" ? "Removing…" : "Remove domain"}
-            </button>
-          </div>
-        </div>
-      ) : (
-        open && (
+      {open && (
           <div className="dns-setup" id={"dns-" + domain.id}>
             {setup.data && routing ? (
               <>
@@ -495,7 +532,6 @@ export function DomainConnection({
               <button className="secondary" onClick={() => void setup.refetch()}>Retry DNS lookup</button>
             )}
           </div>
-        )
       )}
       {notice && <p role="status">{notice}</p>}
       {warning && <p role="alert">{warning}</p>}

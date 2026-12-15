@@ -232,6 +232,8 @@ test("public pages link to readable content and the workspace opts out of indexi
     ["/docs/api", "/api.md"],
     ["/pricing", "/pricing.md"],
     ["/benchmark", "/benchmark.md"],
+    ["/privacy", "/privacy.md"],
+    ["/terms", "/terms.md"],
   ]) {
     await page.goto(path);
     await expect(
@@ -250,5 +252,15 @@ test("public pages link to readable content and the workspace opts out of indexi
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("get_verification_link");
   expect(full).toContain("EachID pricing");
+  expect(full).toContain("contact@eachid.dev");
+  expect(full).toContain("request_password_change");
+  for (const name of ["pricing","benchmark","index","terms","privacy"]) {
+    const md = await (await request.get("/" + name + ".md")).text();
+    expect(md, name).not.toMatch(/\]\(https?:\/\/[^)]+\)[A-Za-z]|\[object Object\]|�|<script|\]\(\//);
+    expect(md.match(/^# /gm), name).toHaveLength(1);
+    if (name === "benchmark") expect(md.match(/Use EachID Accounts and my local browser/g)).toHaveLength(1);
+    if (name === "pricing") expect(md).toContain("200 Cloud credits per month");
+    if (name === "privacy" || name === "terms") expect(md).toContain("mailto:contact@eachid.dev");
+  }
   expect(await (await request.get("/auth.md")).text()).toMatch(/^# Auth\.md$/m);
 });

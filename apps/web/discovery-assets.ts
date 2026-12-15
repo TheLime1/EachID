@@ -12,7 +12,7 @@ function writeBlog(root: string) {
   const xml = (s: string) =>
     s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const declaration = '<?xml version="1.0" encoding="UTF-8"?>\n';
-  const paths = ["/", "/pricing", "/benchmark", "/docs", "/auth.md", "/blog"];
+  const paths = ["/", "/pricing", "/benchmark", "/docs", "/auth.md", "/blog", "/privacy", "/terms"];
   const urls = paths.map(
     (path) => "  <url><loc>" + site + path + "</loc></url>",
   );
@@ -127,19 +127,5 @@ export function generateDiscoveryAssets() {
     JSON.stringify(index, null, 2) + "\n",
   );
   writeBlog(join(wellKnown, ".."));
-  const guides = [
-    "index.md",
-    "developer.md",
-    "auth.md",
-    "pricing.md",
-    "benchmark.md",
-    "blog.md",
-  ].map((file) => readFileSync(join(wellKnown, "..", file), "utf8"));
-  const combined = [...guides, ...published.map(({ markdown }) => markdown)]
-    .map((content) =>
-      content.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, "").trim(),
-    )
-    .join("\n\n---\n\n");
-  writeFileSync(join(wellKnown, "..", "llms-full.txt"), combined + "\n");
   copyFileSync(join(wellKnown, "ard.json"), join(wellKnown, "ai-catalog.json"));
 }

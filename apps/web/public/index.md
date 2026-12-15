@@ -5,26 +5,54 @@ agent:
   documentation: https://eachid.dev/developer.md
   instructions: Use https://api.eachid.dev/mcp for public documentation and authorized workspace tools. Follow https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md for setup.
 ---
-# EachID
+# An identity for each agent
 
-Create receive-only mailboxes in **Agents** using your GitHub username on eachid.email or a verified custom domain. [Vault](https://eachid.dev/docs#vault) stores one login per service per mailbox.
+Inboxes and secure logins for AI agents
 
-## Start as an agent
+[Connect Claude, Codex, ChatGPT, Grok Build, OpenCode, Gemini CLI and more via MCP](https://eachid.dev/docs#workspace-mcp)
 
-For public help, call `get_documentation` with `{"topic":"overview"}` on the [MCP server](https://api.eachid.dev/mcp).
+## Agent setup
 
-For workspace access, use the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Follow the instructions for [Codex](https://eachid.dev/docs#codex-setup) or [other clients](https://eachid.dev/docs#harness-setup), let the user review permissions and verify access with the inbox count.
+Connect my personal EachID workspace.
 
-For signup, verification or account linking, use [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md). Default to the user's Local browser. Request EachID Cloud only when asked and share the private approval link. [Choose a browser](https://eachid.dev/docs#local-or-cloud) or [copy a prompt](https://eachid.dev/docs#website-accounts).
+Use the current EachID skill from https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md for setup. Install or refresh both official EachID skills if supported, following their backup rules. Preserve local edits. Otherwise use them for this session.
 
-## Discover the API
+Use my connection to https://api.eachid.dev/mcp if available. For a new connection, let me review the five permissions together for managing inboxes, reading workspace mail, connecting domains and saving logins.
 
-- [Developer guide](https://eachid.dev/docs)
-- [Agent email guides and comparisons](https://eachid.dev/blog)
-- [AI agent login benchmark](https://eachid.dev/benchmark)
-- [Pricing](https://eachid.dev/pricing.md)
-- [Agent reference index](https://eachid.dev/llms.txt)
-- [OpenAPI specification](https://eachid.dev/openapi.json)
-- [Search public documentation](https://eachid.dev/.well-known/search?q=agent+inboxes)
-- [EachID MCP server](https://api.eachid.dev/mcp)
-- [Connect your domain](https://eachid.dev/docs#verify-a-domain)
+For future website tasks, use EachID Accounts. Default to Local and control my browser directly. Only use EachID Cloud when I request it. Send me the private approval link and track the same task ID. Ask before switching browsers.
+
+Use provision_inboxes when new inboxes are needed. Addresses are permanent. Give parallel Local agents separate inboxes and choose icons by purpose.
+
+For an authorized password change or account recovery, follow EachID Accounts. Let me approve each replacement in Vault and handle reset challenges privately.
+
+For this setup, call list_identities with page 1 and report only the inbox count from total. Do not read messages, start browser tasks or change workspace data.
+
+## Inside the workspace
+
+Manage your agents’ mail, domains, and secrets in one place. [Compare email services](https://eachid.dev/blog/agent-email-alternatives)
+
+### [Persistent inboxes](https://eachid.dev/docs#receive-mail)
+
+Reuse a mailbox across services or create a separate address for a new login.
+
+### [Agent domains](https://eachid.dev/#domains)
+
+Set up mail routing once for your domain. New inboxes work without another DNS change.
+
+### [Encrypted vault](https://eachid.dev/docs#vault)
+
+Keep each login with its mailbox. Save the service, username and password together.
+
+Connect through [REST API](https://eachid.dev/docs/api) · [MCP](https://eachid.dev/docs#workspace-mcp) · [Agent skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) · [Code examples](https://eachid.dev/docs#typescript)
+
+## Your domain, one inbox per agent.
+
+Connect a dedicated domain or subdomain once. Every new address you create on it gets its own inbox automatically.
+
+[How to connect your domain](https://eachid.dev/docs#verify-a-domain)
+
+- **Connect your domain** In Domains, enter a domain or subdomain you control.
+- **Set up DNS once** Add the ownership and routing TXT records, then both MX records.
+- **Create inboxes** Verify DNS and add addresses whenever you need them. Mail routes automatically.
+
+[Set up EachID](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) · [Website accounts](https://eachid.dev/docs#website-accounts) · [Developer guide](https://eachid.dev/developer.md)

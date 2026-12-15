@@ -33,6 +33,27 @@ export const accountInput = z.strictObject({
   password: z.string().min(1).max(8192).describe("Password for the approved account. Never print or log it."),
 });
 
+export const passwordReason = z.enum(["change", "recovery"]);
+export const passwordRequest = accountInput.pick({ identityId: true, service: true }).extend({
+  reason: passwordReason,
+  idempotencyKey: z.uuid(),
+});
+export const passwordReplacement = accountInput.pick({ password: true }).extend({
+  revision: z.number().int().positive(),
+  reason: passwordReason,
+});
+export type PasswordChange = {
+  id: string;
+  identityId: string;
+  service: string;
+  reason: z.infer<typeof passwordReason>;
+  status: "pending" | "approved" | "declined" | "expired" | "completed" | "superseded";
+  expiresAt: string;
+  url: string;
+  inboxUrl: string;
+};
+export type PasswordReviewDetails = PasswordChange & { clientId: string; mailbox: string };
+
 
 export const inboxIcons = ["bot","inbox","gamepad","trash","globe","code","terminal","briefcase","book","research","shopping","card","wallet","chart","music","film","camera","palette","travel","home","heart","shield","key","cloud","messages","rocket","flask","star","news","calendar"] as const;
 export type InboxIcon = (typeof inboxIcons)[number];

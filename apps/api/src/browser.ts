@@ -4,7 +4,8 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { accountService } from "@eachid/contracts";
-import { browserRequest, type Phase } from "@eachid/contracts/browser";
+import { cloudScope, creditsExhausted, depleted, monthlyUsage } from "./cloud-usage";
+import { browserRequest, credits, monthlyCloudCredits, type CloudUsage, type Phase } from "@eachid/contracts/browser";
 import {
   browserJobs as jobs,
   identities,
@@ -60,6 +61,11 @@ export function visible(j: Job) {
     task,
     mode,
     target: email ? target : "",
+    credits: credits(j.meter),
+    // A historical signup predating outcome tracking may have a saved
+    // credential even though it has no recorded Vault binding.
+    credentialSaved: task !== "signup" ? null : j.vaultId ? true
+      : status === "failed" || status === "cancelled" ? false : null,
     status,
     phase,
     retries,
@@ -220,7 +226,6 @@ export function browserRoutes(
   db: Database,
   cloudUsers: string[] = [],
   origin: string,
-  viewer: ((session: string) => Promise<string>) | undefined,
   read: <S extends z.ZodType>(req: Request, s: S) => Promise<z.output<S>>,
   uuid: (s: string) => string,
   billing?: Billing,
@@ -268,6 +273,74 @@ export function browserRoutes(
       return deny("Refresh and try again", 409);
     return c.json({ active: true, linked: true });
   });
+  api.get("/cloud", async (c) => {
+    const query = z.object({
+      page: z.coerce.number().int().min(1).max(1000000).default(1),
+      status: z.enum(["all", "active", "finished"]).default("all"),
+    }).safeParse(c.req.query());
+    if (!query.success) return deny("Invalid task filters", 400);
+    const { page, status } = query.data;
+    const size = 20;
+    const scope = cloudScope(c.get("workspaceId"));
+    const active = inArray(jobs.status, ["pending", "queued", "running", "paused"]);
+    const where = and(scope, status === "all" ? undefined : status === "active" ? active : sql`not (${active})`);
+    const [rows, [counts]] = await Promise.all([
+      db.select().from(jobs)
+        .where(where)
+        .orderBy(
+          sql`case ${jobs.status} when 'running' then 0 when 'queued' then 1 when 'pending' then 2 else 3 end`,
+          sql`case when ${jobs.status} = 'queued' then ${jobs.queuedAt} end`,
+          desc(jobs.createdAt), jobs.id,
+        )
+        .limit(size).offset((page - 1) * size),
+      db.select({
+        total: sql<number>`count(*) filter (where ${where})::int`,
+        active: sql<number>`count(*) filter (where ${active})::int`,
+        pending: sql<number>`count(*) filter (where ${jobs.status} = 'pending')::int`,
+        queued: sql<number>`count(*) filter (where ${jobs.status} = 'queued')::int`,
+        running: sql<number>`count(*) filter (where ${jobs.status} = 'running')::int`,
+      }).from(jobs).where(scope),
+    ]);
+    return c.json({ items: rows.map(visible), page, size, ...counts });
+  });
+
+  api.get("/notifications", async (c) => {
+    // Keep the nav poll independent of billing checks and sensitive task details.
+    const items = await db.select({
+      id: jobs.id,
+      task: jobs.task,
+      status: jobs.status,
+      endedAt: jobs.endedAt,
+    }).from(jobs)
+      .where(and(cloudScope(c.get("workspaceId")), isNotNull(jobs.endedAt)))
+      .orderBy(desc(jobs.endedAt), jobs.id)
+      .limit(15);
+    return c.json({ items });
+  });
+
+  api.get("/usage", async (c) => {
+    const workspaceId = c.get("workspaceId");
+    const user = c.env.session.userId;
+    let plan: CloudUsage["plan"];
+    if (allowed.has(user)) plan = "complimentary";
+    else if (!billing) plan = "unavailable";
+    else {
+      const id = await linkedUser(db, workspaceId);
+      if (!id) plan = "unlinked";
+      else {
+        const active = await billing.active(id).catch(() => null);
+        plan = active === null ? "unknown" : active ? "active" : "inactive";
+      }
+    }
+    const { credits, ...usage } = await monthlyUsage(db, workspaceId);
+    const included = plan === "active" ? monthlyCloudCredits : null;
+    return c.json({
+      ...usage, plan, creditsIncluded: included,
+      creditsUsed: included === null ? credits : Math.min(included, credits),
+      creditsRemaining: included === null ? null : Math.max(0, included - credits),
+    } satisfies CloudUsage);
+  });
+
   api.get("/", async (c) => {
     await expireJobs(db);
     const rows = await db
@@ -333,6 +406,7 @@ export function browserRoutes(
         );
       return old;
     });
+    c.set("activityIds", [row.identityId]);
     return c.json(link(row));
   });
   api.get("/:id", async (c) => {
@@ -360,6 +434,7 @@ export function browserRoutes(
       !(await linkedUser(db, job.workspaceId))
     )
       return deny("Cloud subscription required");
+    c.set("activityIds", [job.identityId]);
     const [row] = await db
       .update(jobs)
       .set({
@@ -376,34 +451,6 @@ export function browserRoutes(
       )
       .returning();
     return c.json(link(row ?? job));
-  });
-  api.post("/:id/handoff", async (c) => {
-    if (
-      c.env.mcp ||
-      !viewer ||
-      !(await hasAccess(c.env.session.userId, c.get("workspaceId")))
-    )
-      return deny("Workspace approval required");
-    const { resume } = await read(
-      c.req.raw,
-      z.strictObject({ resume: z.boolean() }),
-    );
-    const where = and(
-      owned(c.req.param("id"), c.get("workspaceId")),
-      eq(jobs.mode, "cloud"),
-      eq(jobs.status, "paused"),
-      isNotNull(jobs.lease),
-    );
-    const [job] = await db.select().from(jobs).where(where);
-    if (!job || !job.sessions.length) return deny("Session ended", 410);
-    if (!resume) return c.json({ url: await viewer(job.sessions.at(-1)!) });
-    const [resumed] = await db
-      .update(jobs)
-      .set({ status: "running", reason: null })
-      .where(where)
-      .returning({ id: jobs.id });
-    if (!resumed) return deny("Session ended", 410);
-    return c.json({ resumed: true });
   });
   api.post("/:id/start", async (c) => {
     if (c.env.mcp) return deny("Workspace approval required");
@@ -428,6 +475,7 @@ export function browserRoutes(
         )
           return deny("Review this task again", 409);
         const { workspaceId: w, identityId, task } = job;
+        c.set("activityIds", [identityId]);
         const inbox = await activeInbox(tx, w, identityId);
         if (job.mode === "cloud") {
           if (
@@ -438,6 +486,8 @@ export function browserRoutes(
             return deny("Workspace approval required");
           if (job.status !== "pending")
             return deny("Task already processed", 409);
+          if (!allowed.has(c.env.session.userId) && await depleted(tx, w))
+            return deny(creditsExhausted, 409);
           let vaultId = null;
           if (task !== "benchmark") {
             if (job.email !== await browserLoginEmail(tx, inbox, job.target, task))
@@ -452,7 +502,7 @@ export function browserRoutes(
                   eq(vaultEntries.identityId, identityId),
                   eq(vaultEntries.serviceKey, key),
                 ),
-              );
+              ).for("share");
             if (task === "signin" && !match)
               return deny("Save this account in Vault first", 409);
             if (task === "signup" && match)

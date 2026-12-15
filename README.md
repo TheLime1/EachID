@@ -84,10 +84,10 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 | Scope | Tools |
 | --- | --- |
 | `inboxes:read` | list_identities, get_forwarding_setup, get_browser_task |
-| `mail:read` | list_messages, search_messages, read_message, get_otp, get_verification_link |
+| `mail:read` | list_messages, search_messages, read_message, get_otp, get_verification_link, find_recovery_email |
 | `inboxes:write` | create_agent, update_agent, provision_inboxes, request_browser_task, cancel_browser_task |
 | `domains:write` | prepare_domain, verify_domain |
-| `vault:save` | check_account_mailboxes, save_account |
+| `vault:save` | check_account_mailboxes, save_account, request_password_change, get_password_change, update_password |
 
 The MCP handler reports authenticated activity and authorization failures to Clerk MCP Analytics. Tool arguments and results are excluded. Signed-in clients can call `submit_feedback` to send a report to the EachID instance under Agents → Feedback. The report includes the submitted fields and verified user and client IDs. Keep mail, credentials, and personal details out of reports. Anonymous GET probes receive the OAuth challenge with the five scopes. Public documentation and discovery remain available over POST.
 
@@ -109,10 +109,13 @@ On first use the API generates its key and stores it encrypted in `bot_signing_k
 
 The documentation agent fetches the public blog index using the [IETF draft](https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01) dictionary form of `Signature-Agent`. Domain verification uses [Cloudflare's quoted-string profile](https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/) for DNS lookups. Each signature covers the destination, method, path, query and agent identifier and expires after 60 seconds. The signer accepts no user-selected destination or callback.
 
-### TODO for agent-owned accounts
+### Website password changes and recovery
 
-- [ ] Support password changes for accounts the agent owns, with the user's authorization and secure credential storage.
-- [ ] Add a forgotten-password flow when the password is lost or rejected. Confirm the intended service and account before requesting recovery. Keep passwords and reset tokens out of transcripts and logs.
+Use [EachID Accounts](skills/eachid-accounts/SKILL.md) in the local browser. Confirm the service and login first. For a saved account, `request_password_change` creates a 15-minute review for the owner. After strict session verification, the owner can authorize one replacement by the same OAuth client within the next 15 minutes. They can revoke it until used. `get_password_change` checks its status.
+
+For recovery, request the reset on the official site. `find_recovery_email` checks recent headers for a matching sender domain and reset subject. It leaves the body encrypted and unread. The owner verifies the destination and completes the reset privately. Once the service accepts the new password, `update_password` can save it through a protected tool input. Keep passwords and reset tokens out of transcripts and logs.
+
+For private entry, use **Manage password** in Vault. Session clients can read the current `revision` via `GET /v1/vault` and send `PATCH /v1/vault/{id}/password` with `revision`, `reason` (`change` or `recovery`) and `password` using a recently verified administrator session. Replacements preserve the username, cancel queued sign-ins and reject stale revisions or active sign-ins. See [password changes and recovery](https://eachid.dev/docs#password-changes-and-recovery).
 
 ## Publishing skill updates
 
@@ -126,19 +129,23 @@ The client checks the exact bytes locally. A known prior digest permits a backup
 
 An exercise grant covers one test account for up to 15 minutes. Signup delivers a five-minute code directly into the encrypted inbox. Sign-out invalidates the grant. Local sign-in opens a fresh exercise authorization without terminating the user's Clerk session. Cloud opens a second disposable browser. Test passwords are hashed and excluded from Vault. Use a unique disposable password.
 
-Cloud is off unless the API has both sealed `OPENAI_API_KEY` and `BROWSER_USE_API_KEY`, a verified `CLOUD_OWNER_CLERK_USER_ID`, and `CLOUD_BROWSER_ENABLED=true`. Keep this switch off in development and CI. Configure `FRONTEND_ORIGIN=https://eachid.dev` for production. Never put provider keys in public build variables. The OpenAI project key needs Responses write access only. Browser Use receives its own key. Set `CLOUD_BROWSER_CONCURRENCY` from 1 to 10 (default 10 across all workers) and `BROWSER_PROXY_COUNTRY` to a supported two-letter country (default us). Only include expressly permitted testing origins in `AUTHORIZED_TEST_ORIGINS`, a comma-separated list for provider challenge support. Other sites require user intervention for challenges.
+Cloud is off unless the API has both sealed `OPENAI_API_KEY` and `BROWSER_USE_API_KEY`, a verified `CLOUD_OWNER_CLERK_USER_ID`, and `CLOUD_BROWSER_ENABLED=true`. Keep this switch off in development and CI. Configure `FRONTEND_ORIGIN=https://eachid.dev` for production. Never put provider keys in public build variables. The OpenAI project key needs Responses write access only. Browser Use receives its own key. Set `CLOUD_BROWSER_CONCURRENCY` from 1 to 10 (default 10 across all workers) and `BROWSER_PROXY_COUNTRY` to a supported two-letter country (default us). Only include expressly permitted testing origins in `AUTHORIZED_TEST_ORIGINS`, a comma-separated list for provider challenge support. Cloud stops on challenges that require private input. Use Local for those sites.
 
 Cloud includes the owner and any explicitly authorized `CLOUD_ADDITIONAL_CLERK_USER_IDS` (comma-separated). These accounts bypass billing. Leave the list empty unless granting complimentary access.
 
 For the $9 monthly Cloud plan, seal `WHOP_API_KEY` on the API service. The EachID account key needs only `member:basic:read` and `member:email:read`. The company, product and monthly variant are pinned in `apps/api/src/whop.ts`. In the personal workspace, Check subscription looks up the verified primary Clerk email on Whop. An exact match on the active plan links the Whop user to one workspace. Recheck after checkout. EachID verifies access again before browser execution. Missing credentials disable checkout and paid access. Local and complimentary access remain independent.
 
-Each personal account gets one active Cloud task across all agents and inboxes. The next eligible approval starts when a slot opens. Existing site restrictions still apply. A paused task keeps its slot. If browser shutdown is uncertain, the slot stays reserved until shutdown is confirmed or the provider timeout passes. Queued tasks have no browser charges or execution timer. Local sub-agents do not use the Cloud queue.
+Each personal account gets one active Cloud task across all agents and inboxes. The next eligible approval starts when a slot opens. Existing site restrictions still apply. If browser shutdown is uncertain, the slot stays reserved until shutdown is confirmed or the provider timeout passes. Queued tasks have no browser charges or execution timer. Local sub-agents do not use the Cloud queue.
 
-Only workspace approval can queue a task. MCP can propose, inspect and cancel tasks. The worker claims jobs across replicas using PostgreSQL locks. A private challenge can be completed through the returned review URL during the five-minute time budget. Browser time remains billable while paused. Interrupted jobs fail without replaying submissions. A cleanup sweep reconciles stopped session costs and expired leases. Only the benchmark reads a code automatically, using its job-specific delivery ID. External email challenges require the owner to finish verification in the hosted browser. Cloud saves a generated password only when it can match the submitted signup form to the signed-in account. Use the Local plan for sites requiring persistent sessions.
+Only workspace approval can queue a task. MCP can propose, inspect and cancel tasks. The worker claims jobs across replicas using PostgreSQL locks. The Cloud tab lists proposals, queued tasks, active runs and completed results. A private challenge ends the task immediately and closes the browser. The maximum run time is five minutes. Interrupted jobs fail without replaying submissions. A cleanup sweep reconciles stopped session costs and expired leases. Only the benchmark reads a code automatically, using its job-specific delivery ID. Cloud signup requires a matching password submission and a confirmed Vault save. A failed run may still create a third-party account. Check before resubmitting. Use Local for external email challenges, passwordless registration and persistent sessions.
 
-The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Deleting a mailbox cancels unfinished tasks and redacts the email and target from browser history. When a Cloud browser still holds a slot, its origin remains internal until the lease clears and cleanup runs. Job IDs, request keys, timings and billing data remain for retry handling and accounting.
+The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Mailbox addresses are permanent. Cleanup still redacts historical jobs for mailboxes removed by earlier releases.
 
-The scorecard aggregates the most recent 100 tasks. Cost per full login divides spend across finished Cloud benchmark attempts (including failures) by completed Cloud journeys. Model estimates use the rate version saved at run creation. Browser and proxy figures use stopped-session USD charges. Per-step shares of session charges are estimates by duration. Monitor provider billing for incomplete usage, especially after provider outages. Tests use fixtures and a disposable `TEST_DATABASE_URL` without live Cloud calls.
+Billing & usage shows metered provider costs for Cloud tasks started in the current UTC calendar month. Paid accounts receive 200 credits. Sum the model, browser and proxy spend per task and round up to the nearest cent for the credit total. Queued jobs and infrastructure failures cost no credits. Cancelled runs and site failures count for usage already incurred. Pending costs can change after reconciliation. Check the balance on approval and immediately before paid execution. Once exhausted, new paid launches stop until the first day of the next month at 00:00 UTC. There are no overage charges. Complimentary users can inspect usage without a monthly cap.
+
+The notification bell shows the latest 15 terminal Cloud outcomes. In-app alerts poll every 30 seconds. Opt-in desktop notifications require an open workspace and browser support. The read timestamp and desktop preference are local to the user and device.
+
+The legacy task summary aggregates the most recent 100 tasks. Cost per full login divides spend across finished Cloud benchmark attempts (including failures) by completed Cloud journeys. Model estimates use the rate version saved at run creation. Browser and proxy figures use stopped-session USD charges. Per-step shares of session charges are estimates by duration. Monitor provider billing for incomplete usage, especially after provider outages. Tests use fixtures and a disposable `TEST_DATABASE_URL` without live Cloud calls.
 
 ## Encryption and recovery
 
@@ -167,4 +174,16 @@ Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integ
 
 The public Cloudflare PKCE client redirects to `https://eachid.dev/workspace/cloudflare`. A ten-minute approval binds the workspace, domain, zone and all four DNS records. With Zone Read and DNS Write, EachID checks the live zone, batches missing records, stops on conflicts and requests immediate token revocation. Public DNS determines activation. Local previews use manual setup. Namecheap users get Advanced DNS guidance and copyable records. Optional Entri hosted consent covers ownership only and requires `ENTRI_APPLICATION_ID` and `ENTRI_SECRET` on the API.
 
-Use `DELETE /v1/domains/{id}` to remove a pending or unused customer-connected domain. The workspace administrator must remove linked mailboxes separately. The operation leaves external DNS unchanged.
+Pending unused domains can be deleted. Previously verified connections require the exact hostname and recent Clerk verification. Disconnecting a domain with permanent mailboxes suspends delivery, keeps the inboxes and leaves external DNS alone. Reconnect with fresh DNS proof. The database-backed monitor checks pending DNS after one minute, backs off up to daily, rechecks healthy domains every six hours and retries resolver errors after five minutes.
+
+## History and signed email webhooks
+
+History shows workspace activity, including the MCP tool, client ID and affected inbox when available. Configure signed, retryable HTTPS notifications under History → Webhooks. The API queues events transactionally on inbound delivery. The receiver must verify the signature on the raw request and deduplicate event IDs. See [the webhook guide](https://eachid.dev/docs#email-webhooks).
+
+## Client packages
+
+Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. Install Python with `python -m pip install ./packages/python` and use `from eachid import EachID`. Both clients cover mail, permanent inboxes, Vault, domains, Cloud, history and webhook verification. Registry publishing is separate.
+
+## Public Markdown
+
+The web build generates homepage, pricing, benchmark, privacy and terms Markdown from prerendered HTML. Edit the route components and run `bun run build` to refresh them. The developer guide renders from its Markdown source. Blog posts, API references and versioned skill downloads use their own generators.

@@ -93,16 +93,16 @@ test("a remote MCP client discovers and reads every published document without a
     expect<unknown>(tools).toEqual(staticCard.tools);
     expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort()).toEqual([
       "cancel_browser_task", "create_agent", "get_otp", "get_verification_link", "prepare_domain",
-      "provision_inboxes", "read_message", "request_browser_task", "save_account", "submit_feedback",
-      "update_agent", "verify_domain",
+      "provision_inboxes", "read_message", "request_browser_task", "request_password_change", "save_account", "submit_feedback",
+      "update_agent", "update_password", "verify_domain",
     ]);
     for (const name of ["read_message", "get_otp", "get_verification_link"])
       expect(tools.find((tool) => tool.name === name)?.annotations?.readOnlyHint).toBe(false);
     expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
-      "cancel_browser_task", "check_account_mailboxes", "create_agent", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_verification_link",
+      "cancel_browser_task", "check_account_mailboxes", "create_agent", "find_recovery_email", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_password_change", "get_verification_link",
       "list_identities", "list_messages", "prepare_domain", "provision_inboxes", "read_message", "request_browser_task",
-      "save_account", "search_messages", "submit_feedback", "update_agent", "verify_domain",
+      "request_password_change", "save_account", "search_messages", "submit_feedback", "update_agent", "update_password", "verify_domain",
     ]);
     const { resources } = await client.listResources();
     expect(resources).toEqual(staticCard.resources);
@@ -137,7 +137,7 @@ test("a remote MCP client discovers and reads every published document without a
       }
       if (topic === "accounts") {
         expect(text).toBe(await Bun.file(new URL("../../../skills/eachid-accounts/SKILL.md", import.meta.url)).text());
-        for (const name of ["search_messages", "get_otp", "get_verification_link", "save_account"])
+        for (const name of ["search_messages", "get_otp", "get_verification_link", "save_account", "request_password_change", "get_password_change", "find_recovery_email", "update_password"])
           expect(text).toContain(name);
       }
       if (topic === "openapi")
@@ -183,7 +183,8 @@ test("MCP limits browser results to progress and costs, with a launch link only 
     return Response.json({
       id, identityId, url, email: "private@example.test",
       target: "https://example.test/private", reason: "private provider detail",
-      status: path.endsWith("/cancel") ? "cancelled" : req.method === "POST" ? "pending" : "paused",
+      status: path.endsWith("/cancel") ? "cancelled" : req.method === "POST" ? "pending" : "failed",
+      credentialSaved: req.method === "GET" ? false : undefined,
       phase: "verify", retries: 1, timings: { signup: 20 },
       meter: {
         calls: [{ usd: 0.25 }],
@@ -193,6 +194,7 @@ test("MCP limits browser results to progress and costs, with a launch link only 
   };
   const progress = {
     phase: "verify", retries: 1, timings: { signup: 20 },
+    credits: 175,
     costs: { model: 0.25, browser: 1, proxy: 0.5, total: 1.75, pending: true },
   };
   const start = await callWorkspaceTool(dispatch, "user", "request_browser_task", {
@@ -204,7 +206,7 @@ test("MCP limits browser results to progress and costs, with a launch link only 
   });
   const read = await callWorkspaceTool(dispatch, "user", "get_browser_task", { id });
   expect(JSON.parse(read.content[0].text)).toEqual({
-    ...progress, status: "paused", reason: "Owner action required in the workspace",
+    ...progress, status: "failed", credentialSaved: false, reason: "Check the workspace for failure details",
   });
   const cancel = await callWorkspaceTool(dispatch, "user", "cancel_browser_task", { id });
   expect(JSON.parse(cancel.content[0].text)).toEqual({

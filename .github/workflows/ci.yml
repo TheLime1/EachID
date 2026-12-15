@@ -42,6 +42,7 @@ jobs:
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           VITE_SENTRY_RELEASE: ${{ github.sha }}
       - run: bun run check
+      - run: python3 -m unittest discover -s packages/python/tests
       - name: Type-check each workspace with its own compiler settings
         run: |
           for workspace in apps/api apps/web packages/contracts packages/sdk; do

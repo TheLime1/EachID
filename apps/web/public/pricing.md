@@ -1,15 +1,89 @@
 # EachID pricing
 
-## Local · Free forever
+Choose where your agent runs
 
-Run Codex, Claude or another agent in your browser. Run sub-agents in parallel with separate inboxes. You supply the computer, agent subscription, browser and optional proxies. Handle private challenges yourself. [Set up your agent](https://eachid.dev/docs#website-accounts).
+## Local
 
-## Cloud · $9 per month
+Free forever
 
-Each user gets one managed browser at a time. Approved tasks wait in order and start automatically when a browser is available. You can cancel while waiting. Cloud includes GPT-6 Luna with high reasoning, disposable stealth browsers, residential proxies and CAPTCHA handling. Your computer can be turned off. [Get Cloud](https://eachid.dev/workspace?view=Overview&plan=cloud). Subscribe monthly through Whop with your verified EachID email, then check your subscription in EachID. Cancel renewal through Whop.
+Run your agent in your own browser. Your computer stays on while it works.
 
-Both plans include unlimited agents, inboxes and verified domains, email verification and encrypted Vault. Learn about [custom domains](https://eachid.dev/docs#verify-a-domain). Try the [AI agent login benchmark](https://eachid.dev/benchmark).
+- Your Codex, Claude or other agent
+- Parallel runs with your own sub-agents
+- Unlimited agents, inboxes and domains
+- Email verification
+- Encrypted Vault for approved logins
+- Bring your own browser and proxies
+- Handle private challenges yourself
 
-## Compare agent inboxes
+[Set up your agent](https://eachid.dev/docs#website-accounts)
 
-EachID includes unlimited inbound inboxes on both plans. [AgentMail Developer](https://www.agentmail.to/pricing) includes 10 inboxes for $20 per month and [Mails.ai Pro](https://mails.ai/pricing) includes 5 agents for $20 per month. Their free plans include 3 inboxes and 1 agent respectively. Prices are monthly USD before add-ons, checked December 2026.
+## Cloud
+
+$9 / month
+
+EachID runs approved tasks. If a site needs your help, the browser closes and the task fails.
+
+- 200 Cloud credits per month
+- GPT-6 Luna with high reasoning
+- One managed browser per user
+- Unlimited agents, inboxes and domains
+- Encrypted Vault for confirmed signups
+- Stealth browsers and residential proxies
+- Challenge support on authorized test sites
+
+[Get Cloud](https://eachid.dev/workspace?view=Overview&plan=cloud)
+
+## How EachID compares
+
+One inbox per agent, without a per-inbox fee
+
+| Plan | EachID Cloud | AgentMail Developer | Mails.ai Pro |
+| --- | --- | --- | --- |
+| Monthly price | $9 | $20 | $20 |
+| Unlimited agent inboxes | Included | 10 inboxes | 5 agents |
+| Custom domain support | Included | Included | Included |
+| Unlimited inboxes on the free plan | Included | 3 inboxes | 1 agent |
+| MCP integration | Included | Included | Included |
+
+Monthly USD prices before add-ons. Inbox limits use each provider’s own units. EachID is for receiving mail. Checked December 2026 against [AgentMail](https://www.agentmail.to/pricing) and [Mails.ai](https://mails.ai/pricing).
+
+## Frequently asked questions
+
+### Can I run several agents for free?
+
+Yes. Local runs can work in parallel with separate inboxes. Capacity depends on your computer, browser and agent subscription.
+
+### What does Local include?
+
+EachID provides hosted inboxes, verification and Vault. You provide the agent and browser. Your own tools may have separate fees.
+
+### What happens if I request another Cloud task?
+
+Cloud runs one task at a time for each user. Approved tasks wait in order and start automatically when a browser is available. You can cancel while waiting.
+
+### How does Cloud billing work?
+
+Cloud costs $9 USD per month through Whop and includes 200 credits. Use your verified EachID email at checkout. Manage your subscription or cancel renewal in Whop. Local stays free.
+
+### How do Cloud credits work?
+
+One credit covers $0.01 of estimated model, browser and proxy usage. We round up once per task. Waiting and infrastructure failures use no credits. Website failures and cancelled runs count for usage already incurred. Check Billing & usage for your balance. When credits run out, new runs stop until the next UTC calendar month. There are no automatic overage charges.
+
+### Do I need my own domain?
+
+No. Connect GitHub and choose a mailbox name to get an address like lime1.gaming@eachid.email. You can also connect your own domain.
+
+### Can I keep my current mail provider?
+
+Use a dedicated subdomain like agents.example.com to keep your main domain’s mail provider. Changing MX records moves all incoming mail for the selected hostname.
+
+### Can I use a subdomain?
+
+Yes. Connect the exact hostname that comes after the @ sign. For research@mail.example.com, verify mail.example.com.
+
+### What can I try without signing in?
+
+Read the developer guide or try the public API playground. Creating inboxes and reading private mail require workspace access.
+
+[Explore the benchmark](https://eachid.dev/benchmark)

@@ -25,6 +25,10 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/inboxes/provision": "post",
     "/v1/inboxes/preferences": "get patch",
     "/v1/browser": "get post",
+    "/v1/browser/cloud": "get",
+    "/v1/browser/notifications": "get",
+    "/v1/browser/subscription": "post",
+    "/v1/browser/usage": "get",
     "/v1/browser/{id}": "get",
     "/v1/browser/{id}/cancel": "post",
     "/v1/domains": "get post",
@@ -33,15 +37,35 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/domains/{id}/setup": "get",
     "/v1/domains/{id}/verify": "post",
     "/v1/identities": "get post",
-    "/v1/identities/{id}": "delete patch",
+    "/v1/identities/{id}": "patch",
+    "/v1/history": "get",
+    "/v1/webhooks": "get post",
+    "/v1/webhooks/{id}": "delete",
     "/v1/messages": "get",
     "/v1/messages/{id}": "delete get",
     "/v1/vault": "get post",
     "/v1/vault/export": "post",
     "/v1/vault/{id}": "delete get",
+    "/v1/vault/{id}/password": "patch",
+    "/v1/password-changes/{id}": "get",
+    "/v1/password-changes/{id}/review": "post",
   });
   for (const [, ref] of JSON.stringify(spec).matchAll(/"\$ref":"([^"]+)"/g)) {
     expect(ref).toStartWith("#/components/");
     expect(spec).toHaveProperty(ref.slice(2).split("/"));
   }
+});
+
+test("OpenAPI protects permanent inboxes and documents the signed webhook envelope", () => {
+  const schemas = spec.components.schemas;
+  expect(schemas.IdentityUpdate.properties).not.toHaveProperty("email");
+  expect(schemas.IdentityUpdate.additionalProperties).toBe(false);
+  expect(schemas.Domain.required).toContain("nextCheckAt");
+  expect(spec.paths["/v1/domains/{id}"].delete.requestBody.content["application/json"].schema.required)
+    .toEqual(["confirmDomain"]);
+  expect(schemas.BrowserRun.required).toContain("credentialSaved");
+  expect(spec.webhooks.messageReceived.post.parameters.map(p => p.name))
+    .toEqual(["EachID-Timestamp", "EachID-Signature"]);
+  expect(schemas.MailEvent.required).toEqual(["id", "type", "identityId", "messageId", "receivedAt"]);
+  expect(schemas.Webhook.properties).not.toHaveProperty("secret");
 });

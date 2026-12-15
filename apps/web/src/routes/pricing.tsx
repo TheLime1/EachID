@@ -1,3 +1,4 @@
+import { monthlyCloudCredits } from "@eachid/contracts/browser";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, Check, Globe2, Layers2, Plus, X } from "lucide-react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
@@ -45,15 +46,15 @@ const offerings = [
     Icon: Globe2,
     status: "$9",
     description:
-      "Approve a task and close your laptop. EachID manages the browser until the task ends.",
+      "EachID runs approved tasks. If a site needs your help, the browser closes and the task fails.",
     features: [
+      `${monthlyCloudCredits} Cloud credits per month`,
       "GPT-6 Luna with high reasoning",
       "One managed browser per user",
       "Unlimited agents, inboxes and domains",
-      "Email verification",
-      "Encrypted Vault for approved logins",
+      "Encrypted Vault for confirmed signups",
       "Stealth browsers and residential proxies",
-      "CAPTCHA handling",
+      "Challenge support on authorized test sites",
     ],
     link: "/workspace?view=Overview&plan=cloud",
     action: "Get Cloud",
@@ -75,7 +76,11 @@ const questions = [
   ],
   [
     "How does Cloud billing work?",
-    "Cloud costs $9 USD per month through Whop. Use your verified EachID email at checkout. Manage your subscription or cancel renewal in Whop. Local stays free.",
+    `Cloud costs $9 USD per month through Whop and includes ${monthlyCloudCredits} credits. Use your verified EachID email at checkout. Manage your subscription or cancel renewal in Whop. Local stays free.`,
+  ],
+  [
+    "How do Cloud credits work?",
+    "One credit covers $0.01 of estimated model, browser and proxy usage. We round up once per task. Waiting and infrastructure failures use no credits. Website failures and cancelled runs count for usage already incurred. Check Billing & usage for your balance. When credits run out, new runs stop until the next UTC calendar month. There are no automatic overage charges.",
   ],
   [
     "Do I need my own domain?",

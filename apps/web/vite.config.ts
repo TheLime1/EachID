@@ -41,6 +41,8 @@ const config = defineConfig({
         { path: "/docs" },
         { path: "/docs/api" },
         { path: "/pricing" },
+        { path: "/privacy" },
+        { path: "/terms" },
         { path: "/benchmark" },
         { path: "/benchmark/run" },
         { path: "/workspace" },

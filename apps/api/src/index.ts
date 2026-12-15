@@ -1,4 +1,6 @@
-import { providers } from "./cloud-provider";
+import { startDomainMonitor } from "./domains";
+import { siteBot } from "./web-bot-auth";
+import { startDeliveryWorker } from "./webhooks";
 import { startJobCleanup } from "./browser";
 import { cloudConfig, worker } from "./cloud-worker";
 import { whopBilling } from "./whop";
@@ -49,7 +51,6 @@ const billing = cloud && process.env.WHOP_API_KEY
 const app = createApp({
   billing,
   cloudUsers: cloud?.users,
-  viewer: cloud ? providers(cloud).viewer : undefined,
   db,
   githubUsername: async (userId) => {
     const user = await clerk.users.getUser(userId);
@@ -99,6 +100,7 @@ const app = createApp({
           userId: auth.userId,
           orgId: auth.orgId,
           orgRole: auth.orgRole,
+          domainVerified: auth.has({ reverification: { level: "multi_factor", afterMinutes: 1 } }),
           recentlyVerified: auth.has({ reverification: "strict" }),
         }
       : null;
@@ -106,6 +108,8 @@ const app = createApp({
 });
 startJobCleanup(db);
 void classifyLegacyMail(db, kek).catch(() => console.error("Could not finish classifying older messages"));
+startDomainMonitor(db, siteBot(db,kek).resolveDns);
+startDeliveryWorker(db,kek);
 if (cloud) worker(db, kek, { ...cloud, billing }).start();
 export default {
   port: Number(process.env.PORT ?? 3100),

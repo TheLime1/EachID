@@ -131,14 +131,6 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
   return {
     find,
     charges,
-    async viewer(id: string) {
-      const result = z
-        .object({ status: z.literal("active"), liveUrl: z.url() })
-        .parse(await browser("/" + id));
-      const url = new URL(result.liveUrl);
-      if (url.protocol !== "https:") throw Error("Invalid viewer");
-      return result.liveUrl;
-    },
     async start(id: string, phase: Phase, test: boolean) {
       // Never repeat the billable POST. A lost response can still mean a live browser.
       try {
@@ -203,7 +195,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
               ? "You are testing EachID's own disposable practice account form. The owner approved this test: sign up, verify the test email, sign out, then sign in to that same account in a clean session."
               : "Choose one next UI action for the named phase of a user-approved account task.",
             "Controls are available actions. The browser has a protected input service. A fill action instructs that service to enter the assigned email, password or email code privately. All values are supplied by EachID and intentionally hidden from you. Never provide or request a value.",
-            "Select exactly one listed action. Fill empty fields before submitting, starting with email when offered. If no fill is offered, the required fields are complete; select the matching click for this phase. Pause for ambiguity or when there is no suitable action.",
+            "Select exactly one listed action. Fill empty fields before submitting, starting with email when offered. If no fill is offered, the required fields are complete; select the matching click for this phase. Choose stop for ambiguity or when there is no suitable action.",
           ].join(" "),
           input: JSON.stringify({ phase, controls }),
           text: {
@@ -216,7 +208,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
                 additionalProperties: false,
                 required: ["action"],
                 properties: {
-                  action: { type: "string", enum: [...controls, "pause"] },
+                  action: { type: "string", enum: [...controls, "stop"] },
                 },
               },
             },
@@ -251,7 +243,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
           content?: Array<{ type?: string; text?: string }>;
         }>;
       };
-      let action = "pause";
+      let action = "stop";
       let reason = "Model response could not be read";
       const parts =
         result.output
@@ -271,7 +263,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
           try {
             const chosen = JSON.parse(texts[0].text!).action;
             if (controls.includes(chosen)) action = chosen;
-            if (chosen === "pause") reason = "Model requested private review";
+            if (chosen === "stop") reason = "Model could not determine a safe next step";
           } catch {
             // Never expose unexpected provider content.
           }
@@ -279,7 +271,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       }
       return {
         action,
-        reason: action === "pause" ? reason : undefined,
+        reason: action === "stop" ? reason : undefined,
         usage: price(phase, result.usage),
       };
     },

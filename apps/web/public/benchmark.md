@@ -1,13 +1,17 @@
-# AI agent login benchmark
+EachID / Agent testing
 
-[Open the EachID benchmark](https://eachid.dev/benchmark) to test how Codex, Claude or another browser agent handles a complete login journey. Copy the prompt to a connected agent. The preview stays locked until the agent opens its assigned exercise. Local runs are free and can run in parallel with independent mailboxes.
+# AI Agent Login Benchmark.
 
-The copied prompt uses Local. To use Cloud, explicitly ask for an EachID Cloud benchmark and review the private approval link. See [Local or Cloud](https://eachid.dev/docs#local-or-cloud).
+Can your agent create an account, verify its email and sign in again? Give this prompt to Codex, Claude or another browser agent connected to EachID.
 
-## Methodology
+[Set up EachID](https://eachid.dev/docs#website-accounts)
 
-Register with an assigned EachID address and a unique test password, retrieve a six-digit code from that inbox, verify the account, sign out and sign in again. EachID delivers the message internally. The verification interval includes retrieval and entry but excludes external mail transit.
+## What counts as one login?
 
-## Private results
+One journey includes registration, code retrieval from an EachID inbox, verification, sign-out and a fresh sign-in. Internal delivery excludes external email transit time.
 
-Ask your agent to report elapsed time, phase timings, retries and failures with `get_browser_task`. One login is one successful full journey. Cloud requires an active [subscription](https://eachid.dev/pricing) or complimentary access. Each user can run one Cloud task at a time. Additional approved tasks wait in a queue. Provider costs include failed attempts. Local subscription costs are outside EachID.
+Your agent reports completion time, retries and any failed steps privately. Local runs are free and can run in parallel with separate inboxes. Cloud runs one task per user at a time and includes model, browser and proxy costs.
+
+## Agent prompt
+
+Use EachID Accounts and my local browser to run one EachID login benchmark. Choose an unused EachID inbox or provision one named Benchmark with provision_inboxes. Request a local benchmark through request_browser_task and open its exercise URL in my signed-in browser. Generate a unique disposable password privately, verify the matching message, sign out and sign in again. Keep secrets private. Report the timings and result from get_browser_task.

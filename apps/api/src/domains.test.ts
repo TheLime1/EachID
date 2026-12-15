@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { checkRouting, createConnectLink, domainSetup, hasOwnershipProof, normalizeDomain, routeValue } from "./domains";
+import { checkDelay, checkRouting, createConnectLink, domainSetup, hasOwnershipProof, normalizeDomain, routeValue } from "./domains";
+
+test("pending DNS checks back off and healthy domains stay monitored", () => {
+  expect([1, 2, 3, 4, 11, 12].map(checkDelay)).toEqual([2, 4, 8, 16, 1440, 1440]);
+  expect(checkDelay(0)).toBe(360);
+});
 
 const proof = { name: "_eachid.example.com", value: "eachid-verification=token" };
 const resolver = (body: unknown) => async () => Response.json(body);
@@ -32,6 +37,7 @@ test("NXDOMAIN means pending; resolver outages and truncated answers are retryab
 const domain = {
   id: crypto.randomUUID(), workspaceId: crypto.randomUUID(), name: "mail.example.com",
   challenge: "test-value", createdAt: new Date(), verifiedAt: null,
+  firstVerifiedAt: null, lastCheckedAt: null, nextCheckAt: new Date(), checkFailures: 0, disconnectedAt: null,
   routeKey: "abcdef1234567890", routingVerifiedAt: null,
 };
 const zoneResolver = (zone: string, nameservers: string[]) => async (url: URL) => {

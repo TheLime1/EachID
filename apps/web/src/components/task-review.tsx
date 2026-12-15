@@ -1,15 +1,15 @@
 import { toast } from "sonner";
 import { useState } from "react";
 import { useAuth } from "@clerk/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { workspaceRequest, productionApi } from "@eachid/sdk";
-import { type BrowserRun, type Preferences, cost } from "@eachid/contracts/browser";
+import { type BrowserRun, type Preferences, cost, credits } from "@eachid/contracts/browser";
 import { Choice } from "./collections";
 
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 const usd = (n: number) => "$" + n.toFixed(6);
 const seconds = (ms: number) => (ms / 1000).toFixed(2) + "s";
-const titles = {
+export const titles = {
   benchmark: "Full login benchmark",
   signup: "Sign up",
   signin: "Sign in",
@@ -39,6 +39,7 @@ function Report({ job }: { job: BrowserRun }) {
       ))}
       {job.mode === "cloud" ? (
         <>
+          <p>{job.meter.creditsWaived ? "Credits waived" : credits(job.meter) + " credits of usage"}</p>
           <p>
             Model {usd(bill.model)} · Browser {usd(bill.browser)} · Proxy{" "}
             {usd(bill.proxy)}
@@ -178,8 +179,8 @@ export function InboxSettings() {
   );
 }
 
-// Reached only from a scoped agent proposal. No job list or launch controls.
 export function TaskReview({ id }: { id: string }) {
+  const client = useQueryClient();
   const { getToken } = useAuth();
   const [failure, setFailure] = useState(""),
     [busy, setBusy] = useState(false);
@@ -214,7 +215,8 @@ export function TaskReview({ id }: { id: string }) {
     setBusy(true);
     setFailure("");
     try {
-      await action();
+      toast.success(await action());
+      void client.invalidateQueries({ queryKey: ["cloud"] });
       await job.refetch();
     } catch (e) {
       setFailure(e instanceof Error ? e.message : "Action failed.");
@@ -257,52 +259,14 @@ export function TaskReview({ id }: { id: string }) {
             j.startedAt &&
             " · " + seconds(Date.parse(j.endedAt) - Date.parse(j.startedAt))}
         </p>
-        {j.mode === "cloud" && j.status === "paused" && (
-          <div className="bm-actions">
-            <button
-              className="bm-btn"
-              disabled={busy}
-              onClick={() => {
-                const win = window.open("about:blank", "_blank");
-                if (!win) {
-                  setFailure("Allow a new window to open the private browser.");
-                  return;
-                }
-                win.opener = null;
-                void act(async () => {
-                  try {
-                    const result = await call<{ url: string }>(
-                      path + "/handoff",
-                      { resume: false },
-                    );
-                    win.location.replace(result.url);
-                    return "Finish the private step, then resume here.";
-                  } catch (e) {
-                    win.close();
-                    throw e;
-                  }
-                });
-              }}
-            >
-              Open private browser
-            </button>
-            <button
-              className="bm-btn primary"
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  await call(path + "/handoff", { resume: true });
-                  return "Task resumed.";
-                })
-              }
-            >
-              Resume
-            </button>
-            <p>
-              Browser time is billed during handoff. The five-minute job timeout
-              still applies.
-            </p>
-          </div>
+        {j.mode === "cloud" && j.task === "signup" && !active && (
+          <p role="status">
+            {j.credentialSaved === true
+              ? "Login saved to Vault."
+              : j.credentialSaved === false
+                ? "No login was saved. Check the site before trying again. Use Local for recovery if the account already exists."
+                : "This older task has no save record. Check Vault before signing in."}
+          </p>
         )}
         {j.mode === "cloud" && j.status === "pending" && (
           <form
@@ -332,7 +296,13 @@ export function TaskReview({ id }: { id: string }) {
             <p>
               {j.task === "benchmark"
                 ? "EachID reads this benchmark’s verification email, marks it read and enters the code automatically."
-                : "If the site asks for email verification, Cloud pauses so you can complete it privately. Cloud won’t read your mail."}
+                : "Cloud won’t read your mail. If the site requires verification or another private step, the task fails and the browser closes. Use Local for sites that need your input."}
+            </p>
+            <p>
+              Usage rounds up to one credit per $0.01 per task, including
+              failed site attempts and cancellations. No charge for waiting or
+              infrastructure failures. No automatic overages.{" "}
+              <a className="bm-link" href="/workspace?view=Overview&plan=cloud">Billing & usage</a>
             </p>
             <label>
               <input type="checkbox" required /> I authorize this site and
@@ -340,7 +310,7 @@ export function TaskReview({ id }: { id: string }) {
               {j.task === "benchmark"
                 ? "a disposable test password"
                 : j.task === "signup"
-                  ? "saving the new login to Vault if EachID can confirm which password was submitted"
+                  ? "saving the confirmed login to Vault before marking this signup complete"
                   : "using the matching Vault login"}
               .
             </label>
@@ -389,7 +359,7 @@ export function TaskReview({ id }: { id: string }) {
             {job.isRefetchError && <p role="alert">Couldn’t refresh charges.</p>}
           </div>
         )}
-        <a className="bm-link" href="/workspace?view=Overview">
+        <a className="bm-link" href={j.mode === "cloud" ? "/workspace?view=Cloud" : "/workspace?view=Overview"}>
           Close review
         </a>
       </article>

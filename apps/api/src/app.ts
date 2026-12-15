@@ -1,10 +1,13 @@
+import { historyRoutes, recordActivity } from "./history";
+import { enqueueMail, webhookRoutes } from "./webhooks";
 import { allocate, preferences } from "./provision";
 import { forwardingRoutes } from "./forwarding";
 import { reverificationError } from "@clerk/backend/internal";
 import { exportVault, openEntry } from "./vault-export";
+import { passwordRoutes } from "./password-changes";
 import { provision } from "@eachid/contracts/browser";
 import { hasPromotionalText } from "@eachid/contracts/verification";
-import { browserRoutes, exercise, redactMailboxJobs } from "./browser";
+import { browserRoutes, exercise } from "./browser";
 import type { Billing } from "./whop";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -24,7 +27,6 @@ import { documentationAgentRoutes } from "./documentation-a2a";
 import {
   domains,
   agentAllocations,
-  browserJobs,
   identities,
   inboxPrefixes,
   messages,
@@ -35,6 +37,7 @@ import type { AppEnv, Database } from "./types";
 
 export type Session = {
   userId: string;
+  domainVerified?: boolean;
   recentlyVerified?: boolean;
   orgId: string | null | undefined;
   orgRole: string | null | undefined;
@@ -43,7 +46,6 @@ type Dependencies = {
   outlook?: { clientId: string; clientSecret: string };
   cloudUsers?: string[];
   billing?: Billing;
-  viewer?: (session: string) => Promise<string>;
   db: Database;
   authenticate: (request: Request) => Promise<Session | null>;
   githubUsername?: (userId: string) => Promise<string | null>;
@@ -143,6 +145,7 @@ const matches = (term:string | undefined, columns: unknown[]) => term
 
 const vaultMetadata = {
   id: vaultEntries.id,
+  revision: vaultEntries.revision,
   label: vaultEntries.label,
   identityId: vaultEntries.identityId,
   createdAt: vaultEntries.createdAt,
@@ -168,7 +171,6 @@ export function createApp({
   authenticate,
   cloudUsers,
   billing,
-  viewer,
   githubUsername,
   mcpAuth,
   origins,
@@ -227,15 +229,15 @@ export function createApp({
   app.use("*", (c, next) => c.req.path === "/internal/email" ? next() : normalLimit(c, next));
   // The internal workspace router accepts a verified session through Hono's
   // in-process bindings. No request header can supply that binding.
-  type WorkspaceEnv = AppEnv & { Bindings: { session: Session; mcp?: boolean } };
+  type WorkspaceEnv = AppEnv & { Bindings: { session: Session; mcp?: boolean; clientId?: string; tool?: string } };
   const workspaceApi = new Hono<WorkspaceEnv>();
   workspaceApi.onError(handleError);
-  app.route("/", mcpRoutes(origins, async (userId, request) => {
+  app.route("/", mcpRoutes(origins, async (userId, request, clientId, tool) => {
     // Keep deletion exclusive to the session-authenticated API, even for a complete MCP grant.
     if (!["GET", "POST", "PATCH"].includes(request.method))
       return new Response(null, { status: 405 });
     return workspaceApi.fetch(request, {
-      session: { userId, orgId: null, orgRole: null }, mcp: true,
+      session: { userId, orgId: null, orgRole: null }, mcp: true, clientId, tool,
     });
   }, mcpAuth));
   const bot = siteBot(db, kek);
@@ -287,8 +289,12 @@ export function createApp({
     c.set("workspaceId", workspace.id);
     c.set("isAdmin", isAdmin);
     c.set("isPersonal", mode === "personal");
+    c.set("domainVerified", !!session.domainVerified);
     await next();
+    await recordActivity(db, c, c.env.clientId, c.env.tool).catch(() => console.error("Activity recording failed"));
   });
+  workspaceApi.route("/v1/history", historyRoutes(db));
+  workspaceApi.route("/v1/webhooks", webhookRoutes(db,kek));
   workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri, kek));
 
   async function inboxPrefix(c: Context<WorkspaceEnv>) {
@@ -342,14 +348,17 @@ export function createApp({
     ),
   );
   workspaceApi.post("/v1/inboxes/provision", async (c) =>
-    c.json(
-      await allocate(
+    {
+      const batch = await allocate(
         db,
         c.get("workspaceId"),
         await inboxPrefix(c),
         await readJson(c.req.raw, provision),
-      ),
-    ),
+      );
+      if ("results" in batch && batch.results)
+        c.set("activityIds", batch.results.flatMap(r => "id" in r ? [r.id] : []));
+      return c.json(batch);
+    },
   );
   workspaceApi.route(
     "/v1/browser",
@@ -357,7 +366,6 @@ export function createApp({
       db,
       cloudUsers,
       frontendOrigin ?? origins[0],
-      viewer,
       readJson,
       idParam,
       billing,
@@ -467,6 +475,7 @@ export function createApp({
       }
       return { created, inbox: row };
     });
+    c.set("activityIds", [result.inbox.id]);
     return c.json(result.inbox, result.created ? 201 : 200);
   }
   workspaceApi.patch("/v1/identities/:id", async (c) => {
@@ -477,6 +486,7 @@ export function createApp({
         .where(and(eq(identities.workspaceId, c.get("workspaceId")), eq(identities.id, id), eq(identities.isForwarding, true)));
       if (protectedInbox) throw new HTTPException(409, { message: "Only the Forward inbox color can be changed" });
     }
+    c.set("activityIds", [id]);
     const [row] = await db
       .update(identities)
       .set(data)
@@ -491,29 +501,9 @@ export function createApp({
       ? c.json(row)
       : c.json({ error: "Identity not found" }, 404);
   });
-  workspaceApi.delete("/v1/identities/:id", async (c) => {
-    const workspaceId=c.get("workspaceId");
-    const id = idParam(c.req.param("id"));
-    const owned=and(eq(identities.workspaceId,workspaceId),eq(identities.id,id));
-    const deleted=await db.transaction(async tx=>{
-      // Match the job-before-inbox lock order used by start and exercise.
-      await tx.select({id: browserJobs.id}).from(browserJobs)
-        .where(and(eq(browserJobs.workspaceId, workspaceId), eq(browserJobs.identityId, id)))
-        .for("update");
-      const [row]=await tx.select().from(identities).where(owned).for("update");
-      if(!row) return false;
-      if (row.isForwarding) throw new HTTPException(409, { message: "The Forward inbox cannot be deleted" });
-      const [linked] = await tx.select({ id: vaultEntries.id }).from(vaultEntries)
-        .where(and(eq(vaultEntries.workspaceId, workspaceId), eq(vaultEntries.identityId, row.id))).limit(1);
-      if (linked) throw new HTTPException(409, { message: "Remove linked Vault accounts before deleting this mailbox" });
-      await redactMailboxJobs(tx, row);
-      await tx.delete(identities).where(owned);
-      return true;
-    });
-    return deleted
-      ? c.body(null, 204)
-      : c.json({ error: "Identity not found" }, 404);
-  });
+  // Addresses are permanent, including those linked to disconnected domains.
+  workspaceApi.delete("/v1/identities/:id", (c) =>
+    c.json({ error: "Mailbox addresses are permanent. Only the display name can change." }, 405));
 
   workspaceApi.get("/v1/messages", async (c) => {
     const hint = address.optional().safeParse(c.req.query("originalRecipient"));
@@ -570,6 +560,7 @@ export function createApp({
     const [row] = await db
       .select({
         ...messageMetadata,
+        identityId: messages.identityId,
         truncated: messages.truncated,
         rich: messages.rich,
         wrappedKey: messages.wrappedKey,
@@ -586,6 +577,7 @@ export function createApp({
         ),
       );
     if (!row) return c.json({ error: "Message not found" }, 404);
+    c.set("activityIds", [row.identityId]);
     const body = await decryptValue(kek, { ...row, workspaceId }, "message");
     const { text, html } = row.rich ? JSON.parse(body) as { text: string; html: string } : { text: body, html: undefined };
     // Mark only an authorized, successfully decrypted message. Listing headers is read-only.
@@ -609,7 +601,8 @@ export function createApp({
     const [removed] = await db.delete(messages).where(and(
       eq(messages.id, idParam(c.req.param("id"))),
       sql`${messages.identityId} in (select ${identities.id} from ${identities} where ${identities.workspaceId} = ${c.get("workspaceId")})`,
-    )).returning({ id: messages.id });
+    )).returning({ id: messages.id, identityId: messages.identityId });
+    if (removed) c.set("activityIds", [removed.identityId]);
     return removed ? c.body(null, 204) : c.json({ error: "Message not found" }, 404);
   });
   app.post("/internal/email", async (c, next) => {
@@ -620,7 +613,7 @@ export function createApp({
   }, mailLimit, async (c) => {
     const data = await readJson(c.req.raw, delivery);
     const html = safeMailHtml(data.html);
-    // Hold both rows until commit so inbox deletion or domain revocation cannot race acceptance.
+    // Hold the routing rows until commit so domain revocation cannot race acceptance.
     const status = await db.transaction(async (tx) => {
       const [local, host] = data.recipient.split("@");
       const [managed] = host === managedDomain || host === sharedDomain ? await tx
@@ -676,6 +669,7 @@ export function createApp({
           target: [messages.identityId, messages.deliveryId],
         })
         .returning({ id: messages.id });
+      if (row) await enqueueMail(tx, identity.workspaceId, identity.id, id);
       return row ? 201 : 200;
     });
     return status === 404
@@ -683,6 +677,7 @@ export function createApp({
       : c.json({ accepted: true }, status);
   });
 
+  workspaceApi.route("/v1", passwordRoutes(db, kek, frontendOrigin ?? origins[0], readJson, idParam));
   workspaceApi.get("/v1/vault", async (c) => {
     if (!c.get("isAdmin"))
       return c.json({ error: "Organization administrator required" }, 403);
@@ -736,6 +731,7 @@ export function createApp({
       return saved;
     });
     if (!record) return c.json({ error: "This mailbox already has an account for this service" },409);
+    c.set("activityIds", [data.identityId]);
     return c.json(record, 201);
   });
   workspaceApi.post("/v1/vault/export", async (c) => {
@@ -767,6 +763,7 @@ export function createApp({
         ),
       );
     if (!row) return c.json({ error: "Entry not found" }, 404);
+    if (row.identityId) c.set("activityIds", [row.identityId]);
     return c.json(await openEntry(kek, row));
   });
   workspaceApi.delete("/v1/vault/:id", async (c) => {
@@ -778,7 +775,8 @@ export function createApp({
           eq(vaultEntries.id, idParam(c.req.param("id"))),
         ),
       )
-      .returning({ id: vaultEntries.id });
+      .returning({ id: vaultEntries.id, identityId: vaultEntries.identityId });
+    if (row?.identityId) c.set("activityIds", [row.identityId]);
     return row ? c.body(null, 204) : c.json({ error: "Entry not found" }, 404);
   });
   return app;

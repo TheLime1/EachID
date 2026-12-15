@@ -1,0 +1,387 @@
+import {
+  productionApi,
+  workspaceRequest,
+  apiOrigin,
+  type TokenProvider,
+} from "./index";
+
+export type Mailbox = {
+  id: string;
+  name: string;
+  email: string;
+  agent: string;
+  icon: string;
+  color: string;
+  isForwarding?: boolean;
+};
+type ForwardingSource = {
+  email: string;
+  provider: "manual" | "outlook";
+  services: string[];
+};
+export type Page<T> = { items: T[]; total: number };
+type Search = { page?: number; size?: number; q?: string };
+type Filters = Search & { inbox?: string };
+type Contact = {
+  identityId: string;
+  service: string;
+  password: string;
+  username?: string;
+};
+type Entry = {
+  id: string;
+  label: string;
+  revision: number;
+  createdAt: string;
+  identityId: string | null;
+};
+type Message = {
+  id: string;
+  subject: string;
+  sender: string;
+  senderName: string | null;
+  recipient: string;
+  receivedAt: string;
+};
+type Domain = {
+  id: string;
+  name: string;
+  verifiedAt: string | null;
+  routingVerifiedAt: string | null;
+  lastCheckedAt: string | null;
+  nextCheckAt: string;
+  verification: { type: "TXT"; name: string; value: string };
+};
+type Event = {
+  id: string;
+  identityId: string | null;
+  email: string | null;
+  clientId: string | null;
+  action: string;
+  success: boolean;
+  createdAt: string;
+};
+type Preferences = {
+  domain: string | null;
+  automatic: boolean;
+  prefix: string | null;
+  domains: string[];
+};
+type PasswordProposal = {
+  id: string;
+  identityId: string;
+  service: string;
+  clientId: string;
+  reason: "change" | "recovery";
+  expiresAt: string;
+  status: string;
+};
+type Webhook = { id: string; host: string; identityId: string | null };
+type Task = {
+  identityId: string;
+  task: "signup" | "signin" | "benchmark";
+  mode: "cloud" | "local";
+  website?: string;
+  idempotencyKey: string;
+};
+type Run = Pick<Task, "identityId" | "mode" | "task"> & {
+  id: string;
+  status: string;
+  phase: string;
+  credentialSaved?: boolean | null;
+  credits?: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  reason: string | null;
+  target: string;
+  email: string;
+};
+type Usage = {
+  from: string;
+  until: string;
+  plan: string;
+  started: number;
+  succeeded: number;
+  failed: number;
+  cancelled: number;
+  creditsUsed: number;
+  creditsIncluded: number | null;
+  creditsRemaining: number | null;
+  total: number;
+  pending: boolean;
+  model: number;
+  browser: number;
+  proxy: number;
+};
+type Query = Record<string, string | number | boolean | undefined>;
+const key = (id: string) => {
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))
+    throw new Error("Expected an EachID UUID.");
+  return id;
+};
+
+export class EachID {
+  #base: string;
+  #token: TokenProvider;
+  constructor(token: string | TokenProvider, baseUrl = productionApi) {
+    this.#base = apiOrigin(baseUrl);
+    this.#token = typeof token === "string" ? async () => token : token;
+  }
+  private call<T>(
+    path: string,
+    method = "GET",
+    body?: unknown,
+    filters: Query = {},
+    retryKey?: string,
+  ) {
+    const query = new URLSearchParams();
+    for (const [k, v] of Object.entries(filters))
+      if (v !== undefined) query.set(k, String(v));
+    return workspaceRequest<T>(
+      this.#base,
+      this.#token,
+      "/v1/" + path,
+      method,
+      body,
+      query,
+      retryKey,
+    );
+  }
+  inboxPrefix() {
+    return this.call<{ prefix: string | null }>("inbox-prefix");
+  }
+  forwarding() {
+    return this.call<{
+      destination: string;
+      outlookEnabled: boolean;
+      sources: ForwardingSource[];
+    }>("forwarding");
+  }
+  setForwardingSource(email: string, services: string[]) {
+    return this.call<ForwardingSource>("forwarding/sources", "POST", {
+      email,
+      services,
+    });
+  }
+  removeForwardingSource(email: string) {
+    return this.call<void>("forwarding/sources", "DELETE", { email });
+  }
+  listIdentities(query: Search = {}) {
+    return this.call<Page<Mailbox>>("identities", "GET", undefined, {
+      page: 1,
+      ...query,
+    });
+  }
+  createAgent(
+    input: { name: string; email: string; icon?: string; color?: string },
+    idempotencyKey: string,
+  ) {
+    return this.call<Mailbox>("agents", "POST", input, {}, key(idempotencyKey));
+  }
+  updateAgent(
+    id: string,
+    changes: { name?: string; icon?: string; color?: string },
+  ) {
+    return this.call<Mailbox>("identities/" + key(id), "PATCH", {
+      ...changes,
+      agent: changes.name,
+    });
+  }
+  provisionInboxes(input: {
+    service: string;
+    idempotencyKey: string;
+    count?: number;
+    domain?: string;
+    remember?: boolean;
+    names?: string[];
+    addresses?: string[];
+    icon?: string;
+  }) {
+    return this.call<
+      | { results: (Mailbox | { error: string })[] }
+      | { needs: string; domains?: string[]; prefix?: string; url?: string }
+    >("inboxes/provision", "POST", input);
+  }
+  inboxPreferences() {
+    return this.call<Preferences>("inboxes/preferences");
+  }
+  setInboxPreferences(input: Pick<Preferences, "automatic" | "domain">) {
+    return this.call<Preferences>("inboxes/preferences", "PATCH", input);
+  }
+  listMessages(query: Filters & { unread?: boolean } = {}) {
+    return this.call<
+      Page<Message & { mailbox: Mailbox; readAt: string | null }>
+    >("messages", "GET", undefined, {
+      page: 1,
+      ...query,
+      unread: query.unread || undefined,
+    });
+  }
+  readMessage(id: string, html = false) {
+    return this.call<
+      Message & { text: string; html?: string; truncated: boolean }
+    >("messages/" + key(id), "GET", undefined, {
+      format: html ? "html" : undefined,
+    });
+  }
+  deleteMessage(id: string) {
+    return this.call<void>("messages/" + key(id), "DELETE");
+  }
+  listVault(query: Search & { service?: string } = {}) {
+    return this.call<Page<Entry>>("vault", "GET", undefined, {
+      page: 1,
+      ...query,
+    });
+  }
+  saveAccount(input: Contact) {
+    return this.call<Entry>("vault", "POST", input);
+  }
+  revealAccount(id: string) {
+    return this.call<
+      { username: string; password: string } | { value: string }
+    >("vault/" + key(id));
+  }
+  updatePassword(
+    id: string,
+    input: {
+      password: string;
+      revision: number;
+      reason: "change" | "recovery";
+    },
+  ) {
+    return this.call<Pick<Entry, "id" | "revision" | "identityId">>(
+      "vault/" + key(id) + "/password",
+      "PATCH",
+      input,
+    );
+  }
+  passwordChange(id: string) {
+    return this.call<PasswordProposal>("password-changes/" + key(id));
+  }
+  reviewPasswordChange(id: string, approve: boolean) {
+    return this.call<PasswordProposal>(
+      "password-changes/" + key(id) + "/review",
+      "POST",
+      { approve },
+    );
+  }
+  deleteAccount(id: string) {
+    return this.call<void>("vault/" + key(id), "DELETE");
+  }
+  listDomains() {
+    return this.call<Domain[]>("domains");
+  }
+  addDomain(name: string) {
+    return this.call<Domain>("domains", "POST", { name });
+  }
+  domainSetup(id: string) {
+    return this.call<Record<string, unknown>>("domains/" + key(id) + "/setup");
+  }
+  verifyDomain(id: string) {
+    return this.call<Domain>("domains/" + key(id) + "/verify", "POST");
+  }
+  removeDomain(id: string, confirmDomain?: string) {
+    return this.call<void>(
+      "domains/" + key(id),
+      "DELETE",
+      confirmDomain ? { confirmDomain } : undefined,
+    );
+  }
+  listHistory(query: Filters = {}) {
+    return this.call<Page<Event>>("history", "GET", undefined, query);
+  }
+  listWebhooks() {
+    return this.call<
+      (Webhook & {
+        createdAt: string;
+        last: {
+          attempts: number;
+          delivered: boolean;
+          nextAt: string | null;
+        } | null;
+      })[]
+    >("webhooks");
+  }
+  createWebhook(url: string, identityId?: string) {
+    return this.call<Webhook & { secret: string }>("webhooks", "POST", {
+      url,
+      identityId,
+    });
+  }
+  deleteWebhook(id: string) {
+    return this.call<void>("webhooks/" + key(id), "DELETE");
+  }
+  cloudTasks(
+    query: { page?: number; status?: "active" | "finished" | "all" } = {},
+  ) {
+    return this.call<
+      Page<Run> & {
+        active: number;
+        running: number;
+        queued: number;
+        pending: number;
+      }
+    >("browser/cloud", "GET", undefined, query);
+  }
+  cloudUsage() {
+    return this.call<Usage>("browser/usage");
+  }
+  notifications() {
+    return this.call<{
+      items: Pick<Run, "id" | "task" | "endedAt" | "status">[];
+    }>("browser/notifications");
+  }
+  checkSubscription() {
+    return this.call<{ active: boolean; linked?: boolean; checkout?: string }>(
+      "browser/subscription",
+      "POST",
+    );
+  }
+  requestBrowserTask(task: Task) {
+    return this.call<Run & { url: string }>("browser", "POST", task);
+  }
+  getBrowserTask(id: string) {
+    return this.call<Run & { url: string }>("browser/" + key(id));
+  }
+  cancelBrowserTask(id: string) {
+    return this.call<Run & { url: string }>(
+      "browser/" + key(id) + "/cancel",
+      "POST",
+    );
+  }
+}
+
+export async function verifyWebhook(
+  secret: string,
+  rawBody: string | Uint8Array,
+  headers: Headers,
+) {
+  const stamp = headers.get("EachID-Timestamp"),
+    sig = headers.get("EachID-Signature");
+  if (
+    !secret ||
+    !stamp ||
+    !/^\d+$/.test(stamp) ||
+    Math.abs(Date.now() / 1000 - Number(stamp)) > 300 ||
+    !sig ||
+    !/^sha256=[0-9a-f]{64}$/.test(sig)
+  )
+    return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  const prefix = enc.encode(stamp + ".");
+  const body = typeof rawBody === "string" ? enc.encode(rawBody) : rawBody;
+  const bytes = new Uint8Array(prefix.length + body.length);
+  bytes.set(prefix);
+  bytes.set(body, prefix.length);
+  const mac = Uint8Array.from(sig.slice(7).match(/../g)!, (pair) =>
+    parseInt(pair, 16),
+  );
+  return crypto.subtle.verify("HMAC", key, mac, bytes);
+}

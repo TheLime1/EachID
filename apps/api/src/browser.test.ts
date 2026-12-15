@@ -9,10 +9,10 @@ import { whopBilling } from "./whop";
 import { encryptValue, importVaultKey } from "./crypto";
 import { worker, cloudConfig } from "./cloud-worker";
 import { providers, price } from "./cloud-provider";
-import { redactMailboxJobs, site, startJobCleanup } from "./browser";
-import { drive } from "./cloud-drive";
+import { site, startJobCleanup } from "./browser";
+import { drive, TaskFailed } from "./cloud-drive";
 import { chromium } from "playwright-core";
-import { summarize, type BrowserRun } from "@eachid/contracts/browser";
+import { credits, summarize, type BrowserRun } from "@eachid/contracts/browser";
 import * as schema from "./schema";
 const {
   browserJobs: jobs,
@@ -63,6 +63,17 @@ test("Whop only matches a verified address on the EachID Cloud plan and redacts 
   );
 });
 
+test("credits round up once per task and waive infrastructure faults", () => {
+  const meter = {
+    version: "fixture",
+    calls: [price("signup", { input_tokens: 0, output_tokens: 0 })],
+    sessions: [{phase: "signup" as const, pending: false, browser: .1, proxy: .2, mb: 0}],
+  };
+  expect(credits(meter)).toBe(30);
+  meter.calls.push(price("signup", {input_tokens: 1, output_tokens: 1}));
+  expect(credits(meter)).toBe(31);
+  expect(credits({ ...meter, creditsWaived: true })).toBe(0);
+});
 test("feature switch, destination checks, and model accounting", () => {
   expect(cloudConfig({})).toBeUndefined();
   const env = {
@@ -153,7 +164,7 @@ test("only normalized actions reach the model, with standalone browser billing",
   expect(calls[2].body).toEqual({ action: "stop" });
   expect(calls[3].method).toBe("GET");
 });
-test("protected fills distinguish model review from refusal and malformed output", async () => {
+test("protected fills distinguish an explicit stop from refusal and malformed output", async () => {
   let part: Record<string, string> = {
     type: "output_text",
     text: JSON.stringify({ action: "fill email" }),
@@ -176,8 +187,8 @@ test("protected fills distinguish model review from refusal and malformed output
       true,
     );
   expect((await decide()).action).toBe("fill email");
-  part.text = '{"action":"pause"}';
-  expect((await decide()).reason).toBe("Model requested private review");
+  part.text = '{"action":"stop"}';
+  expect((await decide()).reason).toBe("Model could not determine a safe next step");
   part.text = "untrusted provider text";
   expect((await decide()).reason).toBe("Model response could not be read");
   part = { type: "refusal", refusal: "untrusted provider text" };
@@ -265,7 +276,6 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       db,
       kek,
       cloudUsers: config.users,
-      viewer: async () => "https://viewer.invalid/private",
       ingestSecret: uuid(),
       origins: ["https://eachid.dev"],
       githubUsername: async (id) => (id === owner ? prefix : null),
@@ -587,60 +597,66 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       stop();
     }
   });
-  test("mailbox deletion cancels jobs, preserves accounting and redacts browser history", async () => {
+  test("mailboxes are permanent and deleting one cannot cancel its jobs", async () => {
     const job = await make("local");
     await start(job);
-    const signup = await post("browser", {
-      identityId: job.identityId,
-      task: "signup",
-      mode: "cloud",
-      website: "https://example.org/private/path",
-      idempotencyKey: uuid(),
+    expect((await request("identities/" + job.identityId, undefined, owner, "DELETE")).status).toBe(405);
+    expect(await post("browser/" + job.id)).toMatchObject({
+      email: job.email, status: "running",
     });
-    await db
-      .update(jobs)
-      .set({
-        status: "success",
-        endedAt: new Date(),
-        timings: { signup: 423 },
-        leaseUntil: new Date(Date.now() + 60000),
-      })
-      .where(eq(jobs.id, signup.id));
-    expect(
-      (
-        await request(
-          "identities/" + job.identityId,
-          undefined,
-          owner,
-          "DELETE",
-        )
-      ).status,
-    ).toBe(204);
-    const [local] = await db.select().from(jobs).where(eq(jobs.id, job.id));
-    expect(local).toMatchObject({
-      email: "",
-      target: "",
-      status: "cancelled",
-      grantHash: null,
-    });
-    const report = await post("browser/" + signup.id);
-    expect(report).toMatchObject({
-      email: "",
-      target: "",
-      status: "success",
-      timings: { signup: 423 },
-      meter: signup.meter,
-    });
-    const [held] = await db
-      .update(jobs)
-      .set({ leaseUntil: null })
-      .where(eq(jobs.id, signup.id))
-      .returning();
-    expect(held.target).toBe("https://example.org");
-    await redactMailboxJobs(db);
-    const [closed] = await db.select().from(jobs).where(eq(jobs.id, signup.id));
-    expect(closed.target).toBe("");
-    expect(closed.requestKey).toBe(held.requestKey);
+    await post("browser/" + job.id + "/cancel", {});
+  });
+  test("Cloud list, usage and notices stay scoped and include older pages without private data", async () => {
+    const inbox = await allocate();
+    const startedAt = new Date();
+    const rows = await db.insert(jobs).values(
+      Array.from({ length: 23 }, (_, i) => ({
+        workspaceId: inbox.workspaceId,
+        requestKey: uuid(),
+        identityId: inbox.id,
+        email: inbox.email,
+        mode: "cloud" as const,
+        task: "signup" as const,
+        target: "https://example.test/private/path",
+        status: "failed" as const,
+        phase: "signup" as const,
+        startedAt: i === 22 ? new Date(0) : startedAt,
+        endedAt: startedAt,
+        sessions: ["private-session"],
+        meter: {
+          version: "test",
+          calls: [price("signup", { input_tokens: 100, output_tokens: 20 })],
+          sessions: [
+            { phase: "signup" as const, browser: .01, proxy: .003, mb: 2, pending: i === 0, stopped: true, reconciled: true },
+            { phase: "signup" as const, browser: .02, proxy: .002, mb: 1, pending: false, stopped: true, reconciled: true },
+          ],
+        },
+      })),
+    ).returning({id: jobs.id});
+    try {
+      const first = await post("browser/cloud?status=finished");
+      const second = await post("browser/cloud?status=finished&page=2");
+      expect(first.items).toHaveLength(20);
+      expect(second.items.length).toBeGreaterThanOrEqual(3);
+      expect(first.items.some((a: BrowserRun) => second.items.some((b: BrowserRun) => a.id === b.id))).toBe(false);
+      expect(JSON.stringify(first)).not.toContain("private-session");
+      const usage = await post("browser/usage");
+      expect(usage).toMatchObject({
+        started: 22, failed: 22, plan: "complimentary",
+        sessions: 44, modelCalls: 22, pending: true, proxyMb: 66,
+        creditsIncluded: null, creditsUsed: 88, creditsRemaining: null,
+      });
+      expect(usage.total).toBeCloseTo(22 * .03502, 8);
+      const notices = await post("browser/notifications");
+      expect(notices.items.length).toBe(15);
+      expect(Object.keys(notices.items[0]).sort()).toEqual(["endedAt", "id", "status", "task"]);
+      expect(await post("browser/cloud", undefined, other)).toMatchObject({ items: [], total: 0 });
+      expect(await post("browser/usage", undefined, other)).toMatchObject({ started: 0, total: 0 });
+      expect(await post("browser/notifications", undefined, other)).toEqual({ items: [] });
+      expect((await request("browser/cloud?page=-1")).status).toBe(400);
+    } finally {
+      await db.delete(jobs).where(inArray(jobs.id, rows.map(r => r.id)));
+    }
   });
   test("Forward signups bind the mapped address before review and reject later changes", async () => {
     await post("inbox-prefix");
@@ -660,7 +676,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     })).status).toBe(409);
   });
   test.skipIf(!process.env.CHROMIUM_PATH)(
-    "external signup only saves a submitted password and hands email verification to the owner",
+    "Cloud signup requires a confirmed saved password and immediately closes on external verification",
     async () => {
       for (const flow of ["passwordless", "edited", "code", "password"]) {
         const inbox = await allocate();
@@ -701,13 +717,13 @@ describe.skipIf(!url)("isolated browser jobs", () => {
           executablePath: process.env.CHROMIUM_PATH,
         });
         const page = await browser.newPage({ serviceWorkers: "block" });
-        let handoffs = 0;
+        let stopped = 0;
         try {
           await page.route("**/*", (route) =>
             route.fulfill({
               contentType: "text/html",
               body: `<form><input type="email">
-              ${flow === "password" || flow === "edited" ? '<input type="password">' : ""}
+              ${flow !== "passwordless" ? '<input type="password">' : ""}
               <button>Create account</button></form><script>
                 const form = document.querySelector('form');
                 if ('${flow}' === 'edited') form.querySelector('[type=password]').oninput =
@@ -722,37 +738,25 @@ describe.skipIf(!url)("isolated browser jobs", () => {
               </script>`,
             }),
           );
-          await drive(
-            {
-              db,
-              kek,
-              job,
-              signal: new AbortController().signal,
-              check: async () => job,
-              saveMeter: async () => {},
-              session: async (_, run) => run("fixture"),
-              provider: {
-                ...providers(config, async () => {
-                  throw Error("Unexpected network request");
-                }),
-                decide: async (phase, controls) => ({
-                  action: controls[0],
-                  reason: undefined,
-                  usage: price(phase, { input_tokens: 10, output_tokens: 1 }),
-                }),
-              },
-              handoff: async (reason) => {
-                handoffs++;
-                expect(reason).toContain("code privately");
-                expect(await page.locator("[name=otp]").inputValue()).toBe("");
-                await page.evaluate(() =>
-                  (window as unknown as { finish(): void }).finish(),
-                );
-              },
-            },
-            async () => browser,
-          );
-          expect(handoffs).toBe(flow === "code" ? 1 : 0);
+          const provider = providers(config, async (_, init) => {
+            if (init.method === "POST") return Response.json({id: uuid(), cdpUrl: "wss://fixture.invalid"});
+            if (init.method === "PATCH") stopped++;
+            return Response.json({status: "stopped", browserCost: 0, proxyCost: 0, proxyUsedMb: 0});
+          });
+          const agent = worker(db, kek, config, {
+            ...provider,
+            decide: async (phase, controls) => ({
+              action: controls[0],
+              reason: undefined,
+              usage: price(phase, { input_tokens: 10, output_tokens: 1 }),
+            }),
+          }, d => drive(d, async () => browser));
+          await agent.processJob(job);
+          const result = await post("browser/" + job.id);
+          expect(stopped).toBe(1);
+          expect(result.status).toBe(flow === "password" ? "success" : "failed");
+          expect(result.credentialSaved).toBe(flow === "password");
+          if (flow === "code") expect(result.reason).toContain("verification code");
           if (flow === "code") {
             const unread = await post(
               "messages?page=1&unread=true&inbox=" + inbox.id,
@@ -809,12 +813,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       });
       const agent = worker(db, kek, config, mock, async (d) =>
         drive(
-          {
-            ...d,
-            handoff: async () => {
-              throw Error("Unexpected handoff");
-            },
-          },
+          d,
           async () => {
             const browser = await chromium.launch({
               executablePath: process.env.CHROMIUM_PATH,
@@ -864,7 +863,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     },
     30000,
   );
-  test("private handoff is owner-only, resumes on explicit action and closes on cancellation", async () => {
+  test("a blocked task fails and closes with no private browser handoff", async () => {
     const j = await make("cloud");
     await start(j);
     let closed = 0;
@@ -882,27 +881,12 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     const path = "browser/" + j.id;
     const agent = worker(db, kek, config, mock, async (d) =>
       d.session("signup", async () => {
-        const wait = d.handoff("Complete private challenge");
-        for (let i = 0; i < 30; i++) {
-          if ((await post(path)).status === "paused") break;
-          await Bun.sleep(10);
-        }
-        expect(
-          (await request(path + "/handoff", { resume: false }, other)).status,
-        ).toBe(403);
-        expect(await post(path + "/handoff", { resume: false })).toEqual({
-          url: "https://viewer.invalid/private",
-        });
-        expect(JSON.stringify(await post(path))).not.toContain(
-          "viewer.invalid",
-        );
-        await post(path + "/handoff", { resume: true });
-        await wait;
-        await post(path + "/cancel", {});
+        throw new TaskFailed("Private challenge required");
       }),
     );
     await agent.processJob((await agent.claim())!);
-    expect((await post(path)).status).toBe("cancelled");
+    expect(await post(path)).toMatchObject({ status: "failed", reason: "Private challenge required" });
+    expect((await request(path + "/handoff", { resume: true })).status).toBe(404);
     expect(closed).toBe(1);
   });
   test("a lost allocation is reconciled by job metadata without another POST", async () => {
@@ -1041,6 +1025,44 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         .where(eq(jobs.id, row.id));
       expect(finished.status).toBe("failed");
       expect(finished.reason).toContain("subscription");
+      // Even if an earlier request was approved before reaching the limit,
+      // exhausting this month's paid credits must prevent the next launch.
+      active = true;
+      const [queued] = await db.insert(jobs).values({
+        workspaceId: account.id,
+        requestKey: uuid(),
+        identityId: uuid(),
+        email: "fixture@example.test",
+        mode: "cloud",
+        task: "benchmark",
+        target: "https://eachid.dev/benchmark",
+        status: "queued",
+        phase: "signup",
+        meter: { version: "test", calls: [], sessions: [] },
+        queuedAt: new Date(),
+      }).returning();
+      await db.update(jobs).set({
+        status: "success",
+        meter: {
+          version: "test", calls: [],
+          sessions: [{ phase: "signup", browser: 1.801, proxy: .19, mb: 1, pending: false }],
+        },
+      }).where(eq(jobs.id, row.id));
+      const metering = async () => (await paid.request("/v1/browser/usage", {
+        headers: { Authorization: "Bearer " + subject },
+      })).json();
+      expect(await metering()).toMatchObject({
+        plan: "active", creditsIncluded: 200, creditsUsed: 200, creditsRemaining: 0,
+      });
+      const next = (await queue.claim())!;
+      expect(next.id).toBe(queued.id);
+      await queue.processJob(next);
+      const [stopped] = await db.select().from(jobs).where(eq(jobs.id, next.id));
+      expect(stopped.status).toBe("failed");
+      expect(stopped.reason).toContain("credits used up");
+      expect(launched).toBe(false);
+      await db.update(jobs).set({startedAt: new Date(0)}).where(eq(jobs.id, row.id));
+      expect(await metering()).toMatchObject({creditsUsed: 0, creditsRemaining: 200});
     } finally {
       await db.delete(workspaces).where(where);
     }
@@ -1208,6 +1230,8 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     expect(stops).toBe(1);
     const failed = await post("browser/" + a.id);
     expect(failed.status).toBe("failed");
+    expect(failed.credits).toBe(0);
+    expect(failed.meter.creditsWaived).toBe(true);
     expect(JSON.stringify(failed)).not.toContain("sensitive provider text");
     expect(summarize([failed, { ...failed, status: "success" }])).toMatchObject(
       { wasted: 0.005, perLogin: 0.01 },

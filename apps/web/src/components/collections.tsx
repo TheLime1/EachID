@@ -23,7 +23,7 @@ type Options = {
 };
 export function usePage<T>(
   { api, getToken }: Connection,
-  resource: "identities" | "messages" | "vault",
+  resource: "identities" | "messages" | "vault" | "history",
   options: Options = {},
 ) {
   const [search, setSearch] = useState("");

@@ -406,3 +406,70 @@ test("completed Local exercise links to the report without starting a second run
   await expect(page.getByText("Fresh sign-in · 2.50s")).toBeVisible();
   expect(starts).toBe(1);
 });
+
+test("Cloud lists tasks and opens approvals from the sidebar", async ({ page }) => {
+  const now = new Date().toISOString();
+  await page.route(origin + "/v1/browser/cloud**", route => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    const items = status === "finished" ? [] : [{ ...job, task: "signup", createdAt: now }];
+    return route.fulfill({json: {
+      items, active: 1, queued: 0, running: 0, pending: 1,
+      total: items.length, page: 1, size: 20,
+    }});
+  });
+  await page.route(origin + "/v1/browser/" + id, route =>
+    route.fulfill({json: { ...job, task: "signup", createdAt: now }}));
+  await page.goto("/workspace?view=Overview");
+  await page.getByRole("link", {name: "Cloud", exact: true}).click();
+  await expect(page.getByRole("heading", {name: "Cloud"})).toBeVisible();
+  await expect(page.locator(".cloud-task")).toContainText("Needs approval");
+  await page.getByRole("button", {name: "Finished"}).click();
+  await expect(page.getByText("No finished tasks.")).toBeVisible();
+  await page.getByRole("button", {name: "Active"}).click();
+  await page.locator(".cloud-task").click();
+  await expect(page.getByText(/If the site requires verification/)).toBeVisible();
+  await expect(page.getByRole("button", {name: "Resume"})).toHaveCount(0);
+  await expect(page.getByRole("checkbox")).not.toBeChecked();
+});
+
+test("billing displays current metered usage and refreshes after subscription linking", async ({page}) => {
+  let linked = false;
+  await page.route(origin + "/v1/browser/usage", route => route.fulfill({json: {
+    plan: linked ? "active" : "unlinked", from: "2026-12-01T00:00:00Z",
+    until: "2027-01-01T00:00:00Z", started: 2, succeeded: 1, failed: 1, cancelled: 0,
+    creditsIncluded: linked ? 200 : null, creditsUsed: 4, creditsRemaining: linked ? 196 : null,
+    sessions: 2, modelCalls: 4, proxyMb: 1.25, model: 0.01, proxy: 0.005, browser: 0.02,
+    total: 0.035, pending: true,
+  }}));
+  await page.route(origin + "/v1/browser/subscription", route => {
+    linked = true;
+    return route.fulfill({json: {active: true, linked: true}});
+  });
+  await page.goto("/workspace?view=Overview");
+  await page.getByRole("link", {name: "Billing and usage"}).click();
+  await expect(page.getByText("$0.035000")).toBeVisible();
+  await expect(page.getByText("Charges pending")).toBeVisible();
+  await expect(page.getByText("Proxy · 1.25 MB")).toBeVisible();
+  await page.getByRole("button", {name: "Check subscription"}).click();
+  await expect(page.getByText("Cloud · Active")).toBeVisible();
+  await expect(page.getByText("196 credits left")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "4");
+  await expect(page.getByRole("link", {name: "Manage on Whop"})).toBeVisible();
+});
+
+test("Cloud notices retain a read timestamp and open a saved login result", async ({page}) => {
+  const now = new Date().toISOString();
+  const finished = {id, task: "signup", status: "success", endedAt: now};
+  await page.route(origin + "/v1/browser/notifications", route =>
+    route.fulfill({json: {items: [finished]}}));
+  await page.route(origin + "/v1/browser/" + id, route =>
+    route.fulfill({json: { ...job, ...finished, credentialSaved: true, phase: "complete" }}));
+  await page.goto("/workspace?view=Cloud");
+  await page.getByRole("button", {name: "Cloud notifications, 1 unread"}).click();
+  await page.getByRole("button", {name: "Mark all as read"}).click();
+  await page.getByRole("link", {name: /Sign up · Succeeded/}).click();
+  await expect(page.getByText("Login saved to Vault.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", {name: "Cloud notifications, 0 unread"})).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(id);
+});

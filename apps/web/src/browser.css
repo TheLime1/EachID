@@ -334,3 +334,206 @@
     padding: 16px;
   }
 }
+
+/* Cloud task queue and usage */
+.ws-bar .cloud-bell {
+  position: relative;
+  width: 36px;
+  padding: 0;
+}
+.ws-bar .cloud-billing-link {
+  border-color: #43532b;
+  background: var(--highlight);
+  color: var(--lime);
+}
+.cloud-bell b {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 17px;
+  padding: 2px 4px;
+  background: var(--lime);
+  color: #101113;
+  border-radius: 99px;
+  font: 650 10px/1.3 var(--mono);
+}
+.cloud-alerts {
+  z-index: 40;
+  padding: 18px;
+  width: min(360px, 100vw - 24px);
+  max-height: min(540px, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 18px 64px #000a;
+  font-size: 14px;
+}
+.cloud-alerts .ws-card-heading {
+  margin-bottom: 0;
+}
+.cloud-alerts > a, .cloud-alert-actions, .cloud-pages, .billing-grid dl div,
+.billing-total {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cloud-alerts > a, .cloud-alert-actions, .billing-grid dl div {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.cloud-alerts > a[data-unread="true"] > svg,
+.cloud-alerts > a:hover, .cloud-alert-actions button {
+  color: var(--lime);
+}
+.cloud-alert-actions, .cloud-pages, .billing-grid dl div {
+  justify-content: space-between;
+}
+.cloud-alerts small, .cloud-task small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.cloud-alert-actions {
+  font-size: 12px;
+  border: none;
+}
+.cloud-dashboard .bm-stats {
+  margin-bottom: 20px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cloud-dashboard .bm-stats > div {
+  border-radius: 9px;
+}
+.cloud-dashboard .bm-switch {
+  grid-template-columns: repeat(3, auto);
+}
+.cloud-dashboard .bm-switch button {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+.cloud-dashboard .ws-card-heading {
+  margin-bottom: 2px;
+  flex-wrap: wrap;
+}
+.cloud-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto 20px;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 0;
+  font-size: 14px;
+}
+.cloud-task + .cloud-task {
+  border-top: 1px solid var(--line);
+}
+.cloud-task:hover {
+  background: var(--hover);
+}
+.cloud-task strong { font-weight: 550; }
+.cloud-task > svg, .cloud-cost { color: var(--muted); }
+.cloud-cost {
+  font: 12px var(--mono);
+  text-align: right;
+}
+.cloud-status {
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 3px 7px;
+  display: inline-block;
+  background: #282b30;
+}
+.cloud-task[data-status="failed"] .cloud-status {
+  color: #ffaaa1;
+  background: #fa766316;
+}
+.cloud-task:is([data-status="success"], [data-status="running"]) .cloud-status {
+  color: var(--lime);
+  background: var(--highlight);
+}
+.cloud-task[data-status="pending"] .cloud-status {
+  color: #ffd584;
+  background: #ffb32a14;
+}
+.cloud-pages { margin-top: 18px; }
+.billing-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.3fr);
+  gap: 18px;
+  align-items: start;
+}
+.ws-shell .billing-grid .cloud-plan { margin: 0; }
+.billing-grid .ws-card-heading { flex-wrap: wrap; }
+.billing-grid .ws-card-heading button { flex: none; }
+.cloud-balance {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 10px;
+  align-items: baseline;
+  margin-bottom: 22px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cloud-balance strong {
+  color: var(--lime);
+  font: 550 18px/1.3 var(--display);
+}
+.cloud-balance progress, .cloud-balance small {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.cloud-balance progress {
+  appearance: none;
+  height: 7px;
+  background: var(--line);
+  color: var(--lime);
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cloud-balance progress::-webkit-progress-bar { background: var(--line); }
+.cloud-balance progress::-webkit-progress-value { background: var(--lime); }
+.cloud-balance progress::-moz-progress-bar { background: var(--lime); }
+.cloud-balance small { font-size: 12px; }
+.billing-grid .cloud-plan-actions { margin-top: 16px; }
+.billing-total { flex-wrap: wrap; }
+.billing-total strong {
+  font: 500 clamp(22px, 3vw, 34px) / 1.2 var(--mono);
+  letter-spacing: -0.06em;
+}
+.billing-total small, .billing-grid dl { color: var(--muted); }
+.billing-grid dl { font-size: 14px; }
+.billing-grid dd { font: 13px var(--mono); color: var(--ink); }
+@media (max-width: 960px) {
+  .billing-grid { grid-template-columns: minmax(0, 1fr); }
+  .ws-bar .cloud-billing-link span { display: none; }
+}
+@media (max-width: 760px) {
+  .ws-shell .ws-sidebar .ws-docs { margin-right: 168px; }
+  .ws-shell .ws-bar { gap: 6px; }
+  .cloud-task {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    gap: 8px;
+  }
+  .cloud-task > div:nth-child(2) { grid-row: 2; grid-column: 1/-1; }
+  .cloud-task > div:nth-child(2) small { display: inline; margin-left: 6px; }
+  .cloud-dashboard .bm-stats { gap: 6px; }
+  .cloud-dashboard .bm-stats > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 12px;
+  }
+  .cloud-dashboard .bm-stats small { font-size: 12px; }
+}
+@media (max-width: 440px) {
+  .cloud-balance { grid-template-columns: minmax(0, 1fr); }
+  .billing-grid .ws-card-heading h2 { font-size: 19px; }
+  .billing-grid .ws-card-heading button { padding-inline: 9px; }
+}
+@media (max-width: 380px) {
+  .ws-shell .ws-sidebar .brand { font-size: 19px; }
+  .ws-shell .ws-sidebar { gap: 4px; padding-inline: 10px; }
+  .ws-shell .ws-bar { right: 10px; gap: 4px; }
+  .ws-shell .ws-sidebar .ws-docs { margin-right: 155px; padding: 6px; }
+}

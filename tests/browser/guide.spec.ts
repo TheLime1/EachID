@@ -87,7 +87,7 @@ test("account prompts cover creation, verification and existing accounts", async
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto("/docs#website-accounts");
   const picker = page.getByRole("tablist", { name: "Website accounts" });
-  for (const [label, task] of [["Create", "create an account"], ["Resume", "finish my signup"], ["Sign in", "existing account"], ["Link", "link my work calendar"]]) {
+  for (const [label, task] of [["Create", "create an account"], ["Resume", "finish my signup"], ["Sign in", "existing account"], ["Link", "link my work calendar"], ["Change password", "change my password"], ["Recover login", "recover my login"]]) {
     await picker.getByRole("tab", { name: label, exact: true }).click();
     await page.getByRole("button", { name: "Copy " + label + " example", exact: true }).click();
     const prompt = await page.evaluate(() => navigator.clipboard.readText());

@@ -7,5 +7,9 @@
   "dependencies": {
     "@eachid/contracts": "workspace:*"
   },
-  "exports": "./index.ts"
+  "exports": "./index.ts",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "bun build index.ts --target browser --outdir dist && tsc -p tsconfig.build.json && bun package.ts"
+  }
 }

@@ -13,7 +13,8 @@ import type { Database } from "./types";
 import type { Billing } from "./whop";
 import { browserJobs as jobs, workspaces } from "./schema";
 import { clearSecrets, type Job } from "./browser";
-import { drive, Pause, type Driver } from "./cloud-drive";
+import { creditsExhausted, depleted } from "./cloud-usage";
+import { drive, TaskFailed, type Driver } from "./cloud-drive";
 import {
   providers,
   browserTimeoutMinutes,
@@ -68,7 +69,7 @@ export function worker(
   async function claim() {
     return db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(124550, 2)`);
-      // Pauses, cancellation in progress and shutdown holds still use capacity.
+      // Cancellation in progress and shutdown holds still use capacity.
       const active = await tx
         .select({
           workspace: jobs.workspaceId,
@@ -147,23 +148,6 @@ export function worker(
       if (!current) throw Error("Stopped");
       return current;
     };
-    const handoff = async (reason: string) => {
-      await check();
-      await db
-        .update(jobs)
-        .set({ status: "paused", reason })
-        .where(and(where, eq(jobs.status, "running")));
-      while (!signal.signal.aborted) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        const [current] = await db
-          .select({ status: jobs.status })
-          .from(jobs)
-          .where(where);
-        if (current?.status === "running") return;
-        if (current?.status !== "paused") break;
-      }
-      throw Error("Handoff ended");
-    };
     const timer = setTimeout(() => signal.abort(), 300000);
     let busy = false;
     const heartbeat = setInterval(async () => {
@@ -173,7 +157,7 @@ export function worker(
         const [row] = await db
           .update(jobs)
           .set({ leaseUntil: new Date(Date.now() + 60000) })
-          .where(and(where, inArray(jobs.status, ["running", "paused"])))
+          .where(and(where, eq(jobs.status, "running")))
           .returning({ id: jobs.id });
         if (!row) signal.abort();
       } catch {
@@ -191,7 +175,7 @@ export function worker(
     const session: Driver["session"] = async (phase, run) => {
       await check();
       if (job.meter.sessions.some((s) => !s.stopped))
-        throw new Pause("Previous browser shutdown not confirmed");
+        throw new ProviderError("Previous browser shutdown not confirmed");
       const remote = await provider
         .start(
           job.id,
@@ -234,6 +218,8 @@ export function worker(
             !(await config.billing?.active(owner.whop).catch(() => false))))
       )
         throw new ProviderError("Cloud subscription could not be verified");
+      if (!config.users.includes(owner.id) && await depleted(db, job.workspaceId, job.startedAt ?? new Date()))
+        throw new ProviderError(creditsExhausted);
       await execute({
         db,
         kek,
@@ -241,17 +227,21 @@ export function worker(
         provider,
         session,
         check,
-        handoff,
         saveMeter,
         signal: signal.signal,
       });
       const current = await check();
       if (job.task === "benchmark" && current.phase !== "complete")
         throw Error("Incomplete");
+      if (job.task === "signup" && !current.vaultId)
+        throw new TaskFailed("Could not confirm that the login was saved in Vault");
     } catch (e) {
       status = "failed";
+      // A provider or infrastructure failure never consumes the user's credits.
+      // Preserve the original costs so the operator can still reconcile usage.
+      if (!(e instanceof TaskFailed)) job.meter.creditsWaived = true;
       reason =
-        e instanceof Pause || e instanceof ProviderError
+        e instanceof TaskFailed || e instanceof ProviderError
           ? e.message
           : signal.signal.aborted
             ? "Session ended or timed out"
@@ -264,12 +254,13 @@ export function worker(
           .update(jobs)
           .set({
             ...clearSecrets,
+            meter: job.meter,
             status,
             reason,
             endedAt: new Date(),
             ...(status === "success" ? { phase: "complete" as const } : {}),
           })
-          .where(and(where, inArray(jobs.status, ["running", "paused"])));
+          .where(and(where, eq(jobs.status, "running")));
         const hold =
           job.meter.incomplete || job.meter.sessions.some((s) => !s.stopped);
         await tx
@@ -294,6 +285,7 @@ export function worker(
         ...clearSecrets,
         status: "failed",
         reason: "Interrupted worker",
+        meter: sql`jsonb_set(${jobs.meter}, '{creditsWaived}', 'true'::jsonb)`,
         endedAt: new Date(),
         lease: null,
         leaseUntil: shutdownDeadline(),
@@ -301,8 +293,11 @@ export function worker(
       .where(
         and(
           eq(jobs.mode, "cloud"),
-          inArray(jobs.status, ["running", "paused"]),
-          lt(jobs.leaseUntil, new Date()),
+          or(
+            // Shutdown any legacy handoffs left behind during rollout.
+            eq(jobs.status, "paused"),
+            and(eq(jobs.status, "running"), lt(jobs.leaseUntil, new Date())),
+          ),
         ),
       );
     await db
@@ -367,7 +362,7 @@ export function worker(
       .where(
         and(
           eq(jobs.mode, "cloud"),
-          inArray(jobs.status, ["cancelled", "paused", "success", "failed"]),
+          inArray(jobs.status, ["cancelled", "success", "failed"]),
           sql`${jobs.lease} is null and exists (
             select 1 from jsonb_array_elements(${jobs.meter}->'sessions') as s
             where (s->>'pending' = 'true' and s->>'stopped' is distinct from 'true')

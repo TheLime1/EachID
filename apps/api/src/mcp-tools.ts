@@ -1,11 +1,11 @@
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { accountService } from "@eachid/contracts";
-import { cost, type BrowserRun } from "@eachid/contracts/browser";
+import { cost, credits, type BrowserRun } from "@eachid/contracts/browser";
 import { mcpTools, type ToolName } from "@eachid/contracts/mcp";
 import { z } from "zod";
 import { signupVerification } from "./signup-verification";
 
-export type Dispatch = (userId: string, request: Request) => Promise<Response>;
+export type Dispatch = (userId: string, request: Request, clientId?: string, tool?: string) => Promise<Response>;
 type PrivateTool = Exclude<ToolName, "get_documentation" | "submit_feedback">;
 
 class ToolInputError extends McpError {}
@@ -27,15 +27,16 @@ function withInboxUrl<T extends { id: string }>(row: T) {
 class WorkspaceError extends Error {}
 
 // REST also includes the target, mailbox, launch URL and internal failure details.
-function taskProgress({ status, phase, retries, timings, meter }: BrowserRun) {
+function taskProgress({ status, phase, retries, timings, meter, credentialSaved }: BrowserRun) {
   return {
     status,
     phase,
     retries,
     timings,
+    credentialSaved,
+    credits: credits(meter),
     costs: cost(meter),
-    reason: status === "paused" ? "Owner action required in the workspace"
-      : status === "failed" ? "Check the workspace for failure details"
+    reason: status === "failed" ? "Check the workspace for failure details"
       : null,
   };
 }
@@ -57,6 +58,10 @@ const publicErrors = new Set([
   "Identity not found",
   "This mailbox already has an account for this service",
   "Invalid service name or website",
+  "No matching Vault login",
+  "Password request unavailable",
+  "Check password request status before continuing",
+  "A sign-in is running. Wait for it to finish or cancel it first.",
   "Choose a verified domain in your workspace",
   "This GitHub prefix is already reserved",
   "Use your assigned GitHub prefix on eachid.email",
@@ -148,6 +153,17 @@ export async function callWorkspaceTool(
           label: string;
         }>("vault", "POST", args);
         return { id, identityId, service: label };
+      }
+      case "request_password_change":
+        return request("password-changes", "POST", parse(mcpTools[name].schema, input));
+      case "get_password_change":
+      case "find_recovery_email": {
+        const { id } = parse(mcpTools[name].schema, input);
+        return request("password-changes/" + id + (name === "find_recovery_email" ? "/mail" : ""));
+      }
+      case "update_password": {
+        const { id, password } = parse(mcpTools[name].schema, input);
+        return request("password-changes/" + id, "PATCH", { password });
       }
       case "list_identities": {
         const {q, page} = parse(mcpTools[name].schema, input);

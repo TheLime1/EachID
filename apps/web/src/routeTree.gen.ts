@@ -14,6 +14,8 @@ import { Route as BenchmarkRouteImport } from './routes/benchmark'
 import { Route as BlogRouteImport } from './routes/blog'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as PricingRouteImport } from './routes/pricing'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WorkspaceRouteImport } from './routes/workspace'
 import { Route as BenchmarkRunRouteImport } from './routes/benchmark_.run'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
@@ -43,6 +45,16 @@ const DocsRoute = DocsRouteImport.update({
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkspaceRoute = WorkspaceRouteImport.update({
@@ -77,6 +89,8 @@ export interface FileRoutesByFullPath {
   '/blog': typeof BlogRouteWithChildren
   '/docs': typeof DocsRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/workspace': typeof WorkspaceRoute
   '/benchmark/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -88,6 +102,8 @@ export interface FileRoutesByTo {
   '/benchmark': typeof BenchmarkRoute
   '/docs': typeof DocsRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/workspace': typeof WorkspaceRoute
   '/benchmark/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -101,6 +117,8 @@ export interface FileRoutesById {
   '/blog': typeof BlogRouteWithChildren
   '/docs': typeof DocsRoute
   '/pricing': typeof PricingRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/workspace': typeof WorkspaceRoute
   '/benchmark_/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -115,6 +133,8 @@ export interface FileRouteTypes {
     | '/blog'
     | '/docs'
     | '/pricing'
+    | '/privacy'
+    | '/terms'
     | '/workspace'
     | '/benchmark/run'
     | '/blog/$slug'
@@ -126,6 +146,8 @@ export interface FileRouteTypes {
     | '/benchmark'
     | '/docs'
     | '/pricing'
+    | '/privacy'
+    | '/terms'
     | '/workspace'
     | '/benchmark/run'
     | '/blog/$slug'
@@ -138,6 +160,8 @@ export interface FileRouteTypes {
     | '/blog'
     | '/docs'
     | '/pricing'
+    | '/privacy'
+    | '/terms'
     | '/workspace'
     | '/benchmark_/run'
     | '/blog/$slug'
@@ -151,6 +175,8 @@ export interface RootRouteChildren {
   BlogRoute: typeof BlogRouteWithChildren
   DocsRoute: typeof DocsRoute
   PricingRoute: typeof PricingRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   WorkspaceRoute: typeof WorkspaceRoute
   BenchmarkRunRoute: typeof BenchmarkRunRoute
   DocsApiRoute: typeof DocsApiRoute
@@ -191,6 +217,20 @@ declare module '@tanstack/react-router' {
       path: '/pricing'
       fullPath: '/pricing'
       preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workspace': {
@@ -249,6 +289,8 @@ const rootRouteChildren: RootRouteChildren = {
   BlogRoute: BlogRouteWithChildren,
   DocsRoute: DocsRoute,
   PricingRoute: PricingRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   WorkspaceRoute: WorkspaceRoute,
   BenchmarkRunRoute: BenchmarkRunRoute,
   DocsApiRoute: DocsApiRoute,
