@@ -134,6 +134,13 @@
       "when": 1797341986648,
       "tag": "0018_vault_mail_wait",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797345602625,
+      "tag": "0019_vault_keys",
+      "breakpoints": true
     }
   ]
 }

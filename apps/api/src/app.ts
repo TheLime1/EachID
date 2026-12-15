@@ -5,6 +5,7 @@ import { adminRoutes, type Directory } from "./admin";
 import { inventoryRoutes } from "./inventory";
 import { allocate, preferences } from "./provision";
 import { forwardingRoutes } from "./forwarding";
+import { vaultKeyAccess, vaultKeyManagement } from "./vault-keys";
 import { vaultRoutes } from "./vault";
 import { readJson, idParam } from "./request";
 import { identityView, matches } from "./directory";
@@ -210,9 +211,12 @@ export function createApp({
     c.json(await exercise(db, kek, idParam(c.req.param("id")),
       c.req.header("Authorization"), await readJson(c.req.raw, z.unknown()))),
   );
+  const keyApi = vaultKeyAccess(db, kek, handleError);
   app.all("/v1/*", async (c) => {
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);
+    if (c.req.header("Authorization")!.slice(7).startsWith("eid_vlt_"))
+      return keyApi.fetch(c.req.raw, {});
     const session = await authenticate(c.req.raw);
     if (!session?.userId) return c.json({ error: "Invalid session" }, 401);
     return workspaceApi.fetch(c.req.raw, { session });
@@ -253,6 +257,7 @@ export function createApp({
     await next();
     await recordActivity(db, c, c.env.clientId, c.env.tool).catch(() => console.error("Activity recording failed"));
   });
+  workspaceApi.route("/v1/vault-keys", vaultKeyManagement(db));
   workspaceApi.route("/v1/history", historyRoutes(db));
   workspaceApi.route("/v1/admin", adminRoutes(db,ownerId,billing,userEmails));
   workspaceApi.route("/v1/inventory", inventoryRoutes(db));

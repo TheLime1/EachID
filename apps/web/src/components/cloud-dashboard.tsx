@@ -187,6 +187,11 @@ export function CloudNav() {
               </Popover.Close>
             </div>
             <div className="cloud-alert-actions">
+              {supported && (
+                <button aria-pressed={desktop} onClick={changeDesktop}>
+                  {desktop ? "Disable" : "Enable"} desktop alerts
+                </button>
+              )}
               <button
                 disabled={!unread}
                 onClick={() => {
@@ -196,11 +201,6 @@ export function CloudNav() {
               >
                 Mark all as read
               </button>
-              {supported && (
-                <button aria-pressed={desktop} onClick={changeDesktop}>
-                  {desktop ? "Disable" : "Enable"} desktop alerts
-                </button>
-              )}
             </div>
             {supported && (
               <small>Desktop alerts work while this workspace is open.</small>
@@ -386,21 +386,21 @@ const planNames: Record<CloudUsage["plan"], string> = {
   unknown: "Couldn’t verify subscription",
 };
 
-function useCloudUsage(month = "") {
+function useCloudUsage(month = "", billing = false) {
   const { getToken } = useAuth();
   return useQuery({
-    queryKey: ["cloud", "usage", month],
+    queryKey: ["cloud", "usage", month, billing],
     queryFn: () =>
       workspaceRequest<CloudUsage>(
         api, getToken, "/v1/browser/usage", "GET", undefined,
-        month ? new URLSearchParams({ month }) : undefined,
+        month ? new URLSearchParams({ month }) : billing ? new URLSearchParams({details:"billing"}) : undefined,
       ),
   });
 }
 
 export function BillingDashboard() {
   const { getToken } = useAuth();
-  const usage = useCloudUsage();
+  const usage = useCloudUsage("",true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [checkout, setCheckout] = useState<string>();
@@ -424,7 +424,7 @@ export function BillingDashboard() {
   }
   const data = usage.data;
   return (
-    <main className="ws-panel cloud-billing">
+    <main className="ws-panel cloud-billing" data-ph-no-capture="">
       <div className="ws-page-heading">
         <h1>Billing</h1>
         <Link className="secondary" to="/workspace" search={{ view: "Usage" }}>
@@ -440,7 +440,11 @@ export function BillingDashboard() {
             <CreditCard size={18} />
           </div>
           {data.plan === "complimentary" ? (
-            <p>Cloud is included with your account.</p>
+            <dl className="plan-details">
+              <div><dt>Plan</dt><dd>Complimentary Cloud</dd></div>
+              <div><dt>Payment method</dt><dd>No card required</dd></div>
+              <div><dt>Renewal</dt><dd>No scheduled payments</dd></div>
+            </dl>
           ) : data.plan === "unavailable" ? (
             <p>Checkout is temporarily unavailable. You can still review your usage.</p>
           ) : (
@@ -457,13 +461,19 @@ export function BillingDashboard() {
               ) : (
                 <>
                   {data.plan === "active" && (
-                    <p>
-                      {data.cancelAtPeriodEnd
-                        ? "Renewal is off. Your access continues until the end of the current period."
-                        : data.nextPaymentAt
-                          ? "Next payment on " + dateTime(data.nextPaymentAt)
-                          : "Open your subscription to see your next payment date."}
-                    </p>
+                    <dl className="plan-details">
+                      <div>
+                        <dt>Last payment method</dt>
+                        <dd>{data.cardLast4 ? "Card ending in " + data.cardLast4 : "View in billing portal"}</dd>
+                      </div>
+                      <div>
+                        <dt>{data.cancelAtPeriodEnd ? "Access ends" : "Renews on"}</dt>
+                        <dd>{(data.cancelAtPeriodEnd ? data.periodEnd : data.nextPaymentAt)
+                          ? new Date((data.cancelAtPeriodEnd ? data.periodEnd : data.nextPaymentAt)!).toLocaleDateString(undefined, {dateStyle:"long"})
+                          : "View in billing portal"}</dd>
+                      </div>
+                      <div><dt>Automatic renewal</dt><dd>{data.cancelAtPeriodEnd == null ? "View in billing portal" : data.cancelAtPeriodEnd ? "Off" : "On"}</dd></div>
+                    </dl>
                   )}
                   <a
                     className="ws-link"
@@ -644,8 +654,7 @@ export function UsageDashboard() {
         )}
       </section>
       <p className="bm-note">
-        Days start at 00:00 UTC. Site failures and cancellations count toward
-        usage. Waiting and infrastructure failures use no credits. Pending totals may change.
+        Days start at 00:00 UTC. Only successful Cloud tasks use credits. Failed and cancelled tasks are free.
       </p>
     </main>
   );

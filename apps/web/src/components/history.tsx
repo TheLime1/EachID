@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useAuth } from "@clerk/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
-import { Pencil, Webhook, X } from "lucide-react";
+import { VaultKeys } from "./vault-keys";
+import { Pencil, X } from "lucide-react";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
 import type { Identity } from "./workspace-overview";
 import { AgentPicker, Pager, SearchBox, usePage } from "./collections";
@@ -113,14 +114,20 @@ function Webhooks() {
     setError("");
     try {
       const response = await workspaceRequest<{ delivered: boolean }>(
-        api, getToken, "/v1/webhooks/" + id + "/test", "POST",
+        api,
+        getToken,
+        "/v1/webhooks/" + id + "/test",
+        "POST",
       );
       if (!response.delivered) throw new Error("Could not confirm delivery.");
       setResult({ hook: id });
     } catch (error) {
       setResult({
         hook: id,
-        error: error instanceof Error ? error.message : "Could not confirm delivery.",
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not confirm delivery.",
       });
     } finally {
       setTesting("");
@@ -151,6 +158,7 @@ function Webhooks() {
         );
         setRemove("");
       }
+      void client.invalidateQueries({ queryKey: ["history"] });
       await hooks.refetch();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update webhooks.");
@@ -163,7 +171,8 @@ function Webhooks() {
       <h2>Email webhooks</h2>
       <p>
         Send a signed event to your HTTPS endpoint when mail arrives. Each event
-        includes the mailbox and message IDs, without the subject or message body.{" "}
+        includes the mailbox and message IDs, without the subject or message
+        body.{" "}
         <a className="ws-link" href="/docs#email-webhooks">
           Verify signatures
         </a>
@@ -230,9 +239,11 @@ function Webhooks() {
           <div>
             <strong>{h.host}</strong>
             <p>
-              {h.identityId
-                ? <bdi>{h.email ?? "Mailbox unavailable"}</bdi>
-                : "All mailboxes"}{" "}
+              {h.identityId ? (
+                <bdi>{h.email ?? "Mailbox unavailable"}</bdi>
+              ) : (
+                "All mailboxes"
+              )}{" "}
               ·{" "}
               {!h.last
                 ? "Waiting for mail"
@@ -247,7 +258,8 @@ function Webhooks() {
             {result?.hook === h.id && (
               <p role={result.error ? "alert" : "status"}>
                 <span data-success={!result.error}>
-                  {result.error ?? "Test delivered. Your endpoint returned a 2xx response."}
+                  {result.error ??
+                    "Test delivered. Your endpoint returned a 2xx response."}
                 </span>
               </p>
             )}
@@ -296,10 +308,24 @@ function activityLabel(action: string) {
   return action.replaceAll("_", " ");
 }
 
+export function Integrations() {
+  return (
+    <main className="ws-panel history integrations">
+      <header className="ws-page-heading">
+        <h1>API &amp; Webhooks</h1>
+      </header>
+      <VaultKeys />
+      <Webhooks />
+    </main>
+  );
+}
+
 export function ActivityHistory() {
   const { getToken } = useAuth();
-  const [hooks, setHooks] = useState(false);
-  const list = usePage<EventRow>({ api, getToken }, "history", { poll: 15000 });
+  const list = usePage<EventRow>({ api, getToken }, "history", {
+    poll: 15000,
+    size: 10,
+  });
   return (
     <main className="ws-panel history">
       <header className="ws-page-heading">
@@ -307,18 +333,13 @@ export function ActivityHistory() {
           <h1>History</h1>
           <p>Review mailbox activity and connected clients.</p>
         </div>
-        <button
-          className="secondary"
-          aria-expanded={hooks}
-          onClick={() => setHooks(!hooks)}
-        >
-          <Webhook size={15} /> Webhooks
-        </button>
       </header>
-      {hooks && <Webhooks />}
       <section className="ws-card">
         <div className="ws-card-heading">
-          <h2>Workspace activity</h2>
+          <h2>
+            Workspace activity{" "}
+            <span className="history-count">{list.total}</span>
+          </h2>
           <SearchBox
             list={list}
             label="Search history"
@@ -342,7 +363,11 @@ export function ActivityHistory() {
                 <strong>{activityLabel(e.action)}</strong>
                 <p>
                   {e.email ?? "Workspace"} ·{" "}
-                  {e.clientId ? "MCP / " + e.clientId : "Dashboard or API"}
+                  {e.clientId?.startsWith("vault-key:")
+                    ? "Vault key · " + e.clientId.slice(-8)
+                    : e.clientId
+                      ? "MCP / " + e.clientId
+                      : "Dashboard or API"}
                 </p>
               </div>
               <span data-success={e.success}>

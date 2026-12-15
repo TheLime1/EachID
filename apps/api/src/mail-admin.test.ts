@@ -199,22 +199,20 @@ describe.skipIf(!url)("Dashboard controls", () => {
         ],
       };
       const now = new Date();
-      await db
-        .insert(schema.browserJobs)
-        .values({
-          workspaceId,
-          identityId: inbox,
-          email,
-          mode: "cloud",
-          task: "signin",
-          target: "https://example.test/",
-          requestKey: uuid(),
-          phase: "complete",
-          status: "success",
-          startedAt: now,
-          endedAt: now,
-          meter,
-        });
+      await db.insert(schema.browserJobs).values({
+        workspaceId,
+        identityId: inbox,
+        email,
+        mode: "cloud",
+        task: "signin",
+        target: "https://example.test/",
+        requestKey: uuid(),
+        phase: "complete",
+        status: "success",
+        startedAt: now,
+        endedAt: now,
+        meter,
+      });
       for (const path of ["browser/usage", "browser", "browser/cloud"]) {
         const body = await (await api(path)).json();
         expect(JSON.stringify(body)).not.toMatch(
@@ -241,6 +239,73 @@ describe.skipIf(!url)("Dashboard controls", () => {
       const money = await (await api("admin/report?view=money")).json();
       expect(money.browser).toBeGreaterThanOrEqual(0.012);
       expect(money.paying).toBeNull();
+      const keys = "/v1/vault-keys";
+      const options = { name: "QA", days: 7, save: true, reveal: true };
+      expect((await rest(keys, "POST", options, "stale")).status).toBe(403);
+      const limited = await (
+        await rest(keys, "POST", { name: "list", days: 1 })
+      ).json();
+      const issued = await (await rest(keys, "POST", options)).json();
+      expect(issued.token).toMatch(/^eid_vlt_/);
+      const listing = await (await api("vault-keys")).text();
+      expect(listing).not.toContain(issued.token);
+      expect(listing).not.toContain("digest");
+      expect((await api("vault", limited.token)).status).toBe(200);
+      expect((await rest("/v1/vault", "POST", {}, limited.token)).status).toBe(
+        403,
+      );
+      for (const path of [
+        "messages",
+        "history",
+        "browser/usage",
+        "admin/report",
+        "webhooks",
+        "vault-keys",
+        "inventory",
+      ]) {
+        expect((await api(path, issued.token)).status).toBe(403);
+      }
+      expect(
+        (await rest("/v1/vault/export", "POST", {}, issued.token)).status,
+      ).toBe(403);
+      const saved = await rest(
+        "/v1/vault",
+        "POST",
+        { identityId: inbox, service, password: "fixture-test-password" },
+        issued.token,
+      );
+      expect(saved.status).toBe(201);
+      const entry = await saved.json();
+      expect((await api("vault/" + entry.id, limited.token)).status).toBe(403);
+      expect((await api("vault/" + entry.id, issued.token)).status).toBe(200);
+      expect(
+        (await rest("/v1/vault/" + entry.id, "DELETE", undefined, issued.token))
+          .status,
+      ).toBe(403);
+      expect(
+        (
+          await rest(
+            "/v1/vault/reveal",
+            "POST",
+            { service, confirmPlaintext: true },
+            issued.token,
+          )
+        ).status,
+      ).toBe(200);
+      const audit = await (await api("history?q=vault-key")).text();
+      expect(audit).toContain("vault-key:" + issued.id);
+      expect(audit).not.toContain(issued.token);
+      expect(
+        (await rest(keys + "/" + issued.id, "DELETE", undefined, "other"))
+          .status,
+      ).toBe(404);
+      expect((await rest(keys + "/" + issued.id, "DELETE")).status).toBe(204);
+      expect((await api("vault", issued.token)).status).toBe(401);
+      await db
+        .update(schema.vaultKeys)
+        .set({ expiresAt: new Date(0) })
+        .where(eq(schema.vaultKeys.id, limited.id));
+      expect((await api("vault", limited.token)).status).toBe(401);
     } finally {
       const ids = db
         .select({ id: workspaces.id })
@@ -252,6 +317,9 @@ describe.skipIf(!url)("Dashboard controls", () => {
       await db
         .delete(vaultEntries)
         .where(inArray(vaultEntries.workspaceId, ids));
+      await db
+        .delete(schema.inventory)
+        .where(inArray(schema.inventory.workspaceId, ids));
       await db.delete(identities).where(inArray(identities.workspaceId, ids));
       await db
         .delete(workspaces)

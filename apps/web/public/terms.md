@@ -22,7 +22,7 @@ Check the site, inbox and Vault permissions before approving a task. Websites ca
 
 ## Plans and cancellation
 
-Local is free. You supply your own browser, device and agent services. Cloud costs $9 USD per month and renews automatically until cancelled. Check the price and taxes shown at checkout. Open Billing in your workspace to manage or cancel renewal. Cloud includes 200 credits per UTC calendar month and runs one task per user at a time. Credits vary with the work each task requires. When your balance is exhausted, you can start new paid tasks after the monthly reset. There are no automatic overage charges. Usage records may include pending credits and failed attempts. Applicable consumer rights remain in effect.
+Local is free. You supply your own browser, device and agent services. Cloud costs $9 USD per month and renews automatically until cancelled. Check the price and taxes shown at checkout. Open Billing in your workspace to manage or cancel renewal. Cloud includes 200 credits per UTC calendar month and runs one task per user at a time. Credits vary with the work each task requires. When your balance is exhausted, you can start new paid tasks after the monthly reset. There are no automatic overage charges. Failed and cancelled tasks do not use credits. Applicable consumer rights remain in effect.
 
 ## Availability and changes
 

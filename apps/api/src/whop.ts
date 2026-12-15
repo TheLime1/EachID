@@ -81,6 +81,7 @@ export function whopBilling(
         .object({
           data: z.array(
             z.object({
+              id: z.string().optional(),
               user_id: z.string().nullable(),
               variant_id: z.string().nullable(),
               status: z.string(),
@@ -115,12 +116,48 @@ export function whopBilling(
     }
     throw Error("Incomplete membership list");
   }
+  // A membership doesn't identify the card for the next charge. Show only
+  // the last successful payment and discard all other payment details.
+  async function lastCard(membership: string, buyer: string) {
+    const params = new URLSearchParams({
+      account_id: "biz_UdLFzGa6Wnoeyp",
+      variant_id: plan,
+      membership_id: membership,
+      user_id: buyer,
+      status: "paid",
+      first: "1",
+    });
+    const res = await send("https://api.whop.com/api/v1/payments?" + params, {
+      headers: { Authorization: "Bearer " + key },
+      redirect: "error",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+    const row = (await res.json()).data?.[0];
+    if (
+      row?.membership_id !== membership ||
+      row.user?.id !== buyer ||
+      row.variant_id !== plan ||
+      row.status !== "paid"
+    )
+      return null;
+    const digits = z
+      .string()
+      .regex(/^\d{4}$/)
+      .safeParse(row.payment_instrument?.card?.last4);
+    return digits.success ? digits.data : null;
+  }
   return {
-    async renewal(id: string) {
+    async renewal(id: string, includeCard = false) {
       const rows = await memberships(id);
       if (rows.length !== 1) return null;
       const r = rows[0];
       return {
+        cardLast4:
+          includeCard && r.id
+            ? await lastCard(r.id, id).catch(() => null)
+            : null,
+        periodEnd: r.current_period_end ?? null,
         nextPaymentAt:
           r.cancel_at_period_end === false
             ? (r.current_period_end ?? null)

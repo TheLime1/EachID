@@ -708,3 +708,9 @@ a.task-site:hover, a.task-site:focus-visible {
   .bm-column span,.bm-slot > span{font-size:clamp(8px,2.4vw,10px);letter-spacing:-.04em}
   .bm-metric {margin:15px 0 25px}
 }
+
+.cloud-alert-actions button:last-child {margin-left:auto}
+.cloud-billing .plan-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:22px;margin:22px 0 10px;padding:22px 0;border-block:1px solid var(--line)}
+.plan-details dt {color:var(--muted);font-size:13px;margin-bottom:7px}
+.plan-details dd {font-size:16px;font-weight:550;margin:0}
+.cloud-billing .plan-details + .ws-link {margin-bottom:8px}

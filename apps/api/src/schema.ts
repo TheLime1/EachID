@@ -41,6 +41,19 @@ export const workspaces = pgTable("workspaces", {
   check("workspaces_one_owner", sql`num_nonnulls(${t.clerkUserId}, ${t.clerkOrganizationId}) = 1`),
 ]);
 
+export const vaultKeys = pgTable("vault_keys", {
+  id: uuid().primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  name: text().notNull(),
+  digest: text().notNull().unique(),
+  suffix: text().notNull(),
+  reveal: boolean().notNull().default(false),
+  save: boolean().notNull().default(false),
+  createdAt: createdAt(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+}, (t) => [index("vault_keys_workspace").on(t.workspaceId)]);
+
 // A GitHub rename must never transfer a mailbox namespace to another workspace.
 export const inboxPrefixes = pgTable("inbox_prefixes", {
   workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id),

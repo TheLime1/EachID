@@ -1,12 +1,13 @@
 {
-  "version": "1.5.1",
-  "summary": "Refresh domain setup guidance and private benchmark instructions.",
+  "version": "1.5.2",
+  "summary": "Explain Vault-only API keys, email waits and Cloud credit refunds.",
   "skills": [
     {
       "name": "eachid",
       "topic": "skill",
-      "digest": "sha256:36059cc58298c09af8a9b8b0d985e938eeba3a75b4eb8541e911e22640faaf01",
+      "digest": "sha256:467e9f635aa9414bf06f983f259b0005859350fd30a2a526064ead0b61930d56",
       "previous": [
+        "sha256:36059cc58298c09af8a9b8b0d985e938eeba3a75b4eb8541e911e22640faaf01",
         "sha256:023868cd08d667098816303d832d580069c859c6f731941e30916ee4c86706fb",
         "sha256:7f005464fba81483e69c40a3dd2fa93275d9aadb0497a727f30b0cec8979f0fb",
         "sha256:02b91108e271bce5fa29e58915f1aa56038e862c1f3d3d0464659b17639aa75c",
@@ -23,8 +24,9 @@
     {
       "name": "eachid-accounts",
       "topic": "accounts",
-      "digest": "sha256:afa8a291981016ca9d84515b99aefe5f4f86a2bd11a570f09bfc597d37e43cd2",
+      "digest": "sha256:cfba5316393515826a80772487cd4265bf7c35281017190e979b416d32c6bf58",
       "previous": [
+        "sha256:afa8a291981016ca9d84515b99aefe5f4f86a2bd11a570f09bfc597d37e43cd2",
         "sha256:6776393f58078ab4ba1b16f29926b378c122ab18dd63cc4ac6862b9cdf3762f3",
         "sha256:cbcf5681e1e9cacaf8932bd37aea29c6b3379d9b6d4a9887d959a9b1e2b6cc06",
         "sha256:cc8ee4396ef0f5d0327074718ecb1278529cdd5dd228af09b46a1c5e523db196",

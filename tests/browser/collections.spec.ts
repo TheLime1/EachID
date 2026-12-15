@@ -204,6 +204,18 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await expect(sections.getByRole("link", { name: "Vault" })).toHaveAttribute("href", "/workspace?view=Vault");
   await expect(page.locator(".agent-row")).toHaveCount(25);
   await expect(page.locator(".ws-content")).toHaveJSProperty("offsetLeft", 232);
+  const checkActions = async () => {
+    const actions = page.locator(".agent-actions").first();
+    const mark = await actions.getByRole("button").boundingBox();
+    const open = await actions.getByRole("link").boundingBox();
+    expect(mark && open && (mark.x + mark.width <= open.x || mark.y + mark.height <= open.y)).toBeTruthy();
+  };
+  const icon = sections.getByRole("link", { name: "Mailboxes" }).locator("svg");
+  const before = await icon.boundingBox();
+  await page.evaluate(()=>window.scrollTo(0,600));
+  await expect.poll(()=>icon.boundingBox()).toEqual(before);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await checkActions();
   await capture("agents");
   const scrollbar = (el: Element) => ({
     arrow: getComputedStyle(el, "::-webkit-scrollbar-button").display,
@@ -249,6 +261,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     page.getByRole("button", { name: name + " view", exact: true });
   await layout("Grid").click();
   await expect(layout("Grid")).toHaveAttribute("aria-pressed", "true");
+  await checkActions();
   await capture("agents-grid");
   await expect(page.getByRole("link", { name: "Browser" })).toHaveCount(0);
   await page.getByRole("button", { name: "Next page" }).first().click();
@@ -443,6 +456,12 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     await expect(
       page.getByRole("heading", { name: view, exact: true }),
     ).toBeVisible();
+    if (view === "Mailboxes") {
+      const title = await page.locator(".ws-page-heading h1").boundingBox();
+      const tools = await page.locator(".ws-page-heading .ws-heading-actions").boundingBox();
+      expect(title && tools && title.y + title.height <= tools.y).toBeTruthy();
+      await checkActions();
+    }
     await capture("mobile-" + view);
     if (view === "Vault") {
       await expect(layout("List")).toHaveAttribute("aria-pressed", "true");

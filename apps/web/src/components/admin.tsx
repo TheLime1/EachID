@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
@@ -57,19 +56,7 @@ export function Admin({ money }: { money: boolean }) {
   return (
     <main className="ws-panel history" data-ph-no-capture>
       <header className="ws-page-heading">
-        <h1>Admin</h1>
-        <div className="ws-heading-actions">
-          {(["Users", "Money"] as const).map((tab) => (
-            <Link
-              to="/workspace"
-              key={tab}
-              search={{ view: "Admin", tab }}
-              className={money === (tab === "Money") ? "primary" : "secondary"}
-            >
-              {tab}
-            </Link>
-          ))}
-        </div>
+        <h1>{money ? "Money" : "Accounts"}</h1>
       </header>
       <section className="ws-card">
         <div className="ws-card-heading">

@@ -30,6 +30,8 @@ const actions: Record<string, string> = {
   "POST domains": "prepare_domain",
   "POST domains/:id/verify": "verify_domain",
   "DELETE domains/:id": "remove_domain",
+  "POST vault-keys": "create_vault_key",
+  "DELETE vault-keys/:id": "revoke_vault_key",
   "POST webhooks": "create_webhook",
   "DELETE webhooks/:id": "remove_webhook",
   "POST browser/:id/start": "approve_browser_task",

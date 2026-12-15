@@ -99,6 +99,8 @@ export type CloudUsage = {
   creditsUsed: number;
   creditsRemaining: number | null;
   daily:{date:string;credits:number}[];
+  cardLast4?: string | null;
+  periodEnd?: string | null;
   nextPaymentAt:string|null;
   cancelAtPeriodEnd:boolean|null;
   manageUrl:string|null;

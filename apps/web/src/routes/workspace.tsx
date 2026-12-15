@@ -1,7 +1,7 @@
 import {useCollectionLayout} from "../components/collections";
 import { CloudNav, CloudDashboard, BillingDashboard, UsageDashboard } from "../components/cloud-dashboard";
 import { PasswordReview } from "../components/password-review";
-import { ActivityHistory, RenameInbox } from "../components/history";
+import { ActivityHistory, RenameInbox, Integrations } from "../components/history";
 import { AccountInventory } from "../components/inventory";
 import { Toaster, toast } from "sonner";
 import { TaskReview, InboxSettings } from "../components/task-review";
@@ -42,7 +42,9 @@ import {
   LayoutDashboard,
   LayoutGrid,
   List,
-  FolderLock,
+  Webhook,
+  Users,
+  Wallet,
   Mailbox,
   LoaderCircle,
   Plus,
@@ -75,14 +77,15 @@ const sections = {
   Vault: KeyRound,
   Cloud,
   History,
+  API: Webhook,
 };
 type Section = keyof typeof sections | "Billing" | "Usage" | "Admin";
 function sectionTitle(view: Section) {
-  return view === "Messages" ? "Inbox" : view === "Agents" ? "Mailboxes" : view;
+  return view === "API" ? "API & Webhooks" : view === "Messages" ? "Inbox" : view === "Agents" ? "Mailboxes" : view;
 }
 type WorkspaceSearch = {
   view: Section;
-  tab?: "Users" | "Money";
+  tab?: "Accounts" | "Money";
   inbox?: string;
   domain?: string;
   task?: string;
@@ -128,7 +131,7 @@ export const Route = createFileRoute("/workspace")({
       delete search.domain;
     } else if (search.view === "Agents" && s.create === "new") search.create = "new";
     if (s.view === "Overview" && s.plan === "cloud") search.view = "Billing";
-    if (s.view==="Admin" && s.tab==="Money") search.tab="Money";
+    if (s.view==="Admin") search.tab=s.tab==="Money" ? "Money" : "Accounts";
     if (
       s.view === "Overview" &&
       typeof s.task === "string" &&
@@ -250,6 +253,28 @@ function DeveloperWorkspace() {
     </QueryClientProvider>
   );
 }
+function AdminShortcuts({active,money}:{active:boolean;money:boolean}) {
+  const [expanded,setExpanded] = useState(active);
+  useEffect(()=>{if(active)setExpanded(true)},[active]);
+  return (
+    <section className="admin-shortcuts" aria-label="Owner reports">
+      <button type="button" className="ws-kicker" aria-expanded={expanded}
+        aria-controls="admin-reports" onClick={()=>setExpanded(!expanded)}>
+        Admin <ChevronRight size={14}/>
+      </button>
+      <div id="admin-reports" hidden={!expanded}>
+        {(["Accounts","Money"] as const).map(tab=>{
+          const Icon = tab==="Money" ? Wallet : Users;
+          return <Link key={tab} to="/workspace" search={{view:"Admin",tab}}
+            aria-current={active && money===(tab==="Money")?"page":undefined}>
+            <Icon size={16}/>{tab}
+          </Link>
+        })}
+      </div>
+    </section>
+  );
+}
+
 function WorkspaceLayout() {
   const { getToken, userId } = useAuth();
   const client = useQueryClient();
@@ -303,19 +328,20 @@ function WorkspaceLayout() {
             return (
               <Link
                 key={name}
+                aria-label={sectionTitle(name)}
                 to="/workspace"
                 search={{ view: name }}
                 className={name === view ? "selected" : ""}
                 aria-current={name === view ? "page" : undefined}
               >
                 <Icon size={16} />
-                {sectionTitle(name)}
+                {name === "API" ? <span>API<span className="api-long"> &amp; Webhooks</span></span> : sectionTitle(name)}
               </Link>
             );
           })}
-        {prefix.data?.owner && <Link to="/workspace" search={{view:"Admin"}} className={view==="Admin"?"selected":""} aria-current={view==="Admin"?"page":undefined}><FolderLock size={16}/>Admin</Link>}
         </nav>
         <InboxShortcuts api={api} getToken={getToken} hideSpam={hideSpam} onOpen={setShortcutMessage} />
+        {prefix.data?.owner && <AdminShortcuts active={view==="Admin"} money={tab==="Money"} />}
         <a
           className="ws-docs"
           href="/docs"
@@ -366,6 +392,8 @@ function WorkspaceLayout() {
           <CloudDashboard />
         ) : view === "History" ? (
           <ActivityHistory />
+        ) : view === "API" ? (
+          <Integrations />
         ) : view === "Messages" ? (
           <WorkspaceInbox
             api={api}
@@ -650,18 +678,16 @@ function Panel({
                   inboxes.items.map((i) => (
                     <article className="agent-row" key={i.id}>
                       <DirectoryTag agent={i} />
-                      <p className="ws-address">{i.email}</p>
-                      <MarkRead inbox={i.id} label={i.email}/>
-                      {i.agent && i.agent !== i.name && (
-                        <p>Additional label · {i.agent}</p>
-                      )}
-                      <Link
-                        className="ws-link"
-                        to="/workspace"
-                        search={{ view: "Messages", inbox: i.id }}
-                      >
-                        Open inbox <ArrowRight size={15} />
-                      </Link>
+                      <div className="agent-address">
+                        <p className="ws-address">{i.email}</p>
+                        {i.agent && i.agent !== i.name && <p>Additional label · {i.agent}</p>}
+                      </div>
+                      <div className="agent-actions">
+                        <MarkRead inbox={i.id} label={i.email}/>
+                        <Link className="ws-link" to="/workspace" search={{ view: "Messages", inbox: i.id }}>
+                          Open inbox <ArrowRight size={15} />
+                        </Link>
+                      </div>
                     </article>
                   ))}
               </div>

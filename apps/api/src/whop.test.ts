@@ -43,11 +43,15 @@ test("Cloud renewals use only the linked buyer and plan, and paying users are de
     },
   );
   expect(await service.renewal("user_first")).toEqual({
+    periodEnd: period,
+    cardLast4: null,
     nextPaymentAt: period,
     cancelAtPeriodEnd: false,
     manageUrl: row.manage_url,
   });
   expect(await service.renewal("user_second")).toEqual({
+    periodEnd: period,
+    cardLast4: null,
     nextPaymentAt: null,
     cancelAtPeriodEnd: true,
     manageUrl: null,
@@ -56,4 +60,51 @@ test("Cloud renewals use only the linked buyer and plan, and paying users are de
   expect(await service.subscribers()).toEqual(
     new Set(["user_first", "user_second"]),
   );
+});
+
+test("billing displays only the last four digits of a matching payment", async () => {
+  const buyer = "user_buyer",
+    variant_id = "plan_FUHJ2XbWelrzk";
+  let owner = buyer;
+  const service = whopBilling(
+    "fixture",
+    async () => null,
+    async (url) => {
+      if (url.includes("/memberships?"))
+        return Response.json({
+          data: [
+            {
+              id: "mem_test",
+              user_id: buyer,
+              variant_id,
+              status: "active",
+              cancel_at_period_end: false,
+            },
+          ],
+        });
+      const params = new URL(url).searchParams;
+      if (
+        params.get("membership_id") !== "mem_test" ||
+        params.get("status") !== "paid"
+      )
+        throw Error();
+      return Response.json({
+        data: [
+          {
+            user: { id: owner },
+            membership_id: "mem_test",
+            status: "paid",
+            variant_id,
+            payment_instrument: { card: { last4: "0123", exp_year: 2099 } },
+          },
+        ],
+      });
+    },
+  );
+  expect((await service.renewal(buyer))?.cardLast4).toBeNull();
+  const details = await service.renewal(buyer, true);
+  expect(details?.cardLast4).toBe("0123");
+  expect(JSON.stringify(details)).not.toContain("2099");
+  owner = "user_another";
+  expect((await service.renewal(buyer, true))?.cardLast4).toBeNull();
 });

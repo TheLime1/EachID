@@ -133,7 +133,7 @@ Cloud is off unless the API has both sealed `OPENAI_API_KEY` and `BROWSER_USE_AP
 
 Cloud includes the owner and any explicitly authorized `CLOUD_ADDITIONAL_CLERK_USER_IDS` (comma-separated). These accounts bypass billing. Leave the list empty unless granting complimentary access.
 
-For the $9 monthly Cloud plan, seal `WHOP_API_KEY` on the API service. The EachID account key needs only `member:basic:read` and `member:email:read`. The company, product and monthly variant are pinned in `apps/api/src/whop.ts`. In the personal workspace, Check subscription looks up the verified primary Clerk email on Whop. An exact match on the active plan links the Whop user to one workspace. Recheck after checkout. EachID verifies access again before browser execution. Missing credentials disable checkout and paid access. Local and complimentary access remain independent.
+For the $9 monthly Cloud plan, seal `WHOP_API_KEY` on the API service. Subscription checks use `member:basic:read` and `member:email:read`. The optional `payment:basic:read` permission lets Billing show the last four digits of the card used on the latest paid invoice. Without it, members can open the billing portal. The company, product and monthly variant are pinned in `apps/api/src/whop.ts`. In the personal workspace, Check subscription looks up the verified primary Clerk email on Whop. An exact match on the active plan links the Whop user to one workspace. Recheck after checkout. EachID verifies access again before browser execution. Missing credentials disable checkout and paid access. Local and complimentary access remain independent.
 
 Each personal account gets one active Cloud task across all agents and inboxes. The next eligible approval starts when a slot opens. Existing site restrictions still apply. If browser shutdown is uncertain, the slot stays reserved until shutdown is confirmed or the provider timeout passes. Queued tasks have no browser charges or execution timer. Local sub-agents do not use the Cloud queue.
 
@@ -141,7 +141,7 @@ Only workspace approval can queue a task. MCP can propose, inspect and cancel ta
 
 The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Mailbox addresses are permanent. Cleanup still redacts historical jobs for mailboxes removed by earlier releases.
 
-Cloud includes 200 credits per UTC month. Billing shows subscription details and Usage displays credits by day. Owner reporting is restricted to the configured CLOUD_OWNER_CLERK_USER_ID.
+Cloud includes 200 credits per UTC month. Only successful tasks use credits. Failed and cancelled work remains in owner spend reports. Billing shows subscription details and Usage displays credits by day. Owner reporting is restricted to the configured CLOUD_OWNER_CLERK_USER_ID.
 
 The notification bell shows the latest 15 terminal Cloud outcomes. In-app alerts poll every 30 seconds. Opt-in desktop notifications require an open workspace and browser support. The read timestamp and desktop preference are local to the user and device.
 
@@ -180,7 +180,7 @@ Pending unused domains can be deleted. Previously verified connections require t
 
 [Vault](https://eachid.dev/workspace?view=Vault) lists account metadata for each mailbox, including pending, single sign-on and passwordless registrations. A database trigger links new Vault logins and promotes pending records. Removing a Vault login preserves the registration. See [the inventory guide](https://eachid.dev/docs#vault).
 
-History shows workspace activity, including the MCP tool, client ID and affected inbox when available. Configure signed, retryable HTTPS notifications under History → Webhooks. The API queues events transactionally on inbound delivery. Use **Send test** to check a receiver with a signed `webhook.test` event. The receiver must verify the signature on the raw request and deduplicate event IDs. See [the webhook guide](https://eachid.dev/docs#email-webhooks).
+History shows workspace activity, including the MCP tool, client ID and affected inbox when available. Configure signed, retryable HTTPS notifications under API & Webhooks. The API queues events transactionally on inbound delivery. Use **Send test** to check a receiver with a signed `webhook.test` event. The receiver must verify the signature on the raw request and deduplicate event IDs. See [the webhook guide](https://eachid.dev/docs#email-webhooks).
 
 ## Client packages
 

@@ -17,6 +17,11 @@ const model = part("calls", "usd"),
   browser = part("sessions", "browser"),
   proxy = part("sessions", "proxy");
 
+// Use the final outcome even for historical jobs and late provider reconciliation.
+const billableCredits = sql`case when ${jobs.status} = 'success'
+    and coalesce(${jobs.meter}->>'creditsWaived','false') <> 'true'
+    then ceil(round(${model} + ${browser} + ${proxy}, 10) * 100) else 0 end`;
+
 export const amounts = { model, browser, proxy };
 // Record all usage by the UTC month in which a task actually started.
 // Pending and queued tasks have no startedAt and consume no credits.
@@ -41,14 +46,10 @@ export async function monthlyUsage(
       browser: sql`coalesce(sum(${browser}), 0)`.mapWith(Number),
       proxy: sql`coalesce(sum(${proxy}), 0)`.mapWith(Number),
       proxyMb: sql`coalesce(sum(${part("sessions", "mb")}), 0)`.mapWith(Number),
-      credits:
-        sql`coalesce(sum(case when ${jobs.meter}->>'creditsWaived' = 'true' then 0
-      else ceil(round(${model} + ${browser} + ${proxy}, 10) * 100) end), 0)`.mapWith(
-          Number,
-        ),
-      pending: sql<boolean>`coalesce(bool_or(${jobs.endedAt} is null
+      credits: sql`coalesce(sum(${billableCredits}), 0)`.mapWith(Number),
+      pending: sql<boolean>`coalesce(bool_or(${jobs.status} in ('running','success') and (${jobs.endedAt} is null
       or ${jobs.meter}->>'incomplete' = 'true'
-      or ${jobs.meter}->'sessions' @> '[{"pending":true}]'::jsonb), false)`,
+      or ${jobs.meter}->'sessions' @> '[{"pending":true}]'::jsonb)), false)`,
     })
     .from(jobs)
     .where(
@@ -96,10 +97,7 @@ export async function dailyCredits(
   const rows = await db
     .select({
       date: day,
-      credits:
-        sql`sum(case when ${jobs.meter}->>'creditsWaived'='true' then 0 else ceil(round(${model} + ${browser} + ${proxy},10)*100) end)`.mapWith(
-          Number,
-        ),
+      credits: sql`sum(${billableCredits})`.mapWith(Number),
     })
     .from(jobs)
     .where(

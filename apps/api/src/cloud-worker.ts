@@ -237,9 +237,9 @@ export function worker(
         throw new TaskFailed("Could not confirm that the login was saved in Vault");
     } catch (e) {
       status = "failed";
-      // A provider or infrastructure failure never consumes the user's credits.
+      // Failed work never consumes the user's credits.
       // Preserve the original costs so the operator can still reconcile usage.
-      if (!(e instanceof TaskFailed)) job.meter.creditsWaived = true;
+      job.meter.creditsWaived = true;
       reason =
         e instanceof TaskFailed || e instanceof ProviderError
           ? e.message

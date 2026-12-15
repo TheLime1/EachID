@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -96,22 +97,23 @@ async function workspace(page: Page, owner?: boolean) {
     deny() {
       denied = true;
     },
-    admin: page
-      .getByRole("navigation", { name: "Workspace sections" })
-      .getByRole("link", { name: "Admin" }),
+    admin: page.getByRole("button", { name: "Admin", exact:true }),
     main: page.getByRole("main"),
   };
 }
 
-test("owner sees Users and Money reports, month filters and paginated totals", async ({
+test("owner sees Accounts and Money reports, month filters and paginated totals", async ({
   page,
 }) => {
   const { reports, admin, main } = await workspace(page, true);
   await page.goto("/workspace?view=Billing");
-  await expect(admin).toHaveAttribute("href", "/workspace?view=Admin");
+  for (const name of readdirSync("apps/web/dist/client/assets").filter(n => /^(styles|workspace|browser|collections)-.+\.css$/.test(n)))
+    await page.addStyleTag({path: "apps/web/dist/client/assets/" + name});
+  await expect(admin).toHaveAttribute("aria-expanded","false");
   expect(reports).toEqual([]);
   await admin.click();
-  await expect(admin).toHaveAttribute("aria-current", "page");
+  await expect(admin).toHaveAttribute("aria-expanded","true");
+  await page.getByRole("link",{name:"Accounts",exact:true}).click();
   await expect(
     main.getByRole("heading", { name: "Personal accounts" }),
   ).toBeVisible();
@@ -120,6 +122,7 @@ test("owner sees Users and Money reports, month filters and paginated totals", a
   await expect(user).toContainText("Paid · 3 tasks · 1 pending");
   await expect(user).toContainText("Browser $1.25 · Proxy $0.05 · Model $0.25");
   await expect(user).toContainText("$1.55");
+  if(process.env.EACHID_UI_PREVIEWS) await page.screenshot({path:process.env.EACHID_UI_PREVIEWS+"/admin.png"});
   expect(reports.at(-1)).toEqual({
     view: "users",
     page: "1",
@@ -136,7 +139,7 @@ test("owner sees Users and Money reports, month filters and paginated totals", a
     page: "1",
     month: "2026-11",
   });
-  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: "Money" }).click();
   await expect(
     main.getByRole("heading", { name: "Cloud spending" }),
   ).toBeVisible();
@@ -153,7 +156,7 @@ test("owner sees Users and Money reports, month filters and paginated totals", a
   await main.getByRole("button", { name: "All time" }).click();
   await expect(metric("Paying subscribers")).toContainText("Unavailable");
   expect(reports.at(-1)).toEqual({ view: "money", page: "1" });
-  await main.getByRole("link", { name: "Users" }).click();
+  await page.getByRole("link", { name: "Accounts", exact:true }).click();
   await expect(user).toContainText("owner@example.test");
   expect(reports.at(-1)).toEqual({ view: "users", page: "1" });
 });
@@ -168,7 +171,7 @@ for (const owner of [false, undefined]) {
       await page.goto("/workspace?view=Admin&tab=Money");
       await expect(main).toContainText("Access unavailable.");
       await expect(admin).toHaveCount(0);
-      await expect(main.getByRole("link", { name: "Users" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Accounts", exact:true })).toHaveCount(0);
       const bar = page.getByRole("banner");
       for (const view of ["Billing", "Usage"]) {
         const link = bar.getByRole("link", { name: view, exact: true });
@@ -197,7 +200,7 @@ test("admin API denial clears the previous report without exposing response text
   await page.goto("/workspace?view=Admin");
   await expect(main).toContainText("owner@example.test");
   deny();
-  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: "Money" }).click();
   await expect(main.getByRole("alert")).toContainText(
     "Couldn’t load this report.",
   );

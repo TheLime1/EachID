@@ -178,10 +178,12 @@
     width: 100%;
   }
 }
-@media (max-width: 350px) {
+@media (max-width: 520px) {
   .ws-page-heading:has(.forwarding-link) {
     grid-template-columns: minmax(0,1fr);
   }
+  .ws-page-heading:has(.forwarding-link) .ws-heading-actions {grid-row:3; margin-top:5px}
+  .ws-page-heading:has(.forwarding-link) .primary {margin-left:auto}
 }
 .ws-shell .cloud-plan {
   margin: clamp(16px, 3vw, 36px) clamp(16px, 4vw, 48px) 0;
@@ -367,10 +369,10 @@
 .ws-shell .ws-collection {
   container-type: inline-size;
 }
-@container (min-width:650px) {
+@container (min-width:790px) {
   .ws-shell .ws-collection .records[data-layout="list"] .agent-row {
     display: grid;
-    grid-template-columns: minmax(140px, 1fr) minmax(160px, 1.4fr) auto auto;
+    grid-template-columns: minmax(112px, 1fr) minmax(150px, 1.4fr) auto auto;
     align-items: center;
     gap: 18px;
     padding: 12px 0;
@@ -382,12 +384,12 @@
     grid-column: 3;
     grid-row: 1;
   }
-  .ws-shell .records[data-layout="list"] .agent-row .ws-address {
+  .ws-shell .records[data-layout="list"] .agent-row .agent-address {
     grid-column: 2;
     grid-row: 1;
     margin: 0;
   }
-  .ws-shell .records[data-layout="list"] .agent-row .ws-link {
+  .ws-shell .records[data-layout="list"] .agent-row .agent-actions {
     grid-column: 4;
     grid-row: 1;
   }
@@ -435,12 +437,27 @@
   margin: 0;
   grid-column: 1;
 }
-.agent-row > a {
-  grid-column: 2;
-  grid-row: 2;
-  font-size: 12px;
-  white-space: nowrap;
+.agent-address, .agent-actions {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
+.agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  justify-content: space-between;
+}
+.ws-shell .agent-actions .ws-link {
+  white-space: nowrap;
+  margin: 0;
+  font-size: 12px;
+  min-height: 32px;
+}
+.agent-actions button.ws-link {color: var(--muted)}
+.agent-actions button.ws-link:hover {color: var(--ink)}
+
 .ws-card.inbox-settings {
   padding-block: 16px;
 }
@@ -729,10 +746,6 @@
   }
   .ws-shell .ws-card .agent-row {
     grid-template-columns: 1fr;
-  }
-  .agent-row > a {
-    grid-column: 1;
-    grid-row: auto;
   }
   .collection-tools .collection-pages {
     width: 100%;
@@ -1040,33 +1053,22 @@
 .records[data-layout="grid"] .vault-actions {
   align-self: start;
 }
-.records[data-layout="grid"] .agent-row {
-  grid-template-columns: minmax(0, 1fr) auto;
+.ws-shell .records[data-layout="grid"] .agent-row {
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
-  grid-template-areas: "tag tag" "address address" "open tools";
-  gap: 12px 6px;
+  gap: 10px;
 }
 .records[data-layout="grid"] .agent-row .ws-record-heading {
-  display: contents;
-}
-.records[data-layout="grid"] .agent-row .agent-tag {
-  grid-area: tag;
-}
-.records[data-layout="grid"] .agent-row .agent-tools {
-  grid-area: tools;
+  display:flex;
+  gap:8px;
 }
 .records[data-layout="grid"] .agent-row .color-trigger span:not(.color-dot) {
   display: none;
 }
-.records[data-layout="grid"] .agent-row .ws-address {
-  grid-area: address;
-  align-self: start;
-}
-.records[data-layout="grid"] .agent-row .ws-link {
-  grid-area: open;
-}
-.records[data-layout="grid"] .agent-row > p:not(.ws-address) {
-  grid-column: 1/-1;
+.records[data-layout="grid"] .agent-address {align-self:start}
+.records[data-layout="grid"] .agent-actions {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 .records[data-layout="grid"]:has(.domain-row) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
@@ -1242,3 +1244,10 @@
   .inventory .inventory-filters .agent-selector { max-width: 100% }
   .inventory .ws-heading-actions { margin-left: auto }
 }
+
+.history-count {font: 12px var(--mono); color: var(--lime); margin-left:6px}
+.vault-keys .key-form {display:grid; gap:14px}
+.vault-keys .key-form select {display:block; padding:10px; border:1px solid var(--line); border-radius:6px; color:var(--ink); background:var(--bg)}
+.vault-keys .key-form label.key-permission {display:flex; flex-direction:row; align-items:center; gap:10px; cursor:pointer}
+.vault-keys .key-form input[type=checkbox] {width:16px; height:16px; padding:0; margin:0; accent-color:var(--lime); flex-shrink:0}
+.vault-keys .history-line .ws-heading-actions {flex:0 1 auto; min-width:0; flex-wrap:wrap}

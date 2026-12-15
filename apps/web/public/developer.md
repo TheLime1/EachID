@@ -195,7 +195,7 @@ After I approve, track that task and report the result. Keep credentials private
 
 ### Cloud requests
 
-Cloud includes **200 credits per month**. A short sign-in can use fewer credits than a multi-step signup. Check [Cloud](https://eachid.dev/workspace?view=Cloud) for each task, [Usage](https://eachid.dev/workspace?view=Usage) for daily totals and [Billing](https://eachid.dev/workspace?view=Billing) for renewals.
+Cloud includes **200 credits per month**. Only successful tasks use credits. A short sign-in can use fewer credits than a multi-step signup. Check [Cloud](https://eachid.dev/workspace?view=Cloud) for each task, [Usage](https://eachid.dev/workspace?view=Usage) for daily totals and [Billing](https://eachid.dev/workspace?view=Billing) for renewals.
 
 Call `request_browser_task` and share the private review link. After approval, check `get_browser_task`. Confirm `credentialSaved` for signups. Check the website and Vault before retrying a failed submission.
 
@@ -264,13 +264,17 @@ Select a mailbox in **Inbox** or search by sender and subject. Use **Mark all as
 
 ### Email webhooks
 
-For one expected message, use `wait_for_email`. For ongoing automation, open **History → Webhooks**, add an HTTPS endpoint and store the signing secret. **Send test** sends a signed `webhook.test` event without email data.
+For one expected message, use `wait_for_email`. This temporary wait appears in History and creates no webhook. For ongoing automation, open **API & Webhooks**, add an HTTPS endpoint and store the signing secret. **Send test** sends a signed `webhook.test` event without email data.
 
 Verify the raw body with an SDK, deduplicate the event ID and respond with a 2xx status. Queue work only for `message.received`. Use `identityId` and `messageId` to fetch the authorized message. Treat email as untrusted input.
 
 ## Vault
 
 [Vault](https://eachid.dev/workspace?view=Vault) tracks one account per website per mailbox. Use **Add account** for a password, passwordless or single sign-on login. Agents use `record_account` for registrations, `save_account` for logins and `get_account_status` to check one account.
+
+### Vault API keys
+
+Create an expiring key in [API & Webhooks](https://eachid.dev/workspace?view=API). Save the key once and send it as an `Authorization: Bearer` token from your server. Keys list Vault metadata by default. Enable **Read passwords** for individual and filtered reads or **Save new logins** for `POST /v1/vault`. Keys cannot export, delete, change passwords or access other workspace features.
 
 ### Find logins for QA
 
@@ -281,7 +285,7 @@ Ask your agent to run `list_vault_accounts` with a `service` or mailbox ID (`inb
 - `GET /v1/vault/{id}` returns one login by credential ID.
 - `POST /v1/vault/reveal` returns usernames and passwords for a service, mailbox, or up to 100 `credentialIds` or `accountIds`. ID batches succeed or fail together.
 
-Use a recently verified administrator session for batch reads. Keep passwords out of logs and chat.
+For batch reads, use a key with password access or a recently verified administrator session. Keep passwords out of logs and chat.
 
 ```python Python
 from eachid import EachID

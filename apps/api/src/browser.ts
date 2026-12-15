@@ -55,6 +55,7 @@ export function visible(j: Job) {
     timings,
     meter,
   } = j;
+  const waived = !!meter.creditsWaived || (mode === "cloud" && (status === "failed" || status === "cancelled"));
   return {
     id,
     identityId,
@@ -62,7 +63,7 @@ export function visible(j: Job) {
     task,
     mode,
     target: email ? target : "",
-    credits: credits(j.meter),
+    credits: status === "success" ? credits(meter) : 0,
     // A historical signup predating outcome tracking may have a saved
     // credential even though it has no recorded Vault binding.
     credentialSaved: task !== "signup" ? null : j.vaultId ? true
@@ -75,8 +76,8 @@ export function visible(j: Job) {
     startedAt,
     endedAt,
     timings,
-    pendingCredits: !!meter.incomplete || meter.sessions.some(s=>s.pending) || (Boolean(startedAt) && !endedAt),
-    creditsWaived: !!meter.creditsWaived,
+    pendingCredits: !waived && (!!meter.incomplete || meter.sessions.some(s=>s.pending) || (Boolean(startedAt) && !endedAt)),
+    creditsWaived: waived,
   };
 }
 export function site(value?: string) {
@@ -335,7 +336,7 @@ export function browserRoutes(
       if (!id) plan = "unlinked";
       else {
         const active = await billing.active(id).catch(() => null);
-        if(active && billing.renewal) renewal=await billing.renewal(id).catch(()=>null);
+        if(active && billing.renewal) renewal=await billing.renewal(id, c.req.query("details") === "billing").catch(()=>null);
         plan = active === null ? "unknown" : active ? "active" : "inactive";
       }
     }
@@ -344,6 +345,7 @@ export function browserRoutes(
     const included = plan === "active" ? monthlyCloudCredits : null;
     return c.json({
       from,until,started,succeeded,failed,cancelled,pending,sessions,modelCalls, plan, creditsIncluded: included,
+      cardLast4: renewal?.cardLast4 ?? null, periodEnd: renewal?.periodEnd ?? null,
       nextPaymentAt:renewal?.nextPaymentAt??null,cancelAtPeriodEnd:renewal?.cancelAtPeriodEnd??null,manageUrl:renewal?.manageUrl??null,
       daily:await dailyCredits(db,workspaceId,new Date(from),new Date(until),included),
       creditsUsed: included === null ? credits : Math.min(included, credits),

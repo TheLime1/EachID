@@ -299,8 +299,7 @@ export function TaskReview({ id }: { id: string }) {
                 : "Cloud won’t read your mail. If the site requires verification or another private step, the task fails and the browser closes. Use Local for sites that need your input."}
             </p>
             <p>
-              Cloud uses credits for work completed before a site failure or
-              cancellation. Waiting and infrastructure failures use no credits.
+              Only successful Cloud tasks use credits. Failed and cancelled tasks cost no credits.
               There are no automatic overages.{" "}
               <a className="bm-link" href="/workspace?view=Usage">View usage</a>
             </p>

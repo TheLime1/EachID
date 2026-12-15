@@ -4,7 +4,7 @@ import spec from "../../web/public/openapi.json";
 test("OpenAPI advertises only supported customer operations", () => {
   expect(spec.servers.map(({ url }) => url)).toEqual(["https://api.eachid.dev"]);
   expect(Object.keys(spec.components.securitySchemes).sort()).toEqual([
-    "agentClientBasic", "agentProfile", "workspaceSession",
+    "agentClientBasic", "agentProfile", "vaultKey", "workspaceSession",
   ]);
   const operations = Object.fromEntries(
     Object.entries(spec.paths).map(([path, item]) => [
@@ -48,6 +48,8 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/messages/read-all":"post",
     "/v1/messages/wait":"post",
     "/v1/messages/{id}": "delete get",
+    "/v1/vault-keys": "get post",
+    "/v1/vault-keys/{id}": "delete",
     "/v1/vault": "get post",
     "/v1/vault/reveal": "post",
     "/v1/vault/export": "post",

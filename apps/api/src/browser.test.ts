@@ -693,10 +693,11 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       const usage = await post("browser/usage");
       expect(usage).toMatchObject({
         started: 22, failed: 22, plan: "complimentary",
-        sessions: 44, modelCalls: 22, pending: true,
-        creditsIncluded: null, creditsUsed: 88, creditsRemaining: null,
+        sessions: 44, modelCalls: 22, pending: false,
+        creditsIncluded: null, creditsUsed: 0, creditsRemaining: null,
       });
-      expect(usage.daily.reduce((n:number,d:{credits:number})=>n+d.credits,0)).toBe(88);
+      expect(usage.daily.reduce((n:number,d:{credits:number})=>n+d.credits,0)).toBe(0);
+      expect(first.items[0]).toMatchObject({ credits: 0, creditsWaived: true, pendingCredits: false });
       for(const field of ["model","browser","proxy","total","proxyMb"]) expect(usage).not.toHaveProperty(field);
       expect(first.items[0]).not.toHaveProperty("meter");
       const notices = await post("browser/notifications");
@@ -981,7 +982,9 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     await w.processJob((await w.claim())!);
     visible = true;
     await w.recover();
-    expect((await post("browser/" + job.id)).pendingCredits).toBe(true);
+    expect(await post("browser/" + job.id)).toMatchObject({credits: 0, creditsWaived: true, pendingCredits: false});
+    const [recovering] = await db.select().from(jobs).where(eq(jobs.id, job.id));
+    expect(recovering.meter.sessions.some(s => s.pending)).toBe(true);
     metered = true;
     await db
       .update(jobs)
@@ -1110,6 +1113,8 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       expect(stopped.status).toBe("failed");
       expect(stopped.reason).toContain("credits used up");
       expect(launched).toBe(false);
+      await db.update(jobs).set({ status: "cancelled" }).where(eq(jobs.id, row.id));
+      expect(await metering()).toMatchObject({creditsUsed: 0, creditsRemaining: 200, cancelled: 1});
       await db.update(jobs).set({startedAt: new Date(0)}).where(eq(jobs.id, row.id));
       expect(await metering()).toMatchObject({creditsUsed: 0, creditsRemaining: 200});
     } finally {

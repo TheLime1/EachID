@@ -38,6 +38,11 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Short-lived EachID session token for the signed-in user."
+      },
+      "vaultKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Personal Vault key from API & Webhooks. Optional password reads and saving require separate permissions."
       }
     },
     "schemas": {
@@ -923,7 +928,7 @@
           },
           "creditsWaived": {
             "type": "boolean",
-            "description": "True if an infrastructure failure waived the credits for this task."
+            "description": "True for failed or cancelled Cloud tasks and other waived charges."
           }
         },
         "required": [
@@ -1062,6 +1067,22 @@
             ],
             "format": "uri",
             "description": "Subscription management link, if available."
+          },
+          "cardLast4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]{4}$",
+            "description": "Last paid card when available with billing details."
+          },
+          "periodEnd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "End of the current subscription period."
           }
         },
         "required": [
@@ -2936,11 +2957,19 @@
               "description": "Account ID from inventory."
             }
           }
+        ],
+        "security": [
+          {
+            "workspaceSession": []
+          },
+          {
+            "vaultKey": []
+          }
         ]
       },
       "post": {
         "summary": "Save a login for a mailbox",
-        "description": "Select a mailbox by ID. For Forward, specify the external login as username. Other inboxes default to their own address. The service label and mailbox ID are visible in listings. The username and password are encrypted together.",
+        "description": "Select a mailbox by ID. For Forward, specify the external login as username. Other inboxes default to their own address. The service label and mailbox ID are visible in listings. The username and password are encrypted together. Vault keys require Save new logins.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2999,6 +3028,14 @@
         },
         "tags": [
           "Vault"
+        ],
+        "security": [
+          {
+            "workspaceSession": []
+          },
+          {
+            "vaultKey": []
+          }
         ]
       }
     },
@@ -3008,7 +3045,7 @@
           "Vault"
         ],
         "summary": "Reveal selected saved logins",
-        "description": "Requires a recently verified workspace administrator session. MCP cannot reveal passwords. Filter by website or mailbox, or supply up to 100 unique account IDs or credential IDs in the desired order. Additional filters narrow the selection. Exact ID batches fail together if a login is missing. Standalone secrets and accounts without saved passwords are excluded. Keep results out of logs.",
+        "description": "Requires a recently verified workspace administrator session or a Vault key with password access. MCP cannot reveal passwords. Filter by website or mailbox, or supply up to 100 unique account IDs or credential IDs in the desired order. Additional filters narrow the selection. Exact ID batches fail together if a login is missing. Standalone secrets and accounts without saved passwords are excluded. Keep results out of logs.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3187,7 +3224,15 @@
           "500": {
             "$ref": "#/components/responses/ServiceError"
           }
-        }
+        },
+        "security": [
+          {
+            "workspaceSession": []
+          },
+          {
+            "vaultKey": []
+          }
+        ]
       }
     },
     "/v1/vault/export": {
@@ -3485,7 +3530,7 @@
       ],
       "get": {
         "summary": "Reveal a saved login",
-        "description": "Returns decrypted credentials for one account or the value of a standalone secret.",
+        "description": "Returns decrypted credentials for one account or the value of a standalone secret. Vault keys require Read passwords.",
         "responses": {
           "200": {
             "description": "Success",
@@ -3522,6 +3567,14 @@
         },
         "tags": [
           "Vault"
+        ],
+        "security": [
+          {
+            "workspaceSession": []
+          },
+          {
+            "vaultKey": []
+          }
         ]
       },
       "delete": {
@@ -4678,7 +4731,7 @@
           "Billing"
         ],
         "summary": "Check plan and monthly Cloud usage",
-        "description": "Returns current subscription details and credits for Cloud tasks started in the selected UTC calendar month. Site failures and cancellations count for work already done. Waiting and infrastructure failures use no credits. Pending totals may change. New paid launches stop at zero remaining credits. There are no automatic overages.",
+        "description": "Returns current subscription details and credits for Cloud tasks started in the selected UTC calendar month. Only successful tasks consume credits. Failed and cancelled tasks use no credits. Pending totals may change. New paid launches stop at zero remaining credits. There are no automatic overages.",
         "responses": {
           "200": {
             "description": "Success",
@@ -4712,6 +4765,17 @@
               "type": "string",
               "pattern": "^20[2-9]\\d-(0[1-9]|1[0-2])$"
             }
+          },
+          {
+            "name": "details",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "billing"
+              ]
+            },
+            "description": "Include the last paid card suffix when available."
           }
         ]
       }
@@ -5546,6 +5610,191 @@
             }
           }
         }
+      }
+    },
+    "/v1/vault-keys": {
+      "get": {
+        "operationId": "listVaultKeys",
+        "tags": [
+          "Vault"
+        ],
+        "summary": "List Vault API keys",
+        "description": "Personal workspace session only. Keys are never returned again.",
+        "responses": {
+          "200": {
+            "description": "Key metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "suffix": {
+                        "type": "string"
+                      },
+                      "save": {
+                        "type": "boolean"
+                      },
+                      "reveal": {
+                        "type": "boolean"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "lastUsedAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createVaultKey",
+        "tags": [
+          "Vault"
+        ],
+        "summary": "Create a Vault API key",
+        "description": "Requires a recently verified personal session. Up to 20 active keys. Save the token securely on creation.",
+        "responses": {
+          "201": {
+            "description": "One-time key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "token": {
+                      "type": "string",
+                      "format": "password"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Active key limit reached"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "days"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "days": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      7,
+                      30,
+                      90
+                    ]
+                  },
+                  "reveal": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Allow reading saved passwords by ID and filtered batches."
+                  },
+                  "save": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Allow new logins."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vault-keys/{id}": {
+      "delete": {
+        "operationId": "revokeVaultKey",
+        "tags": [
+          "Vault"
+        ],
+        "summary": "Revoke a Vault API key",
+        "description": "Revoke a personal key immediately using a workspace session.",
+        "responses": {
+          "204": {
+            "description": "Key revoked"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Unknown key"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     }
   },

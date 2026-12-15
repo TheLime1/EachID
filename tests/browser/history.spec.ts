@@ -20,6 +20,9 @@ test("rename keeps the address, History finds MCP events and webhooks can target
     { id: "e4", action: "create_agent", success: true, email, clientId: null, createdAt: new Date().toISOString() },
     { id: "e3", action: "save_account", success: false, email, clientId: "demo", createdAt: new Date().toISOString() },
   ];
+  for (let index=0;index<7;index++) events.push({...events[1], id:"event-"+index,action:"wait_for_email"});
+  const keySecret = "fixture-key-value";
+  let hasKey = false;
   const hooks: Array<{ id: string; host: string; identityId?: string; email: string | null; last: null }> = [];
   const tests: string[] = [];
   const changes: object[] = [];
@@ -50,7 +53,21 @@ test("rename keeps the address, History finds MCP events and webhooks can target
     }
     if (path === "/v1/history") {
       const items = events.filter(e => e.action.includes(url.searchParams.get("q") ?? ""));
-      return json({ items, total: items.length });
+      const size = Number(url.searchParams.get("size"));
+      const start = (Number(url.searchParams.get("page")) - 1) * size;
+      return json({ items:items.slice(start,start+size), total:items.length });
+    }
+    if (path === "/v1/vault-keys") {
+      if (req.method() === "POST") {
+        expect(req.postDataJSON()).toEqual({ name:"QA host", days:7, reveal:true, save:false });
+        hasKey = true;
+        return json({token:keySecret});
+      }
+      return json(hasKey ? [{id:"qa",name:"QA host",suffix:"1234",reveal:true,save:false,expiresAt:"2027-01-01T00:00:00Z"}] : []);
+    }
+    if (path === "/v1/vault-keys/qa" && req.method() === "DELETE") {
+      hasKey = false;
+      return route.fulfill({status:204});
     }
     if (path === "/v1/webhooks") {
       if (req.method() === "GET") return json(hooks);
@@ -103,11 +120,11 @@ test("rename keeps the address, History finds MCP events and webhooks can target
 
   await page.getByRole("link", { name: "History", exact: true }).click();
   const list = page.locator("article.history-line");
-  await expect(list).toHaveCount(4);
+  await expect(list).toHaveCount(10);
   await expect(list.first()).toContainText("MCP / https://example.test/mcp/client.json");
   await expect(list.nth(1)).toContainText("Update mailbox");
   await expect(list.nth(2)).toContainText("Create mailbox");
-  await expect(list.last()).toContainText("Failed");
+  await expect(list.nth(3)).toContainText("Failed");
   const search = page.getByRole("searchbox", { name: "Search history" });
   await search.fill("otp");
   await expect(list).toHaveCount(1);
@@ -115,10 +132,31 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await search.fill("missing");
   await expect(page.getByText("No matching activity.")).toBeVisible();
   await search.fill("");
-  await expect(list).toHaveCount(4);
+  await expect(list).toHaveCount(10);
+  await page.getByRole("button",{name:"Next page"}).click();
+  await expect(list).toHaveCount(1);
+  await expect(list).toContainText("wait for email");
+  await page.getByRole("button",{name:"Previous page"}).click();
+  await expect(list).toHaveCount(10);
   await fits();
 
-  await page.getByRole("button", { name: "Webhooks" }).click();
+  await expect(page.getByRole("button", { name: "Webhooks" })).toHaveCount(0);
+  await page.getByRole("link", { name: "API & Webhooks" }).click();
+  await expect(page.getByRole("heading", {name:"Vault API keys"})).toBeVisible();
+  await page.getByRole("button", {name:"New key"}).click();
+  await page.getByLabel("Key name").fill("QA host");
+  await page.getByLabel("Expires in").selectOption("7");
+  await page.getByLabel(/Read passwords/).check();
+  if (process.env.EACHID_UI_PREVIEWS) await page.screenshot({path:process.env.EACHID_UI_PREVIEWS+"/keys.png"});
+  await fits();
+  await page.getByRole("button", {name:"Create key"}).click();
+  await expect(page.getByText(keySecret)).toBeVisible();
+  await page.getByRole("button", {name:"I saved it"}).click();
+  await expect(page.getByText(keySecret)).toHaveCount(0);
+  await expect(page.getByText(/QA host ·/)).toBeVisible();
+  await page.getByRole("button", {name:"Revoke"}).click();
+  await page.getByRole("button", {name:"Confirm revoke"}).click();
+  await expect(page.getByText(/QA host ·/)).toHaveCount(0);
   const endpoint = page.getByLabel("Endpoint");
   const url = "https://notify.example.test/mail";
   await endpoint.fill(url);

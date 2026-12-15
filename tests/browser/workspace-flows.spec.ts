@@ -517,7 +517,7 @@ test("Billing links Cloud, Usage charts current and historical credits without p
       creditsIncluded: linked ? 200 : null, creditsUsed: month ? 6 : 4,
       creditsRemaining: linked && !month ? 196 : null, pending: !month,
       daily: [{ date: month ? "2026-11-02" : "2026-12-01", credits: month ? 6 : 4 }],
-      cancelAtPeriodEnd: false, nextPaymentAt: linked ? "2027-01-08T12:00:00Z" : null,
+      cardLast4: linked ? "0175" : null, cancelAtPeriodEnd: false, nextPaymentAt: linked ? "2027-01-08T12:00:00Z" : null,
       manageUrl: linked ? "https://whop.com/orders/fixture/" : null,
     }});
   });
@@ -532,7 +532,12 @@ test("Billing links Cloud, Usage charts current and historical credits without p
   await expect(page.getByText("$9", {exact: true})).toBeVisible();
   await page.getByRole("button", {name: "Check subscription"}).click();
   await expect(page.getByText("Cloud · Active")).toBeVisible();
-  await expect(page.getByText(/Next payment on/)).toBeVisible();
+  await expect(page.getByText("Renews on")).toBeVisible();
+  await expect(page.locator(".plan-details")).toContainText("2027");
+  for (const name of readdirSync("apps/web/dist/client/assets").filter(n => /^(styles|workspace|browser|collections)-.+\.css$/.test(n)))
+    await page.addStyleTag({path: "apps/web/dist/client/assets/" + name});
+  await expect(page.getByText("Card ending in 0175")).toBeVisible();
+  if(process.env.EACHID_UI_PREVIEWS) await page.screenshot({path:process.env.EACHID_UI_PREVIEWS+"/billing.png"});
   await expect(page.getByRole("link", {name: "Manage subscription"}))
     .toHaveAttribute("href", "https://whop.com/orders/fixture/");
   await page.getByRole("link", {name: "Usage", exact: true}).click();
@@ -570,6 +575,7 @@ test("Cloud notices retain a read timestamp and open a saved login result", asyn
   await page.getByRole("button", {name: "Cloud notifications, 1 unread"}).click();
   await expect(page.locator(".cloud-alerts .ws-card-heading + .cloud-alert-actions"))
     .toContainText("Mark all as read");
+  await expect(page.locator(".cloud-alert-actions button").last()).toHaveText("Mark all as read");
   await page.getByRole("button", {name: "Mark all as read"}).click();
   await page.getByRole("link", {name: /Sign up for example.test · Succeeded/}).click();
   await expect(page.getByText("Login saved to Vault.")).toBeVisible();

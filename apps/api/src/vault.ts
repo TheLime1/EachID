@@ -22,7 +22,7 @@ import type { AppEnv, Database } from "./types";
 import { exportVault, openEntry } from "./vault-export";
 
 type Env = AppEnv & {
-  Bindings: { session: { recentlyVerified?: boolean }; mcp?: boolean };
+  Bindings: { session?: { recentlyVerified?: boolean }; mcp?: boolean; vaultReveal?: boolean };
 };
 const mailboxLink = and(
   eq(identities.id, vaultEntries.identityId),
@@ -89,7 +89,7 @@ const vaultMetadata = {
 export function vaultRoutes(db: Database, kek: CryptoKey) {
   const api = new Hono<Env>();
   api.use("*", async (c, next) => {
-    if (!c.get("isAdmin"))
+    if (!c.get("isAdmin") && c.env.vaultReveal === undefined)
       return c.json({ error: "Workspace administrator required" }, 403);
     c.header("Cache-Control", "private, no-store");
     await next();
@@ -149,7 +149,7 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
     if (c.env.mcp)
       return c.json({ error: "Workspace administrator session required" }, 403);
     const filters = await readJson(c.req.raw, reveal);
-    if (!c.env.session.recentlyVerified)
+    if (!c.env.vaultReveal && !c.env.session?.recentlyVerified)
       return c.json(reverificationError("strict"), 403);
     const { credentialIds, accountIds, after, size = maxBatch } = filters;
     const requested = credentialIds ?? accountIds;
@@ -309,7 +309,7 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
         confirmPlaintext: z.literal(true),
       }),
     );
-    if (!c.env.session.recentlyVerified)
+    if (!c.env.session?.recentlyVerified)
       return c.json(reverificationError("strict"), 403);
     const file = await exportVault(db, kek, c.get("workspaceId"), format);
     if (!file) return c.body(null, 204);

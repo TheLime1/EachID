@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "1.5.1"
+  version: "1.5.2"
 description: Create, verify, sign in to or link website accounts in the browser. Change a password, recover a lost login and update the saved EachID Vault password with the owner’s approval. Use eachid for mailbox and domain administration.
 ---
 
@@ -21,7 +21,7 @@ Default to Local. Use EachID Cloud only when the user explicitly requests it. A 
 - **Local benchmark.** Call `request_browser_task` with `mode: "local"`, `task: "benchmark"`, `identityId` and a new UUID as `idempotencyKey`. Open the returned exercise URL in the signed-in browser. The public form is a locked preview. Use a disposable password, match the subject to the exercise ID, verify, sign out and sign in again. Keep test credentials out of Vault.
 - **Cloud.** Use `request_browser_task` with `mode: "cloud"`, `identityId`, a fresh UUID as `idempotencyKey` and `task` set to `benchmark`, `signup` or `signin`. Omit `website` for benchmarks. Otherwise use the authorized public HTTPS URL without credentials, query or fragment. Sign-in requires a matching Vault login. Signup requires an unused site and inbox pair. Never send secrets. A Cloud request creates a proposal. Give the owner the returned private `url` to review and approve the task and any Vault access. Do not approve on their behalf or run a second copy locally.
 
-Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary access. One Cloud task runs at a time per user. Track it with `get_browser_task` using the returned `id`. Use `cancel_browser_task` when requested. External verification, private challenges and uncertain steps end a Cloud task. The site might have accepted a submission even if the task failed. Never resubmit automatically. For Cloud signup, confirm both success and `credentialSaved: true`. Report progress and credits used. Mark pending credits clearly.
+Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary access. One Cloud task runs at a time per user. Track it with `get_browser_task` using the returned `id`. Use `cancel_browser_task` when requested. External verification, private challenges and uncertain steps end a Cloud task. The site might have accepted a submission even if the task failed. Never resubmit automatically. For Cloud signup, confirm both success and `credentialSaved: true`. Only successful tasks use credits. Report progress and credits used. Mark pending credits clearly.
 
 ## Choose the task
 
