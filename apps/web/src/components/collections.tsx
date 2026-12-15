@@ -23,7 +23,7 @@ type Options = {
 };
 export function usePage<T>(
   { api, getToken }: Connection,
-  resource: "identities" | "messages" | "vault" | "history",
+  resource: "identities" | "messages" | "vault" | "history" | "inventory",
   options: Options = {},
 ) {
   const [search, setSearch] = useState("");
@@ -221,7 +221,7 @@ export function AgentPicker({
         >
           <SearchBox
             list={list}
-            label="Search agents"
+            label="Search mailboxes"
             placeholder="Find a name or address"
           />
           <div className="picker-items">
@@ -254,10 +254,10 @@ export function AgentPicker({
             {!list.items.length && (
               <p role="status">
                 {list.error
-                  ? "Could not load agents"
+                  ? "Could not load mailboxes"
                   : list.isLoading
                     ? "Loading…"
-                    : "No matching agents"}
+                    : "No matching mailboxes"}
               </p>
             )}
           </div>

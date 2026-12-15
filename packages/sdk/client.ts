@@ -22,6 +22,22 @@ type ForwardingSource = {
 export type Page<T> = { items: T[]; total: number };
 type Search = { page?: number; size?: number; q?: string };
 type Filters = Search & { inbox?: string };
+type InventoryDetails = {
+  status: "pending" | "active" | "suspended" | "closed";
+  method: "password" | "passwordless" | "sso" | "unknown";
+};
+type InventoryInput = InventoryDetails & {
+  identityId: string;
+  service: string;
+};
+export type InventoryEntry = InventoryInput & {
+  id: string;
+  email: string;
+  name: string;
+  hasPassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
 type Contact = {
   identityId: string;
   service: string;
@@ -227,6 +243,38 @@ export class EachID {
   deleteMessage(id: string) {
     return this.call<void>("messages/" + key(id), "DELETE");
   }
+  listInventory(
+    query: Filters & Partial<InventoryDetails> & { service?: string } = {},
+  ) {
+    const { page, size, q, inbox, status, method, service } = query;
+    return this.call<Page<InventoryEntry>>("inventory", "GET", undefined, {
+      page,
+      size,
+      q,
+      inbox: inbox === undefined ? undefined : key(inbox),
+      status,
+      method,
+      service,
+    });
+  }
+  createInventoryEntry({ identityId, service, status, method }: InventoryInput) {
+    return this.call<InventoryEntry>("inventory", "POST", {
+      identityId: key(identityId),
+      service,
+      status,
+      method,
+    });
+  }
+  updateInventoryEntry(id: string, { status, method }: InventoryDetails) {
+    return this.call<InventoryEntry>("inventory/" + key(id), "PATCH", {
+      status,
+      method,
+    });
+  }
+  /** Remove a record only when it has no linked Vault login. */
+  deleteInventoryEntry(id: string) {
+    return this.call<{ id: string }>("inventory/" + key(id), "DELETE");
+  }
   listVault(query: Search & { service?: string } = {}) {
     return this.call<Page<Entry>>("vault", "GET", undefined, {
       page: 1,
@@ -293,6 +341,7 @@ export class EachID {
   listWebhooks() {
     return this.call<
       (Webhook & {
+        email: string | null;
         createdAt: string;
         last: {
           attempts: number;
@@ -307,6 +356,13 @@ export class EachID {
       url,
       identityId,
     });
+  }
+  /** Send one signed test event without mailbox data. */
+  testWebhook(id: string) {
+    return this.call<{ id: string; delivered: true }>(
+      "webhooks/" + key(id) + "/test",
+      "POST",
+    );
   }
   deleteWebhook(id: string) {
     return this.call<void>("webhooks/" + key(id), "DELETE");

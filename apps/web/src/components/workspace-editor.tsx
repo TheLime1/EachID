@@ -11,13 +11,13 @@ import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { workspaceRequest } from "@eachid/sdk";
 import type { TokenProvider } from "@eachid/sdk";
-import { Globe2, Inbox, KeyRound, Plus } from "lucide-react";
+import { Globe2, Mailbox, KeyRound, Plus } from "lucide-react";
 import type { Identity } from "./workspace-overview";
 import { Choice } from "./collections";
 import { IconPicker, ColorPicker } from "./agent-tag";
 import { LoginFields } from "./vault";
 
-const formIcons = { Domains: Globe2, Agents: Inbox, Vault: KeyRound };
+const formIcons = { Domains: Globe2, Agents: Mailbox, Vault: KeyRound };
 type EditorProps = {
   view: keyof typeof formIcons;
   mailboxes: Identity[];
@@ -117,8 +117,8 @@ export function WorkspaceEditor({
         setMailbox("");
         setIcon(undefined);
         setNameText("");
-        toast.success("Agent created", {
-          description: "Your inbox is ready to receive mail.",
+        toast.success("Mailbox created", {
+          description: "Your mailbox is ready to receive mail.",
         });
       } else {
         if (view === "Vault") {
@@ -158,7 +158,7 @@ export function WorkspaceEditor({
       <div className="ws-card-heading">
         <h2>
           {view === "Agents"
-            ? "Create an agent"
+            ? "Create a mailbox"
             : view === "Vault"
               ? "Save a login"
               : "Add a custom domain"}
@@ -220,17 +220,17 @@ export function WorkspaceEditor({
                 <div className="name-with-icon">
                   <IconPicker
                     icon={icon ?? suggestIcon(nameText)}
-                    label="Agent icon"
+                    label="Mailbox icon"
                     onSelect={setIcon}
                   />
                   <label>
-                    Agent name
+                    Display name
                     <input
                       name="name"
                       required
                       maxLength={100}
                       onChange={(e) => setNameText(e.target.value)}
-                      placeholder="Research agent"
+                      placeholder="Research"
                     />
                   </label>
                 </div>
@@ -248,7 +248,7 @@ export function WorkspaceEditor({
                   />
                 </label>
                 <label>
-                  Mailbox name
+                  Address before @
                   <span
                     className={fixedPrefix ? "ws-prefixed-name" : undefined}
                   >
@@ -272,13 +272,16 @@ export function WorkspaceEditor({
                 </label>
                 <output
                   className="ws-address-preview"
-                  aria-label="Inbox address"
+                  aria-label="Mailbox address"
                 >
                   {addressFor(mailbox || "research")}
                 </output>
+                <small>
+                  You can edit the display name later. This email address is permanent.
+                </small>
                 {reserved && (
                   <small role="alert">
-                    EachID reserves this address for your Forward inbox. Choose a different name.
+                    EachID reserves this address for your Forward mailbox. Choose a different address.
                   </small>
                 )}
               </>
@@ -289,7 +292,7 @@ export function WorkspaceEditor({
               {view === "Domains"
                 ? "Connect domain"
                 : view === "Agents"
-                  ? "Create agent"
+                  ? "Create mailbox"
                   : "Save login"}
             </button>
           </form>

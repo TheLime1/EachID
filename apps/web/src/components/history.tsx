@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "@clerk/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dialog } from "radix-ui";
 import { Pencil, Webhook, X } from "lucide-react";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
@@ -20,6 +20,7 @@ type Hook = {
   id: string;
   host: string;
   identityId: string | null;
+  email: string | null;
   last: { delivered: boolean; nextAt: string | null; attempts: number } | null;
 };
 
@@ -36,7 +37,7 @@ export function RenameInbox({
       <Dialog.Trigger
         className="mail-icon"
         aria-label={"Rename " + agent.name}
-        title="Rename display name"
+        title="Edit mailbox display name"
       >
         <Pencil size={15} />
       </Dialog.Trigger>
@@ -50,10 +51,10 @@ export function RenameInbox({
         <Dialog.Overlay className="editor-backdrop" />
         <Dialog.Content className="editor-dialog">
           <div className="ws-card">
-            <Dialog.Title>Rename display name</Dialog.Title>
+            <Dialog.Title>Edit mailbox display name</Dialog.Title>
             <Dialog.Description>
-              Mail and password resets will still go to <bdi>{agent.email}</bdi>
-              . This address is permanent.
+              The address <bdi>{agent.email}</bdi> is permanent. Mail and
+              password resets will still go there.
             </Dialog.Description>
             <form
               className="workspace-form"
@@ -92,16 +93,40 @@ export function RenameInbox({
 
 function Webhooks() {
   const { getToken } = useAuth();
+  const client = useQueryClient();
   const [mailbox, setMailbox] = useState<Identity>();
   const [secret, setSecret] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [remove, setRemove] = useState("");
+  const [testing, setTesting] = useState("");
+  const [result, setResult] = useState<{ hook: string; error?: string }>();
   const hooks = useQuery({
     queryKey: ["webhooks"],
     queryFn: () => workspaceRequest<Hook[]>(api, getToken, "/v1/webhooks"),
     refetchInterval: 30000,
   });
+  async function testHook(id: string) {
+    if (busy || testing) return;
+    setTesting(id);
+    setResult(undefined);
+    setError("");
+    try {
+      const response = await workspaceRequest<{ delivered: boolean }>(
+        api, getToken, "/v1/webhooks/" + id + "/test", "POST",
+      );
+      if (!response.delivered) throw new Error("Could not confirm delivery.");
+      setResult({ hook: id });
+    } catch (error) {
+      setResult({
+        hook: id,
+        error: error instanceof Error ? error.message : "Could not confirm delivery.",
+      });
+    } finally {
+      setTesting("");
+      void client.invalidateQueries({ queryKey: ["history"] });
+    }
+  }
   async function mutate(form?: HTMLFormElement) {
     setBusy(true);
     setError("");
@@ -138,10 +163,14 @@ function Webhooks() {
       <h2>Email webhooks</h2>
       <p>
         Send a signed event to your HTTPS endpoint when mail arrives. Each event
-        includes the inbox and message IDs, without the subject or message body.{" "}
+        includes the mailbox and message IDs, without the subject or message body.{" "}
         <a className="ws-link" href="/docs#email-webhooks">
           Verify signatures
         </a>
+      </p>
+      <p>
+        Send a signed <code>webhook.test</code> event to check delivery without
+        sending an email. You can test once every 15 seconds per workspace.
       </p>
       {secret ? (
         <div className="hook-secret" data-ph-no-capture>
@@ -178,14 +207,14 @@ function Webhooks() {
             getToken={getToken}
             current={mailbox}
             onChange={setMailbox}
-            empty="All inboxes"
-            label="Webhook inbox"
+            empty="All mailboxes"
+            label="Webhook mailbox"
           />
           <small>
             {mailbox ? (
               <bdi>{mailbox.email}</bdi>
             ) : (
-              "Receives events for all current and future inboxes."
+              "Receives events for all current and future mailboxes."
             )}
           </small>
           <button className="primary" disabled={busy}>
@@ -202,8 +231,8 @@ function Webhooks() {
             <strong>{h.host}</strong>
             <p>
               {h.identityId
-                ? "Inbox " + h.identityId.slice(0, 8)
-                : "All inboxes"}{" "}
+                ? <bdi>{h.email ?? "Mailbox unavailable"}</bdi>
+                : "All mailboxes"}{" "}
               ·{" "}
               {!h.last
                 ? "Waiting for mail"
@@ -215,6 +244,13 @@ function Webhooks() {
                       ? "Retry scheduled"
                       : "Queued"}
             </p>
+            {result?.hook === h.id && (
+              <p role={result.error ? "alert" : "status"}>
+                <span data-success={!result.error}>
+                  {result.error ?? "Test delivered. Your endpoint returned a 2xx response."}
+                </span>
+              </p>
+            )}
           </div>
           {remove === h.id ? (
             <>
@@ -230,15 +266,36 @@ function Webhooks() {
               </button>
             </>
           ) : (
-            <button className="secondary" onClick={() => setRemove(h.id)}>
-              Remove
-            </button>
+            <>
+              <button
+                className="secondary"
+                disabled={busy || !!testing}
+                onClick={() => void testHook(h.id)}
+              >
+                {testing === h.id ? "Sending…" : "Send test"}
+              </button>
+              <button
+                className="secondary"
+                disabled={busy || !!testing}
+                onClick={() => setRemove(h.id)}
+              >
+                Remove
+              </button>
+            </>
           )}
         </div>
       ))}
     </section>
   );
 }
+
+function activityLabel(action: string) {
+  if (action === "create_agent") return "Create mailbox";
+  if (action === "update_agent") return "Update mailbox";
+  if (action === "provision_inboxes") return "Provision mailboxes";
+  return action.replaceAll("_", " ");
+}
+
 export function ActivityHistory() {
   const { getToken } = useAuth();
   const [hooks, setHooks] = useState(false);
@@ -265,7 +322,7 @@ export function ActivityHistory() {
           <SearchBox
             list={list}
             label="Search history"
-            placeholder="Action, client or inbox"
+            placeholder="Action, client or mailbox"
           />
         </div>
         {list.error ? (
@@ -282,7 +339,7 @@ export function ActivityHistory() {
           list.items.map((e) => (
             <article key={e.id} className="history-line">
               <div>
-                <strong>{e.action.replaceAll("_", " ")}</strong>
+                <strong>{activityLabel(e.action)}</strong>
                 <p>
                   {e.email ?? "Workspace"} ·{" "}
                   {e.clientId ? "MCP / " + e.clientId : "Dashboard or API"}

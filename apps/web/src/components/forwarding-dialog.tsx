@@ -167,7 +167,7 @@ export function ForwardingDialog({
               </button>
             </p>
           ) : assigned === null ? (
-            <p>Connect GitHub in your EachID account settings to reserve your Forward inbox.</p>
+            <p>Connect GitHub in your EachID account settings to reserve your Forward mailbox.</p>
           ) : (
             !data && <p role="status">Loading forwarding settings…</p>
           )}

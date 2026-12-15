@@ -33,6 +33,11 @@ export const accountInput = z.strictObject({
   password: z.string().min(1).max(8192).describe("Password for the approved account. Never print or log it."),
 });
 
+export const inventoryStatus = z.enum(["pending", "active", "suspended", "closed"]);
+export const inventoryMethod = z.enum(["password", "passwordless", "sso", "unknown"]);
+export const inventoryDetails = z.strictObject({status: inventoryStatus, method: inventoryMethod});
+export const inventoryInput = accountInput.pick({ identityId: true, service: true }).extend(inventoryDetails.shape);
+
 export const passwordReason = z.enum(["change", "recovery"]);
 export const passwordRequest = accountInput.pick({ identityId: true, service: true }).extend({
   reason: passwordReason,

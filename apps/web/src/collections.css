@@ -1129,3 +1129,60 @@
 .history .workspace-form,.hook-secret {margin:16px 0;max-width:540px}
 .hook-secret code {overflow-wrap:anywhere;display:block;margin:12px 0}
 .agent-tools > .mail-icon {flex-shrink:0}
+
+.inventory .ws-card-heading, .inventory-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.inventory h2 small {
+  font: 13px var(--mono);
+  color: var(--muted);
+  vertical-align: middle;
+}
+.inventory-filters { margin-bottom: 18px }
+.inventory-filters select, .inventory-filters .agent-selector {
+  min-height: 38px;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--ink);
+}
+.inventory-filters select {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.inventory-record {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(125px,20%) 94px auto;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 18px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.inventory-record:last-child { padding-bottom: 0 }
+.inventory-record strong { display: block; margin-bottom: 5px; font-size: 15px; font-weight: 550 }
+.inventory-record .ws-link, .inventory-record small { font-size: 12px; color: var(--muted) }
+.inventory-record small, .inventory-status { display: flex; align-items: center; gap: 6px }
+.inventory-record small { margin-top: 4px }
+.inventory-status { color: var(--muted); font-size: 12px }
+.inventory-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.inventory-status[data-status=active] { color: var(--green) }
+.inventory-status[data-status=pending] { color: #f3c568 }
+.inventory-status[data-status=suspended] { color: #ff9e96 }
+@media (max-width: 840px) {
+  .inventory-record { grid-template-columns: minmax(0,1fr) auto auto; gap: 12px }
+  .inventory-record > div { grid-column: 1/3 }
+  .inventory-record button { grid-area: 1/3 }
+  .inventory-status { grid-column: 2/4 }
+  .inventory .ws-page-heading { display: flex; flex-wrap: wrap; justify-content: space-between }
+}
+@media (max-width: 540px) {
+  .inventory-filters > * { flex: 1 1 135px }
+  .inventory-filters .agent-selector { flex-basis: 100% }
+  .inventory .mail-search { width: 100% }
+}

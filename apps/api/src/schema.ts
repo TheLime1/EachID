@@ -211,6 +211,25 @@ export const vaultEntries = pgTable(
 );
 
 
+// Keep registration metadata independent of the encrypted login lifecycle.
+export const inventory = pgTable("account_inventory", {
+  id: uuid().primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull(),
+  identityId: uuid("identity_id").notNull(),
+  serviceKey: text("service_key").notNull(),
+  service: text().notNull(),
+  method: text().notNull(),
+  status: text().notNull(),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  foreignKey({ name:"inventory_mailbox_fk", columns: [t.workspaceId,t.identityId], foreignColumns: [identities.workspaceId,identities.id] }).onDelete("cascade"),
+  unique("inventory_service").on(t.workspaceId,t.identityId,t.serviceKey),
+  index("inventory_recent").on(t.workspaceId,t.updatedAt,t.id),
+  check("inventory_status", sql`${t.status} in ('pending','active','suspended','closed')`),
+  check("inventory_method", sql`${t.method} in ('password','passwordless','sso','unknown')`),
+]);
+
 export const inboxBatches = pgTable(
   "inbox_batches",
   {

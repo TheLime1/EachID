@@ -1,6 +1,6 @@
 import { browserRequest, provision } from "./browser.ts";
 import { z } from "zod";
-import { accountInput, inboxColors, inboxIcon, passwordRequest } from "./index.ts";
+import { accountInput, inventoryInput, inboxColors, inboxIcon, passwordRequest } from "./index.ts";
 
 export const mcpUrl = "https://api.eachid.dev/mcp";
 export const skillUrl =
@@ -155,6 +155,16 @@ const tools = {
     scope: "vault:save",
     schema: accountInput.pick({ service: true }),
   },
+  get_account_status: {
+    description: "Look up the registration status, sign-in method and whether a Vault password exists for one service and mailbox. No login secrets or mail. A missing entry does not prove the site has no account.",
+    scope: "vault:save",
+    schema: inventoryInput.pick({ identityId: true, service: true }),
+  },
+  record_account: {
+    description: "Add an approved registration to Inventory without credentials. Use pending for an unconfirmed submission and active only for a confirmed account. Cannot replace existing entries or create accounts on a website.",
+    scope: "vault:save",
+    schema: inventoryInput.extend({status:z.enum(["pending","active"])}),
+  },
   save_account: {
     description:
       "Save a user-approved login to one mailbox, once per service. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
@@ -227,7 +237,7 @@ export const serverCard = {
   serverInfo: {
     name: "dev.eachid/workspace",
     title: "EachID",
-    version: "2.5.0",
+    version: "2.6.0",
   },
   description:
     "Public documentation and approved workspace actions for mailboxes, incoming mail, domains, saved logins and account recovery.",
@@ -253,6 +263,7 @@ export const serverCard = {
       name === "search_messages" ||
       name === "get_browser_task" ||
       name === "get_password_change" ||
+      name === "get_account_status" ||
       name === "find_recovery_email" ||
       name === "check_account_mailboxes";
     return {

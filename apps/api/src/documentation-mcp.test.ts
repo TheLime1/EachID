@@ -93,15 +93,15 @@ test("a remote MCP client discovers and reads every published document without a
     expect<unknown>(tools).toEqual(staticCard.tools);
     expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort()).toEqual([
       "cancel_browser_task", "create_agent", "get_otp", "get_verification_link", "prepare_domain",
-      "provision_inboxes", "read_message", "request_browser_task", "request_password_change", "save_account", "submit_feedback",
+      "provision_inboxes", "read_message", "record_account", "request_browser_task", "request_password_change", "save_account", "submit_feedback",
       "update_agent", "update_password", "verify_domain",
     ]);
     for (const name of ["read_message", "get_otp", "get_verification_link"])
       expect(tools.find((tool) => tool.name === name)?.annotations?.readOnlyHint).toBe(false);
     expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
-      "cancel_browser_task", "check_account_mailboxes", "create_agent", "find_recovery_email", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_password_change", "get_verification_link",
-      "list_identities", "list_messages", "prepare_domain", "provision_inboxes", "read_message", "request_browser_task",
+      "cancel_browser_task", "check_account_mailboxes", "create_agent", "find_recovery_email", "get_account_status", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_password_change", "get_verification_link",
+      "list_identities", "list_messages", "prepare_domain", "provision_inboxes", "read_message", "record_account", "request_browser_task",
       "request_password_change", "save_account", "search_messages", "submit_feedback", "update_agent", "update_password", "verify_domain",
     ]);
     const { resources } = await client.listResources();

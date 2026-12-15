@@ -1,5 +1,5 @@
 import { identitySchema } from "@eachid/contracts";
-export {EachID, verifyWebhook, type Mailbox, type Page} from "./client.js";
+export {EachID, verifyWebhook, type InventoryEntry, type Mailbox, type Page} from "./client.js";
 
 export class EachIDError extends Error {
   constructor(message:string,readonly status:number,readonly reverificationRequired:boolean) { super(message); this.name="EachIDError"; }

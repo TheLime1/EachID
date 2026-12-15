@@ -15,6 +15,8 @@ from uuid import UUID
 
 __all__ = ["EachID", "EachIDError", "list_identities", "verify_webhook"]
 Record = dict[str, Any]
+InventoryStatus = Literal["pending", "active", "suspended", "closed"]
+InventoryMethod = Literal["password", "passwordless", "sso", "unknown"]
 
 
 class EachIDError(Exception):
@@ -78,7 +80,7 @@ class EachID:
         self._opener = build_opener(_NoRedirect())
 
     def _request(
-        self, path: str, method: str = "GET", body: Record | None = None, *,
+        self, path: str, http_method: str = "GET", body: Record | None = None, *,
         key: str | None = None, **query: Any,
     ) -> Any:
         token = self._token() if callable(self._token) else self._token or os.getenv("EACHID_TOKEN")
@@ -89,7 +91,7 @@ class EachID:
         if params:
             url += "?" + params
         data = None if body is None else json.dumps(body, allow_nan=False).encode()
-        request = Request(url, data=data, method=method, headers={"Accept": "application/json"})
+        request = Request(url, data=data, method=http_method, headers={"Accept": "application/json"})
         request.add_unredirected_header("Authorization", "Bearer " + token)
         if data is not None:
             request.add_header("Content-Type", "application/json")
@@ -173,6 +175,30 @@ class EachID:
     def delete_message(self, message_id: str) -> None:
         self._request("messages/" + _uuid(message_id), "DELETE")
 
+    def list_inventory(
+        self, *, page: int = 1, size: int = 25, q: str | None = None, inbox: str | None = None,
+        status: InventoryStatus | None = None, method: InventoryMethod | None = None,
+        service: str | None = None,
+    ) -> Record:
+        """List account metadata. Use service for an exact normalized lookup."""
+        return self._request("inventory", page=page, size=size, q=q,
+                             inbox=_uuid(inbox) if inbox is not None else None,
+                             status=status, method=method, service=service)
+
+    def create_inventory_entry(self, identity_id: str, service: str, *,
+                               status: InventoryStatus, method: InventoryMethod) -> Record:
+        return self._request("inventory", "POST", {
+            "identityId": _uuid(identity_id), "service": service, "status": status, "method": method,
+        })
+
+    def update_inventory_entry(self, entry_id: str, *,
+                               status: InventoryStatus, method: InventoryMethod) -> Record:
+        return self._request("inventory/" + _uuid(entry_id), "PATCH", {"status": status, "method": method})
+
+    def delete_inventory_entry(self, entry_id: str) -> Record:
+        """Remove a record only when it has no linked Vault login."""
+        return self._request("inventory/" + _uuid(entry_id), "DELETE")
+
     def list_vault(self, *, service: str | None = None, page: int = 1,
                    size: int = 25, q: str | None = None) -> Record:
         return self._request("vault", service=service, page=page, size=size, q=q)
@@ -230,6 +256,10 @@ class EachID:
     def create_webhook(self, url: str, *, identity_id: str | None = None) -> Record:
         """Store the returned secret securely. It is shown only once."""
         return self._request("webhooks", "POST", _fields(url=url, identityId=identity_id))
+
+    def test_webhook(self, webhook_id: str) -> Record:
+        """Send one signed test event without mailbox data."""
+        return self._request(f"webhooks/{_uuid(webhook_id)}/test", "POST")
 
     def delete_webhook(self, webhook_id: str) -> None:
         self._request("webhooks/" + _uuid(webhook_id), "DELETE")

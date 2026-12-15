@@ -406,22 +406,22 @@ export function WorkspaceInbox({
             to="/workspace"
             search={{ view: "Agents", create: "new" }}
           >
-            <Plus size={17} /> New inbox
+            <Plus size={17} /> New mailbox
           </Link>
         </div>
-        <p>Read incoming mail and filter messages by agent.</p>
+        <p>Read incoming mail and filter messages by mailbox.</p>
       </header>
       <div className="mail-toolbar">
         <SearchBox
           list={mail}
           label="Search mail"
-          placeholder="Search mail and agents"
+          placeholder="Search mail and mailboxes"
         />
         <AgentPicker
           api={api}
           getToken={getToken}
-          label="Filter by agent"
-          empty={inbox ? "Unknown agent" : "All agents"}
+          label="Filter by mailbox"
+          empty={inbox ? "Unknown mailbox" : "All mailboxes"}
           current={inbox ? current.items[0] : undefined}
           onChange={(item) => {
             mail.setPage(1);
@@ -451,7 +451,7 @@ export function WorkspaceInbox({
           className="spam-toggle"
           role="switch"
           aria-checked={hideSpam}
-          title="Hide messages containing “unsubscribe” or “newsletter” in all inboxes"
+          title="Hide messages containing “unsubscribe” or “newsletter” in all mailboxes"
           onClick={() => {
             onHideSpam(!hideSpam);
             mail.setPage(1);
@@ -488,7 +488,7 @@ export function WorkspaceInbox({
         <div className="mail-columns" aria-hidden>
           <span>From</span>
           <span>Subject</span>
-          <span>Agent</span>
+          <span>Mailbox</span>
           <span>Received</span>
         </div>
         {!pending && !error && !messages.length && (
@@ -497,8 +497,8 @@ export function WorkspaceInbox({
             <h2>{filtered ? "No matching messages" : "No mail yet"}</h2>
             <p>
               {filtered
-                ? "Try a different agent or search."
-                : "Incoming mail for all your agents will appear here."}
+                ? "Try a different mailbox or search."
+                : "Incoming messages from your mailboxes will appear here."}
             </p>
             {filtered && (
               <button className="ws-link" onClick={clear}>

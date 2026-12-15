@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { accountService } from "@eachid/contracts";
 import type { Phase } from "@eachid/contracts/browser";
 import type { Database } from "./types";
-import { browserJobs as jobs, vaultEntries, messages } from "./schema";
+import { browserJobs as jobs, vaultEntries, messages, inventory } from "./schema";
 import { activeInbox, browserLoginEmail, digest, newGrant, type Job } from "./browser";
 import { encryptValue, decryptValue } from "./crypto";
 import { signupVerification } from "./signup-verification";
@@ -428,7 +428,15 @@ export async function drive(
             )
               submitted.add(phase);
             await control.click();
-            if (matchingForm) submittedPassword = true;
+            if (matchingForm) {
+              submittedPassword = true;
+              // A submission can outlive the browser. Keep it pending until a
+              // confirmed login is saved, even if the website stops responding.
+              await db.insert(inventory).values({
+                workspaceId, identityId, serviceKey: service.key, service: service.label,
+                method: "password", status: "pending",
+              }).onConflictDoNothing();
+            }
           }
         }
         throw new TaskFailed("Step limit reached");

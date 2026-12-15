@@ -6,7 +6,7 @@ How EachID handles your account, incoming mail, saved logins and browser tasks.
 
 ## Your workspace
 
-EachID uses your sign-in identifier to keep workspaces separate. We use a verified GitHub username to reserve your shared email prefix and a verified primary email to match a paid subscription when you request a check. We store the domains you connect, their verification records, mailbox addresses and display names.
+EachID uses your sign-in identifier to keep workspaces separate. We use a verified GitHub username to reserve your shared email prefix and a verified primary email to match a paid subscription when you request a check. We store the domains you connect, their verification records, mailbox addresses and display names. Inventory stores the service, mailbox, sign-in method, status and timestamps. Removing a Vault login leaves this record in Inventory until you remove it separately.
 
 ## Messages and saved logins
 

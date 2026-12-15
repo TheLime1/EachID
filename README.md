@@ -87,7 +87,7 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 | `mail:read` | list_messages, search_messages, read_message, get_otp, get_verification_link, find_recovery_email |
 | `inboxes:write` | create_agent, update_agent, provision_inboxes, request_browser_task, cancel_browser_task |
 | `domains:write` | prepare_domain, verify_domain |
-| `vault:save` | check_account_mailboxes, save_account, request_password_change, get_password_change, update_password |
+| `vault:save` | check_account_mailboxes, get_account_status, record_account, save_account, request_password_change, get_password_change, update_password |
 
 The MCP handler reports authenticated activity and authorization failures to Clerk MCP Analytics. Tool arguments and results are excluded. Signed-in clients can call `submit_feedback` to send a report to the EachID instance under Agents → Feedback. The report includes the submitted fields and verified user and client IDs. Keep mail, credentials, and personal details out of reports. Anonymous GET probes receive the OAuth challenge with the five scopes. Public documentation and discovery remain available over POST.
 
@@ -178,11 +178,13 @@ Pending unused domains can be deleted. Previously verified connections require t
 
 ## History and signed email webhooks
 
-History shows workspace activity, including the MCP tool, client ID and affected inbox when available. Configure signed, retryable HTTPS notifications under History → Webhooks. The API queues events transactionally on inbound delivery. The receiver must verify the signature on the raw request and deduplicate event IDs. See [the webhook guide](https://eachid.dev/docs#email-webhooks).
+[Inventory](https://eachid.dev/workspace?view=Inventory) lists account metadata for each mailbox, including pending, single sign-on and passwordless registrations. A database trigger links new Vault logins and promotes pending records. Removing a Vault login preserves the registration. See [the inventory guide](https://eachid.dev/docs#account-inventory).
+
+History shows workspace activity, including the MCP tool, client ID and affected inbox when available. Configure signed, retryable HTTPS notifications under History → Webhooks. The API queues events transactionally on inbound delivery. Use **Send test** to check a receiver with a signed `webhook.test` event. The receiver must verify the signature on the raw request and deduplicate event IDs. See [the webhook guide](https://eachid.dev/docs#email-webhooks).
 
 ## Client packages
 
-Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. Install Python with `python -m pip install ./packages/python` and use `from eachid import EachID`. Both clients cover mail, permanent inboxes, Vault, domains, Cloud, history and webhook verification. Registry publishing is separate.
+Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. Install Python with `python -m pip install ./packages/python` and use `from eachid import EachID`. Both clients cover mail, permanent inboxes, Inventory, Vault, domains, Cloud, history and webhook verification. Registry publishing is separate.
 
 ## Public Markdown
 

@@ -120,6 +120,13 @@
       "when": 1797338746191,
       "tag": "0016_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797339666445,
+      "tag": "0017_inventory",
+      "breakpoints": true
     }
   ]
 }

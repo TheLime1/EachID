@@ -182,6 +182,11 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     return route.abort();
   });
   await page.goto("/workspace?view=Agents");
+  await expect(page.getByRole("heading", { name: "Mailboxes", exact: true })).toBeVisible();
+  const sections = page.getByRole("navigation", { name: "Workspace sections" });
+  await expect(sections.getByRole("link", { name: "Mailboxes" })).toHaveAttribute("aria-current", "page");
+  await expect(sections.getByRole("link", { name: "Inventory" })).toHaveAttribute("href", "/workspace?view=Inventory");
+  await expect(sections).toContainText(/Mailboxes\s*Inventory/);
   await expect(page.locator(".agent-row")).toHaveCount(25);
   await expect(page.locator(".ws-content")).toHaveJSProperty("offsetLeft", 232);
   await capture("agents");
@@ -237,11 +242,14 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await expect(page.locator(".agent-row").first()).toContainText("Agent 25");
   await layout("Grid").click();
   await page
-    .getByRole("searchbox", { name: "Search agents" })
+    .getByRole("searchbox", { name: "Search mailboxes" })
     .fill("agent1249");
   await expect(page.locator(".agent-row")).toHaveCount(1);
-  await page.getByRole("button", { name: "New agent" }).click();
-  await page.getByRole("button", { name: "Agent icon" }).click();
+  await page.getByRole("button", { name: "New mailbox" }).click();
+  const createMailbox = page.getByRole("dialog", { name: "New mailbox" });
+  await expect(createMailbox.getByRole("textbox", { name: "Display name" })).toBeEditable();
+  await expect(createMailbox).toContainText("This email address is permanent.");
+  await createMailbox.getByRole("button", { name: "Mailbox icon" }).click();
   await expect(page.locator(".symbol-grid button")).toHaveCount(30);
   await capture("icon-picker");
   await page.getByRole("button", { name: "gamepad" }).click();
@@ -273,7 +281,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await expect(page.locator(".mail-row")).toContainText("Latest fixture");
   await page.setViewportSize({ width: 1100, height: 580 });
-  await page.getByRole("button", { name: "Filter by agent" }).click();
+  await page.getByRole("button", { name: "Filter by mailbox" }).click();
   await expect(page.locator(".picker-items button")).toHaveCount(9);
   await expect
     .poll(() =>
@@ -296,7 +304,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   );
   await page.setViewportSize({ width: 1280, height: 850 });
   await page
-    .getByRole("searchbox", { name: "Search agents" })
+    .getByRole("searchbox", { name: "Search mailboxes" })
     .fill("agent1249");
   await expect(page.getByRole("button", { name: /Agent 1249/ })).toBeVisible();
   await capture("inbox");
@@ -391,7 +399,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     page.getByRole("button", { name: /Agent 0.*already linked/ }),
   ).toBeDisabled();
   await page
-    .getByRole("searchbox", { name: "Search agents" })
+    .getByRole("searchbox", { name: "Search mailboxes" })
     .fill("agent1248");
   await page.getByRole("button", { name: /Agent 1248/ }).click();
   await expect(page.locator('input[name="identityId"]')).toHaveValue(
@@ -413,7 +421,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await expect(dnsButton).toHaveAttribute("aria-expanded", "true");
   await dnsButton.click();
   await layout("Grid").click();
-  for (const view of ["Vault", "Agents", "Domains", "Inbox"]) {
+  for (const view of ["Vault", "Mailboxes", "Domains", "Inbox"]) {
     await page.setViewportSize({ width: 360, height: 780 });
     await page.getByRole("link", { name: view, exact: true }).click();
     await expect(
@@ -442,7 +450,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       await capture("mobile-vault-export");
       await page.keyboard.press("Escape");
     }
-    if (view === "Agents" || view === "Domains")
+    if (view === "Mailboxes" || view === "Domains")
       await expect(layout("Grid")).toHaveAttribute("aria-pressed", "true");
     expect(
       await page.evaluate(

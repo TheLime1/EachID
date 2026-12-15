@@ -2,11 +2,12 @@ import { randomBytes, createHmac } from "node:crypto";
 import { resolve4 } from "node:dns/promises";
 import { isIP } from "node:net";
 import { request } from "node:https";
-import { and, eq, desc, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, desc, gt, isNull, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { decryptValue, encryptValue } from "./crypto";
 import {
+  activities,
   deliveries,
   identities,
   messages,
@@ -48,10 +49,12 @@ function endpoint(value: string) {
     return null;
   return u;
 }
-export function webhookRoutes(db: Database, kek: CryptoKey) {
-  const api = new Hono<AppEnv>();
+const testInterval = 15;
+
+export function webhookRoutes(db: Database, kek: CryptoKey, send: typeof post = post) {
+  const api = new Hono<AppEnv & { Bindings: { mcp?: boolean } }>();
   api.use("*", async (c, next) => {
-    if (!c.get("isPersonal"))
+    if (!c.get("isPersonal") || !c.get("isAdmin") || c.env.mcp)
       return c.json({ error: "Personal workspace required" }, 403);
     return next();
   });
@@ -61,9 +64,17 @@ export function webhookRoutes(db: Database, kek: CryptoKey) {
         id: webhooks.id,
         host: webhooks.host,
         identityId: webhooks.identityId,
+        email: identities.email,
         createdAt: webhooks.createdAt,
       })
       .from(webhooks)
+      .leftJoin(
+        identities,
+        and(
+          eq(identities.id, webhooks.identityId),
+          eq(identities.workspaceId, webhooks.workspaceId),
+        ),
+      )
       .where(eq(webhooks.workspaceId, c.get("workspaceId")));
     return c.json(
       await Promise.all(
@@ -164,6 +175,45 @@ export function webhookRoutes(db: Database, kek: CryptoKey) {
       201,
     );
   });
+  api.post("/:id/test", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "Invalid webhook" }, 400);
+    const workspaceId = c.get("workspaceId");
+    // Reserve a test in History under a short per-workspace lock. Every replica
+    // sees this reservation before any outbound I/O, including on failed tests.
+    const attempt = await db.transaction(async (tx) => {
+      await tx.select({ id: workspaces.id }).from(workspaces)
+        .where(eq(workspaces.id, workspaceId)).for("update");
+      const [hook] = await tx.select().from(webhooks)
+        .where(and(eq(webhooks.workspaceId, workspaceId), eq(webhooks.id, id.data)));
+      if (!hook) return "missing";
+      const [recent] = await tx.select({ id: activities.id }).from(activities)
+        .where(and(
+          eq(activities.workspaceId, workspaceId),
+          eq(activities.action, "test_webhook"),
+          gt(activities.createdAt, sql`now() - ${testInterval} * interval '1 second'`),
+        )).limit(1);
+      if (recent) return "limited";
+      const [event] = await tx.insert(activities).values({
+        workspaceId, identityId: hook.identityId, action: "test_webhook",
+        success: false, createdAt: sql`clock_timestamp()`,
+      }).returning({ id: activities.id, createdAt: activities.createdAt });
+      return { hook, event };
+    });
+    if (attempt === "missing") return c.json({ error: "Webhook not found" }, 404);
+    if (attempt === "limited") {
+      c.header("Retry-After", String(testInterval));
+      return c.json({ error: "Wait 15 seconds between webhook tests in this workspace." }, 429);
+    }
+    const { hook, event } = attempt;
+    const delivered = await sendEvent(kek, hook, {
+      id: event.id, type: "webhook.test", createdAt: event.createdAt,
+    }, send);
+    if (!delivered)
+      return c.json({ error: "Test failed. Check your HTTPS endpoint and make sure it responds with a 2xx status." }, 502);
+    await db.update(activities).set({ success: true }).where(eq(activities.id, event.id));
+    return c.json({ id: event.id, delivered: true });
+  });
   api.delete("/:id", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "Invalid webhook" }, 400);
@@ -205,7 +255,14 @@ export async function enqueueMail(
 }
 
 async function post(url: URL, body: string, headers: Record<string, string>) {
-  const addresses = await resolve4(url.hostname);
+  // Resolution and the HTTPS request share a single deadline.
+  const signal = AbortSignal.timeout(6000);
+  const addresses = await Promise.race([
+    resolve4(url.hostname),
+    new Promise<string[]>(resolve =>
+      signal.addEventListener("abort", () => resolve([]), { once: true }),
+    ),
+  ]);
   if (!addresses.length || !addresses.every(publicAddress)) return false;
   return new Promise<boolean>((resolve, reject) => {
     const req = request(
@@ -220,7 +277,7 @@ async function post(url: URL, body: string, headers: Record<string, string>) {
           Host: url.hostname,
           "Content-Type": "application/json",
         },
-        signal: AbortSignal.timeout(6000),
+        signal,
       },
       (res) => {
         resolve(
@@ -233,6 +290,36 @@ async function post(url: URL, body: string, headers: Record<string, string>) {
     req.end(body);
   });
 }
+
+type WebhookEvent =
+  | { id: string; type: "webhook.test"; createdAt: Date }
+  | { id: string; type: "message.received"; identityId: string; messageId: string; receivedAt: Date };
+
+async function sendEvent(
+  kek: CryptoKey,
+  hook: typeof webhooks.$inferSelect,
+  event: WebhookEvent,
+  send: typeof post,
+) {
+  try {
+    const { url, secret } = JSON.parse(await decryptValue(kek, hook, "webhook"));
+    const dest = endpoint(url);
+    if (!dest || dest.hostname !== hook.host) return false;
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const body = JSON.stringify(event);
+    const signature = createHmac("sha256", secret)
+      .update(timestamp + "." + body)
+      .digest("hex");
+    return await send(dest, body, {
+      "EachID-Timestamp": timestamp,
+      "EachID-Signature": "sha256=" + signature,
+    });
+  } catch {
+    // Never forward destination URLs, secrets or receiver responses.
+    return false;
+  }
+}
+
 export async function deliverNext(
   db: Database,
   kek: CryptoKey,
@@ -275,32 +362,13 @@ export async function deliverNext(
     )
     .where(eq(webhooks.id, item.webhookId));
   if (!target) return true;
-  let delivered = false;
-  try {
-    const { url, secret } = JSON.parse(
-      await decryptValue(kek, target.hook, "webhook"),
-    );
-    const dest = endpoint(url);
-    if (dest && item.attempts <= 5) {
-      const timestamp = String(Math.floor(Date.now() / 1000));
-      const body = JSON.stringify({
-        id: item.id,
-        type: "message.received",
-        identityId: target.identityId,
-        messageId: item.messageId,
-        receivedAt: target.receivedAt,
-      });
-      const signature = createHmac("sha256", secret)
-        .update(timestamp + "." + body)
-        .digest("hex");
-      delivered = await send(dest, body, {
-        "EachID-Timestamp": timestamp,
-        "EachID-Signature": "sha256=" + signature,
-      });
-    }
-  } catch {
-    /* Failed requests are retried without logging destinations or secrets. */
-  }
+  const delivered = item.attempts <= 5 && await sendEvent(kek, target.hook, {
+    id: item.id,
+    type: "message.received",
+    identityId: target.identityId,
+    messageId: item.messageId,
+    receivedAt: target.receivedAt,
+  }, send);
   const delay = [30, 120, 600, 3600][item.attempts - 1];
   await db
     .update(deliveries)

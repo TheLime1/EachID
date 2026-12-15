@@ -53,9 +53,9 @@ class ClientTests(unittest.TestCase):
         self.server.result = 200, {}
         self.client = EachID("fixture", base_url=self.base)
 
-    def assert_request(self, method, path, body=None, **query):
+    def assert_request(self, http_method, path, body=None, **query):
         request = self.server.calls[-1]
-        self.assertEqual(request[:4], (method, "/v1/" + path, {k: [v] for k, v in query.items()}, body))
+        self.assertEqual(request[:4], (http_method, "/v1/" + path, {k: [v] for k, v in query.items()}, body))
         self.assertEqual(request[4]["Authorization"], "Bearer fixture")
         if body is not None:
             self.assertEqual(request[4]["Content-Type"], "application/json")
@@ -95,6 +95,28 @@ class ClientTests(unittest.TestCase):
         self.assertIsNone(self.client.delete_message(ID))
         self.assert_request("DELETE", "messages/" + ID)
 
+    def test_inventory(self):
+        self.client.list_inventory(page=2, size=5, q="a&b", inbox=ID, status="pending",
+                                   method="sso", service="example.org")
+        self.assert_request("GET", "inventory", page="2", size="5", q="a&b", inbox=ID,
+                            status="pending", method="sso", service="example.org")
+        self.server.result = 201, {"id": KEY, "hasPassword": False}
+        entry = self.client.create_inventory_entry(ID, "example.org", status="pending", method="sso")
+        self.assert_request("POST", "inventory", {
+            "identityId": ID, "service": "example.org", "status": "pending", "method": "sso",
+        })
+        self.assertFalse(entry["hasPassword"])
+        self.server.result = 200, {"id": KEY, "hasPassword": True}
+        self.client.update_inventory_entry(entry["id"], status="active", method="password")
+        self.assert_request("PATCH", "inventory/" + KEY, {"status": "active", "method": "password"})
+        self.server.result = 409, {"error": "Linked login"}
+        with self.assertRaises(EachIDError) as error:
+            self.client.delete_inventory_entry(KEY)
+        self.assertEqual(error.exception.status, 409)
+        self.server.result = 200, {"id": KEY}
+        self.assertEqual(self.client.delete_inventory_entry(KEY), {"id": KEY})
+        self.assert_request("DELETE", "inventory/" + KEY)
+
     def test_password_revision_and_reverification(self):
         self.client.list_vault(service="example.org")
         self.assert_request("GET", "vault", service="example.org", page="1", size="25")
@@ -124,6 +146,17 @@ class ClientTests(unittest.TestCase):
         self.assert_request("POST", "webhooks", {"url": "https://example.org/hooks", "identityId": ID})
         self.client.delete_webhook(ID)
         self.assert_request("DELETE", "webhooks/" + ID)
+
+    def test_webhook_test_has_no_body_or_retry(self):
+        event = {"id": KEY, "delivered": True}
+        self.server.result = 200, event
+        self.assertEqual(self.client.test_webhook(ID), event)
+        self.assert_request("POST", f"webhooks/{ID}/test")
+        self.server.result = 429, {"error": "Rate limited"}
+        with self.assertRaises(EachIDError) as error:
+            self.client.test_webhook(ID)
+        self.assertEqual(error.exception.status, 429)
+        self.assertEqual(len(self.server.calls), 2)
 
     def test_cloud(self):
         self.client.request_browser_task(ID, mode="cloud", task="benchmark", idempotency_key=KEY)
@@ -157,6 +190,12 @@ class ClientTests(unittest.TestCase):
                 EachID("fixture", base_url=origin)
         with self.assertRaises(ValueError):
             self.client.read_message("../vault")
+        with self.assertRaises(ValueError):
+            self.client.list_inventory(inbox="invalid")
+        with self.assertRaises(ValueError):
+            self.client.delete_inventory_entry("../vault")
+        with self.assertRaises(ValueError):
+            self.client.test_webhook("../vault")
         with self.assertRaises(ValueError):
             EachID("bad\r\nvalue", base_url=self.base).list_domains()
         self.assertFalse(self.server.calls)

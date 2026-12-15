@@ -1,7 +1,7 @@
 import { CloudNav, CloudDashboard, BillingDashboard } from "../components/cloud-dashboard";
 import { PasswordReview } from "../components/password-review";
 import { ActivityHistory, RenameInbox } from "../components/history";
-import { Cloud, History } from "lucide-react";
+import { AccountInventory } from "../components/inventory";
 import { Toaster, toast } from "sonner";
 import { TaskReview, InboxSettings } from "../components/task-review";
 import { Pager, SearchBox, usePage } from "../components/collections";
@@ -31,6 +31,8 @@ import {
   BookOpen,
   ChevronRight,
   CircleAlert,
+  Cloud,
+  History,
   X,
   SlidersHorizontal,
   Globe2,
@@ -39,9 +41,10 @@ import {
   LayoutDashboard,
   LayoutGrid,
   List,
+  ListChecks,
+  Mailbox,
   LoaderCircle,
   Plus,
-  Bot,
 } from "lucide-react";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
 
@@ -67,12 +70,17 @@ import workspaceCss from "../workspace.css?url";
 const sections = {
   Overview: LayoutDashboard,
   Messages: Inbox,
-  Agents: Bot,
+  Agents: Mailbox,
+  Inventory: ListChecks,
   Domains: Globe2,
   Vault: KeyRound,
-  Cloud, History,
+  Cloud,
+  History,
 };
 type Section = keyof typeof sections;
+function sectionTitle(view: Section) {
+  return view === "Messages" ? "Inbox" : view === "Agents" ? "Mailboxes" : view;
+}
 type WorkspaceSearch = {
   view: Section;
   inbox?: string;
@@ -102,10 +110,10 @@ export const Route = createFileRoute("/workspace")({
   }),
   validateSearch: (s): WorkspaceSearch => {
     const search: WorkspaceSearch = {
-      view: isSection(s.view) ? s.view : "Messages",
+      view: s.view === "Mailboxes" ? "Agents" : isSection(s.view) ? s.view : "Messages",
     };
     if (
-      s.view === "Agents" &&
+      search.view === "Agents" &&
       typeof s.domain === "string" &&
       s.domain.length <= 253 &&
       /^[a-z0-9.-]+$/i.test(s.domain)
@@ -115,10 +123,10 @@ export const Route = createFileRoute("/workspace")({
     if (s.view === "Messages" && typeof s.inbox === "string" && s.inbox) {
       search.inbox = s.inbox;
     }
-    if (s.view === "Agents" && s.forwarding === "setup") {
+    if (search.view === "Agents" && s.forwarding === "setup") {
       search.forwarding = "setup";
       delete search.domain;
-    } else if (s.view === "Agents" && s.create === "new") search.create = "new";
+    } else if (search.view === "Agents" && s.create === "new") search.create = "new";
     if (s.view === "Overview" && s.plan === "cloud") search.plan = "cloud";
     if (
       s.view === "Overview" &&
@@ -135,14 +143,14 @@ export const Route = createFileRoute("/workspace")({
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 
 const sectionDescriptions = {
-  Overview: "See your agents, domains and latest mail at a glance.",
-  Agents: "You can change a display name. Each inbox and its email address are permanent.",
+  Overview: "See your mailboxes, domains and latest mail at a glance.",
+  Agents: "You can edit a mailbox’s display name. The mailbox and its email address are permanent.",
   Domains:
     "Use your GitHub prefix on eachid.email or connect your own domains.",
   Vault: "Save one login per service for each mailbox.",
 };
 const collectionTitles = {
-  Agents: "Agent inboxes",
+  Agents: "Mailbox directory",
   Domains: "Your domains",
   Vault: "Saved accounts",
 };
@@ -300,7 +308,7 @@ function WorkspaceLayout() {
                 aria-current={name === view ? "page" : undefined}
               >
                 <Icon size={16} />
-                {name === "Messages" ? "Inbox" : name}
+                {sectionTitle(name)}
               </Link>
             );
           })}
@@ -327,7 +335,7 @@ function WorkspaceLayout() {
         <header className="ws-bar">
           <span className="ws-breadcrumb">
             Workspace <ChevronRight size={13} />{" "}
-            <b>{view === "Messages" ? "Inbox" : view}</b>
+            <b>{sectionTitle(view)}</b>
           </span>
           <CloudNav />
           <AgentSetup />
@@ -351,7 +359,13 @@ function WorkspaceLayout() {
         {plan === "cloud" && <BillingDashboard />}
         {passwordChange && <PasswordReview key={passwordChange} id={passwordChange} />}
         {task && <TaskReview key={task} id={task} />}
-        {view === "Cloud" ? <CloudDashboard /> : view === "History" ? <ActivityHistory /> : view === "Messages" ? (
+        {view === "Inventory" ? (
+          <AccountInventory />
+        ) : view === "Cloud" ? (
+          <CloudDashboard />
+        ) : view === "History" ? (
+          <ActivityHistory />
+        ) : view === "Messages" ? (
           <WorkspaceInbox
             api={api}
             getToken={getToken}
@@ -420,7 +434,7 @@ function Panel({
   prefix,
   hideSpam,
 }: {
-  view: Exclude<Section, "Messages" | "Cloud" | "History">;
+  view: Exclude<Section, "Messages" | "Cloud" | "History" | "Inventory">;
   prefix: UseQueryResult<{ prefix: string | null }>;
   hideSpam: boolean;
 }) {
@@ -462,6 +476,7 @@ function Panel({
     return client.invalidateQueries({
       predicate: ({ queryKey: [resource, params] }) =>
         resource === "vault" ||
+        resource === "inventory" ||
         (resource === "identities" &&
           typeof params === "object" &&
           params !== null &&
@@ -489,14 +504,14 @@ function Panel({
   return (
     <main className={view === "Domains" ? "ws-panel ws-domains" : "ws-panel"}>
       <header className="ws-page-heading">
-        <h1>{view}</h1>
+        <h1>{sectionTitle(view)}</h1>
         {view === "Overview" && (
           <Link
             className="primary"
             to="/workspace"
             search={{ view: "Agents", create: "new" }}
           >
-            <Plus size={16} /> New agent
+            <Plus size={16} /> New mailbox
           </Link>
         )}
         {(view === "Agents" || view === "Vault") && (
@@ -511,8 +526,8 @@ function Panel({
             {view === "Agents" && (
               <button
                 className="secondary"
-                aria-label="Inbox defaults"
-                title="Inbox defaults"
+                aria-label="Mailbox defaults"
+                title="Mailbox defaults"
                 onClick={() => setModal("settings")}
               >
                 <SlidersHorizontal size={16} />
@@ -520,7 +535,7 @@ function Panel({
             )}
             <button className="primary" onClick={() => setModal("create")}>
               <Plus size={16} />
-              {view === "Agents" ? "New agent" : "New login"}
+              {view === "Agents" ? "New mailbox" : "New login"}
             </button>
           </div>
         )}
@@ -637,7 +652,7 @@ function Panel({
                   <SearchBox
                     list={list}
                     label={
-                      view === "Agents" ? "Search agents" : "Search accounts"
+                      view === "Agents" ? "Search mailboxes" : "Search accounts"
                     }
                     placeholder={
                       view === "Agents"
@@ -659,7 +674,7 @@ function Panel({
                         : "No " +
                           (view === "Vault"
                             ? "saved accounts"
-                            : view.toLowerCase()) +
+                            : sectionTitle(view).toLowerCase()) +
                           " yet."}
                   </p>
                 </div>
@@ -686,7 +701,7 @@ function Panel({
                       <DirectoryTag agent={i} />
                       <p className="ws-address">{i.email}</p>
                       {i.agent && i.agent !== i.name && (
-                        <p>Agent label · {i.agent}</p>
+                        <p>Additional label · {i.agent}</p>
                       )}
                       <Link
                         className="ws-link"
@@ -739,9 +754,9 @@ function EditorFrame({
       <Dialog.Content className="editor-dialog" aria-describedby={undefined}>
         <Dialog.Title className="sr-only">
           {settings
-            ? "Inbox defaults"
+            ? "Mailbox defaults"
             : view === "Agents"
-              ? "New agent"
+              ? "New mailbox"
               : "New login"}
         </Dialog.Title>
         <Dialog.Close className="mail-icon" aria-label="Close editor">
@@ -770,9 +785,9 @@ function DirectoryTag({ agent }: { agent: Identity }) {
         "PATCH",
         change,
       );
-      toast.success("Agent updated");
+      toast.success("Mailbox updated");
       await Promise.all(
-        ["identities", "messages", "vault"].map((key) =>
+        ["identities", "messages", "vault", "inventory"].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -787,7 +802,7 @@ function DirectoryTag({ agent }: { agent: Identity }) {
       <div className="ws-record-heading">
         <AgentTag agent={agent} />
         {saving ? (
-          <LoaderCircle size={16} aria-label="Saving agent" />
+          <LoaderCircle size={16} aria-label="Saving mailbox" />
         ) : (
           <div className="agent-tools">
             {agent.isForwarding ? (

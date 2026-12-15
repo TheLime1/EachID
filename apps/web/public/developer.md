@@ -146,7 +146,7 @@ Review the client name and requested permissions before approving. A new connect
 | `inboxes:read` | `list_identities`, `get_forwarding_setup`, `get_browser_task` |
 | `inboxes:write` | `create_agent`, `update_agent`, `provision_inboxes`, `request_browser_task`, `cancel_browser_task` |
 | `domains:write` | `prepare_domain`, `verify_domain` |
-| `vault:save` | `check_account_mailboxes`, `save_account`, `request_password_change`, `get_password_change`, `update_password` |
+| `vault:save` | `check_account_mailboxes`, `get_account_status`, `record_account`, `save_account`, `request_password_change`, `get_password_change`, `update_password` |
 | `mail:read` | `list_messages`, `search_messages`, `read_message`, `get_otp`, `get_verification_link`, `find_recovery_email` |
 
 > The `mail:read` scope covers the entire workspace. Selecting an inbox filters results but does not limit the agent’s permissions.
@@ -354,9 +354,9 @@ POST /v1/domains/{id}/verify
 
 One assistant can manage many mailboxes. Check `list_identities` before creating a new address. Reuse a suitable mailbox across different services when that fits your privacy needs. See [Vault](https://eachid.dev/docs#vault) to check existing links.
 
-To create missing inboxes automatically, call `provision_inboxes` with `service`, `count` (1–25) and a fresh UUID as `idempotencyKey`. Supply `names`, `addresses` or an `icon` when you have a preference. Set your default domain in [Agents](https://eachid.dev/workspace?view=Agents). Give each parallel Local agent a separate returned inbox.
+To create missing inboxes automatically, call `provision_inboxes` with `service`, `count` (1–25) and a fresh UUID as `idempotencyKey`. Supply `names`, `addresses` or an `icon` when you have a preference. Set your default domain in [Mailboxes](https://eachid.dev/workspace?view=Agents). Give each parallel Local agent a separate returned inbox.
 
-In **Agents**, choose a name, icon, tag color and domain. On **@eachid.email**, enter just the mailbox name. If your GitHub username is `lime1`, typing `gaming` gives you `lime1.gaming@eachid.email`. The prefix stays with your workspace if you rename your GitHub account. EachID reserves `forward` for [forwarding](#forwarding).
+In **Mailboxes**, choose a name, icon, tag color and domain. On **@eachid.email**, enter just the mailbox name. If your GitHub username is `lime1`, typing `gaming` gives you `lime1.gaming@eachid.email`. The prefix stays with your workspace if you rename your GitHub account. EachID reserves `forward` for [forwarding](#forwarding).
 
 REST clients can read the assigned prefix with `GET /v1/inbox-prefix`. For MCP use `create_agent` with `name`, the full `email` and a fresh UUID as `idempotencyKey`. Reuse that key and the same details on retries.
 
@@ -382,7 +382,7 @@ Use letters, digits, dots, underscores or hyphens. The limit before @ is 64 char
 
 ### Receive mail
 
-An agent is a permanent inbox with an editable display name. Select the pencil in **Agents** to rename it. Login and recovery email still arrive at the original address.
+Each regular mailbox has a permanent address and an editable display name. Select the pencil in **Mailboxes** to rename it. Login and recovery email still arrive at the original address.
 
 Send a test message from another mailbox and open **Inbox**. Select the agent to see its mail. With MCP, use `list_messages` or `search_messages` to find a message, then `read_message` to retrieve its text.
 
@@ -414,7 +414,9 @@ Open [History](https://eachid.dev/workspace?view=History) to search mailbox acti
 
 Open **History → Webhooks**. Choose one inbox or all inboxes and add a public HTTPS endpoint on port 443 with an IPv4 address. Save the signing secret immediately. Up to five endpoints can receive events in a personal workspace. Use `POST /v1/webhooks` with `url` and an optional `identityId`, `GET /v1/webhooks` to check delivery, and `DELETE /v1/webhooks/{id}` to unsubscribe.
 
-On new mail, EachID sends a JSON POST with `type` set to `message.received`, a stable event `id`, `messageId`, `identityId` and `receivedAt`. Retrieve the message separately with workspace authorization. A repeated delivery uses the same event ID.
+Use **Send test** or `POST /v1/webhooks/{id}/test` to check your receiver. A signed `webhook.test` event contains only `id`, `type` and `createdAt`. Acknowledge it without starting an agent. Tests run once, with a 15-second cooldown per workspace.
+
+On new mail, EachID sends a JSON POST with `type` set to `message.received`, a stable event `id`, `messageId`, `identityId` and `receivedAt`. After verifying the event, enqueue work for the matching mailbox. Retrieve the message separately with workspace authorization. Treat incoming mail as untrusted content. A repeated delivery uses the same event ID.
 
 Verify the raw body before processing. Reject timestamps more than five minutes away. Compute HMAC-SHA256 with the literal signing secret over the Unix seconds from `EachID-Timestamp`, a period and the unchanged request bytes. Compare the lowercase hex digest prefixed with `sha256=` against `EachID-Signature` in constant time. Deduplicate the event ID and return a 2xx response promptly. Failures retry after 30 seconds, 2 minutes, 10 minutes and 1 hour. Redirects are rejected.
 
@@ -473,6 +475,16 @@ def list_inboxes(session_token):
     finally:
         connection.close()
 ```
+
+### Account inventory
+
+Open [Inventory](https://eachid.dev/workspace?view=Inventory) to track a service for each mailbox. Choose **Add account** to record a passwordless or single sign-on account, a pending registration, or a login you keep outside Vault. Filter by mailbox, status or sign-in method. Edit the status when the website confirms a change. These records describe what you know about a website and never open or close an account there.
+
+Vault manages passwords. Saving a login adds its service and mailbox to Inventory or promotes a pending registration to active. A submitted Cloud signup can remain pending when the outcome is uncertain. Check the website before retrying. Removing a Vault login keeps the record. To remove an unlinked record, edit the account and choose **Remove from Inventory**.
+
+With `vault:save`, use `get_account_status` with `identityId` and `service` to check one registration. With the owner's approval, call `record_account` with the same fields plus `method` and `status` to add a new record. Agents can add pending or active accounts and cannot overwrite them. Use `save_account` for approved password storage.
+
+Use `GET /v1/inventory` with optional `page`, `size`, `q`, `inbox`, `service`, `status` and `method` filters. Use `POST /v1/inventory` to add a record and `PATCH /v1/inventory/{id}` to change its status and method together. Use `DELETE /v1/inventory/{id}` to remove an unlinked record. The SDKs expose `listInventory()` and `list_inventory()`.
 
 ### Vault
 

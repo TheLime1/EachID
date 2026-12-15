@@ -1,12 +1,13 @@
 {
-  "version": "1.2.0",
-  "summary": "Owner-approved password changes and recovery, permanent mailboxes, forwarding and Cloud tasks that close on failure.",
+  "version": "1.3.0",
+  "summary": "Check and record account status, manage permanent mailboxes and verify signed mail events.",
   "skills": [
     {
       "name": "eachid",
       "topic": "skill",
-      "digest": "sha256:f58c8c0faaa17f1183702745d3db8fb1d050b19b8f6271cac13fa964de1c36df",
+      "digest": "sha256:02b91108e271bce5fa29e58915f1aa56038e862c1f3d3d0464659b17639aa75c",
       "previous": [
+        "sha256:f58c8c0faaa17f1183702745d3db8fb1d050b19b8f6271cac13fa964de1c36df",
         "sha256:ca74d100199f56a905c41190337beeb0d75b98226a1fd678eb264115736a6494",
         "sha256:d7547762ea3b40a2846a255e0b4f2dcc9ff3263e56b1cbdcc31913ca74b33619",
         "sha256:bad41936dbf9dbc6c52d04c7010250b9e6729d34dfc02eddce76aeae3218e86a",
@@ -19,8 +20,9 @@
     {
       "name": "eachid-accounts",
       "topic": "accounts",
-      "digest": "sha256:63df116a785dd95d5002674f620b0c33a170533790d79097d09532aaf356bb3e",
+      "digest": "sha256:cc8ee4396ef0f5d0327074718ecb1278529cdd5dd228af09b46a1c5e523db196",
       "previous": [
+        "sha256:63df116a785dd95d5002674f620b0c33a170533790d79097d09532aaf356bb3e",
         "sha256:f8471b27a709e565a3f3d8d8105d583d8a402b5b773d54805dac4a5bcdd1eca8",
         "sha256:f903dc9b591a993dc789206b82b2716ed3e6045f5ea8a065b1e624057c4a7b8f",
         "sha256:91204056f5c3e869b97b9bf6026649845b69f1230f886acf4bd8f318d0129adb",

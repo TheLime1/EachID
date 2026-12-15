@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, Globe2, Inbox, Mail } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Globe2, Mailbox, Mail } from "lucide-react";
 import type { InboxColor, InboxIcon } from "@eachid/contracts";
 import { AgentTag } from "./agent-tag";
 
@@ -40,9 +40,9 @@ export function WorkspaceOverview({
   const metrics = [
     {
       view: "Agents",
-      label: "Agent inboxes",
+      label: "Mailboxes",
       count: agentCount,
-      Icon: Inbox,
+      Icon: Mailbox,
     },
     { view: "Domains", label: "Domains", count: domainCount, Icon: Globe2 },
     {
@@ -84,7 +84,7 @@ export function WorkspaceOverview({
         {messages.length === 0 ? (
           <div className="ws-empty">
             <Mail size={24} />
-            <p>Messages appear here when your agents receive mail.</p>
+            <p>Incoming messages from your mailboxes will appear here.</p>
           </div>
         ) : (
           <ul className="ws-mail-list">

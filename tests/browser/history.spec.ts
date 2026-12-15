@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
-test("rename keeps the address, History finds MCP events and webhooks can target one or all inboxes", async ({ page }) => {
+test("rename keeps the address, History finds MCP events and webhooks can target one or all mailboxes", async ({ page }) => {
   const origin = "http://127.0.0.1:3000";
   const bundle = execFileSync("bun", ["tests/fixtures/workspace-bundle.ts"], {
     maxBuffer: 8 * 1024 * 1024,
@@ -17,9 +17,11 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   const events = [
     { id: "e1", action: "get_otp", success: true, email, clientId: "https://example.test/mcp/client.json", createdAt: new Date().toISOString() },
     { id: "e2", action: "update_agent", success: true, email, clientId: null, createdAt: new Date().toISOString() },
+    { id: "e4", action: "create_agent", success: true, email, clientId: null, createdAt: new Date().toISOString() },
     { id: "e3", action: "save_account", success: false, email, clientId: "demo", createdAt: new Date().toISOString() },
   ];
-  const hooks: Array<{ id: string; host: string; identityId?: string; last: null }> = [];
+  const hooks: Array<{ id: string; host: string; identityId?: string; email: string | null; last: null }> = [];
+  const tests: string[] = [];
   const changes: object[] = [];
   const creates: object[] = [];
   const secret = "one-time-fixture-" + "s".repeat(34);
@@ -55,9 +57,19 @@ test("rename keeps the address, History finds MCP events and webhooks can target
       expect(req.method()).toBe("POST");
       const data = req.postDataJSON();
       creates.push(data);
-      const hook = { id: "hook-" + creates.length, host: new URL(data.url).hostname, identityId: data.identityId, last: null };
+      const hook = {
+        id: "hook-" + creates.length, host: new URL(data.url).hostname,
+        identityId: data.identityId, email: data.identityId ? email : null, last: null,
+      };
       hooks.push(hook);
       return json({ ...hook, secret });
+    }
+    if (/^\/v1\/webhooks\/hook-\d+\/test$/.test(path)) {
+      expect(req.method()).toBe("POST");
+      expect(req.postData()).toBeNull();
+      tests.push(path);
+      if (tests.length === 1) return json({ id: "delivery-1", delivered: true });
+      return route.fulfill({ status: 429, json: { error: "Wait 15 seconds between webhook tests in this workspace." } });
     }
     if (path === "/v1/webhooks/hook-1") {
       expect(req.method()).toBe("DELETE");
@@ -73,8 +85,9 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(origin + "/workspace?view=Agents");
   await page.getByRole("button", { name: "Rename Research" }).click();
-  const dialog = page.getByRole("dialog", { name: "Rename display name" });
+  const dialog = page.getByRole("dialog", { name: "Edit mailbox display name" });
   await expect(dialog).toContainText(email);
+  await expect(dialog).toContainText("is permanent");
   await expect(dialog.locator("input")).toHaveCount(1);
   await expect(dialog.locator("input")).toHaveAttribute("name", "name");
   await expect(dialog).toBeInViewport({ ratio: 0.99 });
@@ -90,8 +103,10 @@ test("rename keeps the address, History finds MCP events and webhooks can target
 
   await page.getByRole("link", { name: "History", exact: true }).click();
   const list = page.locator("article.history-line");
-  await expect(list).toHaveCount(3);
+  await expect(list).toHaveCount(4);
   await expect(list.first()).toContainText("MCP / https://example.test/mcp/client.json");
+  await expect(list.nth(1)).toContainText("Update mailbox");
+  await expect(list.nth(2)).toContainText("Create mailbox");
   await expect(list.last()).toContainText("Failed");
   const search = page.getByRole("searchbox", { name: "Search history" });
   await search.fill("otp");
@@ -100,14 +115,14 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await search.fill("missing");
   await expect(page.getByText("No matching activity.")).toBeVisible();
   await search.fill("");
-  await expect(list).toHaveCount(3);
+  await expect(list).toHaveCount(4);
   await fits();
 
   await page.getByRole("button", { name: "Webhooks" }).click();
   const endpoint = page.getByLabel("Endpoint");
   const url = "https://notify.example.test/mail";
   await endpoint.fill(url);
-  await page.getByRole("button", { name: "Webhook inbox" }).click();
+  await page.getByRole("button", { name: "Webhook mailbox" }).click();
   await page.getByRole("button", { name: /Research lab.*research\.workspace/ }).click();
   await page.getByRole("button", { name: "Add webhook" }).click();
   await expect(page.getByText(secret)).toBeVisible();
@@ -115,6 +130,12 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   expect(creates).toEqual([{ url, identityId: id }]);
   await page.getByRole("button", { name: "I saved it" }).click();
   await expect(page.getByText(secret)).toHaveCount(0);
+  const destination = page.locator("div.history-line").filter({ hasText: "notify.example.test" });
+  await expect(destination).toContainText(email);
+  await destination.getByRole("button", { name: "Send test" }).click();
+  await expect(destination.getByRole("status")).toContainText("Test delivered");
+  await expect(destination).toContainText("Waiting for mail");
+  await fits();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(hooks).toHaveLength(1);
@@ -123,12 +144,16 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await page.getByRole("button", { name: "Confirm removal" }).click();
   await expect(page.getByText("notify.example.test")).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 860 });
-  await expect(page.getByRole("button", { name: "Webhook inbox" })).toContainText("All inboxes");
+  await expect(page.getByRole("button", { name: "Webhook mailbox" })).toContainText("All mailboxes");
   await endpoint.fill(url);
   await page.getByRole("button", { name: "Add webhook" }).click();
   await expect(page.getByText(secret)).toBeVisible();
   expect(creates).toEqual([{ url, identityId: id }, { url }]);
   await page.getByRole("button", { name: "I saved it" }).click();
-  await expect(page.getByText("All inboxes · Waiting for mail")).toBeVisible();
+  await expect(page.getByText("All mailboxes · Waiting for mail")).toBeVisible();
+  await destination.getByRole("button", { name: "Send test" }).click();
+  await expect(destination.getByRole("alert")).toContainText("Wait 15 seconds");
+  await expect(destination.getByRole("status")).toHaveCount(0);
+  expect(tests).toEqual(["/v1/webhooks/hook-1/test", "/v1/webhooks/hook-2/test"]);
   await fits();
 });

@@ -116,7 +116,7 @@ export function InboxSettings() {
     return prefs.error ? <p role="alert">{prefs.error.message}</p> : null;
   return (
     <section className="ws-card inbox-settings">
-      <h2>Inbox defaults</h2>
+      <h2>Mailbox defaults</h2>
       <form
         className="workspace-form"
         onSubmit={async (e) => {
@@ -137,7 +137,7 @@ export function InboxSettings() {
             );
             await prefs.refetch();
             setError("");
-            toast.success("Inbox preferences saved");
+            toast.success("Mailbox preferences saved");
           } catch (err) {
             setError(
               err instanceof Error ? err.message : "Could not save defaults.",
@@ -168,7 +168,7 @@ export function InboxSettings() {
             name="automatic"
             defaultChecked={pref.automatic}
           />
-          Automatically number new inboxes
+          Automatically number new mailboxes
         </label>
         <button className="secondary" disabled={saving}>
           Save preferences

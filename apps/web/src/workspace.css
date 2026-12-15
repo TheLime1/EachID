@@ -585,7 +585,7 @@ body:has(.account-backdrop) {
     inset: auto 0 0;
     z-index: 4;
     height: var(--workspace-nav-height);
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     gap: 2px;
     padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px));
     background: #101113;
@@ -796,4 +796,11 @@ body:has(.account-backdrop) {
 @media(max-width:379px){
   .ws-domains .domain-controls .secondary {font-size:12px;padding-inline:6px;gap:4px}
   .ws-domains .domain-controls a.secondary svg {display:none}
+}
+
+@media (max-width: 479px) {
+  html:has(.ws-shell) { --workspace-nav-height: calc(104px + env(safe-area-inset-bottom, 0px)) }
+  .ws-sidebar nav { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .ws-sidebar nav a { gap: 3px; font-size: 10px }
+  .ws-sidebar nav svg { width: 17px; height: 17px }
 }

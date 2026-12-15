@@ -3,7 +3,7 @@
   "info": {
     "title": "EachID workspace API",
     "version": "0.3.0",
-    "description": "Manage permanent agent inboxes, incoming mail, verified domains and saved logins. Review activity, subscribe to mail events and track Cloud tasks and usage. Independent agent profiles have no workspace access."
+    "description": "Manage permanent inboxes, incoming mail, verified domains, account records and saved logins. Review activity, subscribe to mail events and track Cloud tasks and usage. Independent agent profiles have no workspace access."
   },
   "servers": [
     {
@@ -746,6 +746,14 @@
               "nextAt",
               "createdAt"
             ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "description": "Scoped inbox address, or null for all inboxes."
           }
         },
         "required": [
@@ -753,7 +761,8 @@
           "host",
           "identityId",
           "createdAt",
-          "last"
+          "last",
+          "email"
         ]
       },
       "MailEvent": {
@@ -1180,6 +1189,82 @@
           "automatic",
           "prefix"
         ]
+      },
+      "InventoryStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "active",
+          "suspended",
+          "closed"
+        ]
+      },
+      "InventoryMethod": {
+        "type": "string",
+        "enum": [
+          "password",
+          "passwordless",
+          "sso",
+          "unknown"
+        ]
+      },
+      "InventoryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "identityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string",
+            "description": "Inbox display name."
+          },
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Service name or website. Website addresses are normalized to the hostname."
+          },
+          "status": {
+            "$ref": "#/components/schemas/InventoryStatus"
+          },
+          "method": {
+            "$ref": "#/components/schemas/InventoryMethod"
+          },
+          "hasPassword": {
+            "type": "boolean",
+            "description": "True when a Vault login is linked to this inbox and service."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "identityId",
+          "email",
+          "name",
+          "service",
+          "status",
+          "method",
+          "hasPassword",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
       }
     },
     "responses": {
@@ -4483,6 +4568,454 @@
           }
         }
       }
+    },
+    "/v1/inventory": {
+      "get": {
+        "operationId": "listInventory",
+        "tags": [
+          "Inventory"
+        ],
+        "summary": "Find accounts and check whether each has a saved login",
+        "description": "Returns the most recently updated entries first. Filters can be combined. The total counts all matching entries.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            },
+            "description": "Page number, starting at 1."
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "description": "Entries per page."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 254
+            },
+            "description": "Search service names, inbox names and email addresses without regard to case."
+          },
+          {
+            "name": "inbox",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Limit results to one inbox."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InventoryStatus"
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InventoryMethod"
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "description": "Match this exact normalized service.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "Service name or website. Website addresses are normalized to the hostname."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching account records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InventoryEntry"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid inventory filters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createInventoryEntry",
+        "tags": [
+          "Inventory"
+        ],
+        "summary": "Record an account for an inbox and service",
+        "description": "Tracks an account without signing up on the service or saving a password. Each inbox can have one entry per normalized service.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "identityId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "service": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "description": "Service name or website. Website addresses are normalized to the hostname."
+                  },
+                  "status": {
+                    "$ref": "#/components/schemas/InventoryStatus"
+                  },
+                  "method": {
+                    "$ref": "#/components/schemas/InventoryMethod"
+                  }
+                },
+                "required": [
+                  "identityId",
+                  "service",
+                  "status",
+                  "method"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Inbox unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This inbox already has a record for this service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
+          }
+        }
+      }
+    },
+    "/v1/inventory/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateInventoryEntry",
+        "tags": [
+          "Inventory"
+        ],
+        "summary": "Update account status and sign-in method",
+        "description": "Send both fields. This changes only the inventory record. The external account, inbox address and saved login stay unchanged.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "$ref": "#/components/schemas/InventoryStatus"
+                  },
+                  "method": {
+                    "$ref": "#/components/schemas/InventoryMethod"
+                  }
+                },
+                "required": [
+                  "status",
+                  "method"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No matching inventory entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteInventoryEntry",
+        "tags": [
+          "Inventory"
+        ],
+        "summary": "Remove a record with no linked Vault login",
+        "description": "The inbox and the account on the external service stay intact.",
+        "responses": {
+          "200": {
+            "description": "Removed inventory entry ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "No matching inventory entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A saved Vault login is linked to this account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
+          }
+        }
+      }
+    },
+    "/v1/webhooks/{id}/test": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "testWebhook",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Send one signed test event",
+        "description": "Requires the workspace owner's session. The destination receives a webhook.test event without mailbox data. EachID sends it once and returns the event ID when the destination responds with a 2xx status. Each workspace may send one test every 15 seconds.",
+        "responses": {
+          "200": {
+            "description": "Test event delivered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "delivered": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "delivered"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidSession"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Webhook unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Wait before sending another test in this workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait.",
+                "schema": {
+                  "type": "integer",
+                  "const": 15
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServiceError"
+          },
+          "502": {
+            "description": "The signed test event could not be delivered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -4525,6 +5058,10 @@
     {
       "name": "Billing",
       "description": "Check your Cloud subscription and calendar-month usage. Manage renewal through Whop."
+    },
+    {
+      "name": "Inventory",
+      "description": "Workspace administrators can track accounts by inbox and service, including passwordless and single sign-on accounts. Inventory contains account metadata only."
     }
   ],
   "webhooks": {
@@ -4571,6 +5108,73 @@
         "responses": {
           "2XX": {
             "description": "Event accepted."
+          }
+        }
+      }
+    },
+    "webhookTest": {
+      "post": {
+        "operationId": "receiveWebhookTest",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Receive a signed webhook test",
+        "security": [],
+        "description": "Verify the signature and timestamp exactly as for message.received. Return a 2xx response promptly. EachID does not retry test deliveries.",
+        "parameters": [
+          {
+            "name": "EachID-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Unix time in seconds."
+          },
+          {
+            "name": "EachID-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^sha256=[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "type": {
+                    "type": "string",
+                    "const": "webhook.test"
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "type",
+                  "createdAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Test accepted."
           }
         }
       }

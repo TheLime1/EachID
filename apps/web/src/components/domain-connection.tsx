@@ -14,7 +14,7 @@ import {
   Cloud,
   Copy,
   Globe2,
-  Inbox,
+  Mailbox,
   LoaderCircle,
   LockKeyhole,
   RefreshCw,
@@ -41,7 +41,7 @@ export function IncludedDomain({ prefix, mailboxCount }: { prefix: string; mailb
         </div>
         <div className="domain-controls">
           <Link className="secondary" to="/workspace" search={{ view: "Agents", domain: sharedDomain }}>
-            <Inbox size={15} /> Create inbox
+            <Mailbox size={15} /> Create mailbox
           </Link>
         </div>
       </div>
@@ -257,7 +257,7 @@ export function DomainConnection({
           await workspaceRequest(api, getToken, path, "DELETE");
         }
         client.removeQueries({ queryKey: ["domain-setup", domain.id] });
-        toast.success(inUse ? "Domain disconnected. Existing inboxes are preserved." : "Domain removed");
+        toast.success(inUse ? "Domain disconnected. Existing mailboxes are preserved." : "Domain removed");
       } else if (mode === "cloudflare") {
         const { url, state, proof } = await request<Approval & { url: string }>(
           "/cloudflare/start",
@@ -319,7 +319,7 @@ export function DomainConnection({
         const updated = await request<Domain>("/verify");
         await client.invalidateQueries({ queryKey: ["domain-setup", domain.id] });
         setNotice(updated.routingVerifiedAt
-          ? "Mail routing verified. All inboxes on this domain share this setup."
+          ? "Mail routing verified. All mailboxes on this domain share this setup."
           : "Ownership verified. Check the mail records and allow time for DNS updates.");
         if (!updated.routingVerifiedAt) setOpen(true);
       }
@@ -413,7 +413,7 @@ export function DomainConnection({
               to="/workspace"
               search={{ view: "Agents", domain: domain.name }}
             >
-              <Inbox size={15} /> Create inbox
+              <Mailbox size={15} /> Create mailbox
             </Link>
           )}
           <button
@@ -443,7 +443,7 @@ export function DomainConnection({
               <div className="ws-card">
                 <Dialog.Title>{inUse ? "Disconnect" : "Remove"} {domain.name}?</Dialog.Title>
                 <Dialog.Description>
-                  {inUse && "Incoming mail and recovery emails will stop. Your inboxes, messages and saved logins will stay in this workspace. "}
+                  {inUse && "Incoming mail and recovery emails will stop. Your mailboxes, messages and saved logins will stay in this workspace. "}
                   Your DNS records will stay unchanged. To reconnect, add the domain again and publish both new TXT records.
                 </Dialog.Description>
                 <form className="workspace-form" onSubmit={(event) => {
@@ -481,7 +481,7 @@ export function DomainConnection({
                 </div>
                 <p>
                   Forward Email handles all incoming mail for <strong>{domain.name}</strong>.
-                  {" "}One setup covers every inbox you create here.
+                  {" "}One setup covers every mailbox you create here.
                   {!ready && " Use a separate subdomain to keep your existing email service."}
                 </p>
                 {conflict && <p className="dns-routing-info" role="alert">

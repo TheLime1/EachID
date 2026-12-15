@@ -57,6 +57,7 @@ const publicErrors = new Set([
   "Invalid inbox filters",
   "Identity not found",
   "This mailbox already has an account for this service",
+  "This account is already in Inventory",
   "Invalid service name or website",
   "No matching Vault login",
   "Password request unavailable",
@@ -144,6 +145,18 @@ export async function callWorkspaceTool(
           "vault?service=" + encodeURIComponent(service.key),
         );
         return { linkedMailboxIds: rows.map((row) => row.identityId) };
+      }
+      case "get_account_status":
+      case "record_account": {
+        type Summary = { method: string; status: string; hasPassword: boolean };
+        const args = parse(mcpTools[name].schema,input);
+        const row = name === "record_account"
+          ? await request<Summary>("inventory","POST",args)
+          : (await request<{items:Summary[]}>("inventory?" + new URLSearchParams({
+              inbox:args.identityId, service:args.service, size:"1",
+            }))).items[0];
+        return row ? { tracked:true, method:row.method, status:row.status, hasPassword:row.hasPassword }
+          : { tracked:false };
       }
       case "save_account": {
         const args = parse(mcpTools[name].schema, input);

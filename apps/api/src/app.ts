@@ -1,5 +1,6 @@
 import { historyRoutes, recordActivity } from "./history";
 import { enqueueMail, webhookRoutes } from "./webhooks";
+import { inventoryRoutes } from "./inventory";
 import { allocate, preferences } from "./provision";
 import { forwardingRoutes } from "./forwarding";
 import { reverificationError } from "@clerk/backend/internal";
@@ -294,6 +295,7 @@ export function createApp({
     await recordActivity(db, c, c.env.clientId, c.env.tool).catch(() => console.error("Activity recording failed"));
   });
   workspaceApi.route("/v1/history", historyRoutes(db));
+  workspaceApi.route("/v1/inventory", inventoryRoutes(db));
   workspaceApi.route("/v1/webhooks", webhookRoutes(db,kek));
   workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri, kek));
 

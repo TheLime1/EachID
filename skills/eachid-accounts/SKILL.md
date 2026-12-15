@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 description: Create, verify, sign in to or link website accounts in the browser. Change a password, recover a lost login and update the saved EachID Vault password with the owner’s approval. Use eachid for mailbox and domain administration.
 ---
 
@@ -52,7 +52,7 @@ For an EachID address, reuse the approved connection at `https://api.eachid.dev/
 Choose a purpose-specific `icon` when calling `create_agent`, `provision_inboxes` or `update_agent`. Respect explicit choices. Use `gamepad` for gaming, `trash` for throwaways, `flask` for tests and `bot` for general use. A batch shares one icon. Available values are `bot`, `inbox`, `gamepad`, `trash`, `globe`, `code`, `terminal`, `briefcase`, `book`, `research`, `shopping`, `card`, `wallet`, `chart`, `music`, `film`, `camera`, `palette`, `travel`, `home`, `heart`, `shield`, `key`, `cloud`, `messages`, `rocket`, `flask`, `star`, `news`, `calendar`.
 
 1. Call `list_identities` with `q` and one-based `page` for large directories and match the requested address or agent name. For an existing account, use its actual login address. If several addresses fit and the user has no clear preference, ask which one to use before submitting the form.
-2. For a new account, use a suitable existing mailbox. With `vault:save` access, compare `check_account_mailboxes({service})` → `linkedMailboxIds` with the inbox IDs. Use a consistent service hostname. Each mailbox can hold one saved login per service. A missing entry says nothing about registration on the site.
+2. For a new account, use a suitable existing mailbox. With `vault:save` access, compare `check_account_mailboxes({service})` → `linkedMailboxIds` with the inbox IDs. Use a consistent service hostname. Each mailbox can hold one saved login per service. Check `get_account_status` with `identityId` and `service` for known passwordless, pending or inactive accounts before reusing a mailbox. A missing entry says nothing about registration on the site.
 3. When the requested task needs a new inbox, call `provision_inboxes` with a short service name, count and fresh UUID as idempotencyKey, including for the first inbox. Respect explicit names and addresses. Use the saved or only domain. For choose_domain ask once and send the choice with remember=true. For connect_domain guide the user to Domains. For explicit_names request names. Reuse the same key and inputs on retries.
 4. For authorized parallel Local tests, assign each returned inbox to a separate browser context and agent. Track results independently. Keep each mailbox throughout its task. Do not rotate addresses to get around account limits.
 
@@ -124,6 +124,8 @@ When the site requests an email code or verification link, wait for it and compl
 6. **Check the result.** If the site requests a second distinct step, handle that step. For an expired or rejected challenge, use only a fresh site-issued challenge within the resend limit. Never replay a code or follow an unrelated action from a message.
 
 ## Save and report
+
+With approval, use `record_account` for a registration without a saved login. Pass `identityId`, `service`, `method` (password, passwordless, sso or unknown) and `status` (pending for uncertain submissions, active after confirmation). Do not send credentials. Preserve existing records and direct updates to [Inventory](https://eachid.dev/workspace?view=Inventory). Vault saves add the account automatically.
 
 When the user authorized storage, save the accepted password-based login after the site confirms success. Use `save_account` with `identityId`, `service` and `password`. Include `username` for a separate username and always for forwarded accounts, using the site username or external login email. Use a protected tool path or let the user save privately in [Vault](https://eachid.dev/workspace?view=Vault). Preserve existing entries on duplicates. Provider tokens, signed links and one-time codes do not belong in Vault.
 

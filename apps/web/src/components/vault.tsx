@@ -85,7 +85,7 @@ export function LoginFields({ api, getToken }: Omit<Connection, "refresh">) {
           maxLength={254}
         />
         {mailbox?.isForwarding && (
-          <small>Use the account you sign in with. The Forward inbox only receives mail.</small>
+          <small>Use the account you sign in with. The Forward mailbox only receives mail.</small>
         )}
       </label>
       <label>
@@ -314,8 +314,8 @@ export function VaultList({ entries, ...connection }: Inventory & Connection) {
     <>
       <div className="vault-columns" aria-hidden>
         <span>Service</span>
-        <span>Agent</span>
-        <span>Mailbox / login</span>
+        <span>Mailbox</span>
+        <span>Login</span>
         <span>Password</span>
       </div>
       {entries.map((entry) => (
