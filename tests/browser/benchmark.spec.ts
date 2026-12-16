@@ -74,6 +74,23 @@ test("CAPTCHA gallery pairs each preview with its readiness time and respects re
   await gallery.getByRole("button", { name: "Pause slideshow" }).click();
   await expect(gallery.getByRole("button", { name: "Play slideshow" })).toBeVisible();
 });
+test("manual and private benchmark links hydrate the static preview without replacing the page", async ({ page }) => {
+  const errors: Error[] = [];
+  page.on("pageerror", error => errors.push(error));
+  // Exercise the redirect from sign-in without loading an external session.
+  await page.route("https://**", route => route.abort());
+  await page.goto("/benchmark?manual=1#try");
+  await expect(page.getByRole("button", { name: "Show preview" })).toBeVisible();
+  await page.getByRole("button", { name: "Show preview" }).click();
+  await expect(page.getByRole("button", { name: "Run manually" })).toBeVisible();
+
+  await page.goto("/benchmark?id=invalid");
+  await expect(page.getByText(/Open an exercise/)).toBeVisible();
+  await expect(page.locator(".bm-results")).toHaveCount(0);
+  await expect(page).toHaveTitle("Login exercise · EachID");
+  await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(1);
+  expect(errors.map(error => error.message)).toEqual([]);
+});
 test("private test forms use scoped mock grants without authenticating a cloud browser to Clerk", async ({
   page,
 }) => {

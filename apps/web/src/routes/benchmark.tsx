@@ -1,7 +1,7 @@
 import { BenchmarkStart } from "../components/benchmark-start";
 import { BenchmarkResults } from "../components/benchmark-results";
 import { benchmarkPrompt } from "../lib/benchmark";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useHydrated } from "@tanstack/react-router";
 import { LockKeyhole, ArrowRight } from "lucide-react";
 import { Exercise } from "../components/exercise";
 import { useState } from "react";
@@ -102,8 +102,12 @@ function Preview() {
 }
 function Benchmark() {
   const { id, manual: resume } = Route.useSearch();
-  const active = id !== undefined;
-  const [manual, setManual] = useState(!!resume);
+  // Every query string gets the same prerendered public preview. Match it
+  // on the first render before opening a private exercise or resuming sign-in.
+  const hydrated = useHydrated();
+  const active = hydrated && id !== undefined;
+  const [manualRequested, setManual] = useState(!!resume);
+  const manual = hydrated && manualRequested;
   return (
     <div className="public-site bm-site">
       <SiteHeader />
