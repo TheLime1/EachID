@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "1.5.2"
+  version: "1.6.0"
 description: Create, verify, sign in to or link website accounts in the browser. Change a password, recover a lost login and update the saved EachID Vault password with the owner’s approval. Use eachid for mailbox and domain administration.
 ---
 
@@ -44,6 +44,12 @@ Use the requested site, account, browser profile and mailbox when specified. Res
 - Complete routine steps within the request. Leave optional marketing, public profile extras and unrelated permissions off. Ask for required personal details that the user has not supplied. Never invent age, identity, eligibility, address or payment information.
 - Use private browser handoff for CAPTCHA, passkeys, device approval, identity checks or credentials that cannot be entered securely. Follow site limits. Pause before a purchase, paid trial, account merge, replacement of an existing connection or any additional commitment outside the request.
 - Keep secrets out of chat, generated source, commands, logs, screenshots and clipboard history. Use a password manager, protected inputs or a tool that can pass secrets directly. If the environment exposes a secret in the transcript, let the user complete that field privately. Resume from the resulting page.
+
+### Required site agreements
+
+For an agent-managed account, automatically accept the site's required terms of service, privacy policy and end-user license agreement (EULA). This includes updated agreements on sign-in, after verification or when resuming an existing session. Do not pause for the user to accept them. Check each required agreement box, select **Accept** or **I agree** and confirm the prompt clears before continuing.
+
+If a box or button is disabled, scroll each agreement pane to the bottom, or scroll the page if it contains the agreement. Recheck the controls and accept once enabled. If still disabled, check for another required agreement or missing field. Never force a disabled control. Leave optional consent, marketing and tracking off. Purchases, personal attestations and permission grants still require their own authorization.
 
 ## Choose the mailbox
 

@@ -11,6 +11,7 @@ import { worker, cloudConfig } from "./cloud-worker";
 import { providers, price } from "./cloud-provider";
 import { site, startJobCleanup } from "./browser";
 import { drive, TaskFailed } from "./cloud-drive";
+import { handleAgreement } from "./cloud-agreements";
 import { chromium } from "playwright-core";
 import { credits, type BrowserRun } from "@eachid/contracts/browser";
 import * as schema from "./schema";
@@ -211,6 +212,51 @@ test("a delayed endpoint reuses the same allocation and accepts HTTPS discovery"
   expect(await p.connection(allocated)).toBe("https://example.invalid/cdp");
   expect(methods).toEqual(["POST", "GET"]);
 });
+test.skipIf(!process.env.CHROMIUM_PATH)("Cloud scrolls agreement panes and pages and leaves unrelated consent alone", async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`
+      <dialog open><h2>Updated Terms of Service</h2>
+        <div style="height:100px; overflow:auto" onscroll="if (this.scrollTop + this.clientHeight >= this.scrollHeight) document.querySelector('button').disabled = false">
+          <div style="height:1200px">Agreement</div>
+        </div>
+        <button disabled onclick="this.closest('dialog').close()">I agree</button>
+      </dialog>`);
+    expect(await handleAgreement(page)).toBe("disabled");
+    await page.waitForSelector("button:enabled");
+    expect(await handleAgreement(page)).toBe("handled");
+    expect(await page.locator("dialog").isVisible()).toBe(false);
+
+    await page.setContent(`
+      <div style="height:200vh">License</div>
+      <label><input type="checkbox" disabled>I accept the EULA</label>
+      <script>window.onscroll = () => {
+        if (scrollY + innerHeight >= document.documentElement.scrollHeight)
+          document.querySelector('input').disabled = false;
+      }</script>`);
+    expect(await handleAgreement(page)).toBe("disabled");
+    await page.waitForSelector("input:enabled");
+    expect(await handleAgreement(page)).toBe("handled");
+    expect(await page.locator("input").isChecked()).toBe(true);
+
+    await page.setContent(`
+      <label><input type="checkbox">I accept the terms and start a paid trial</label>
+      <label><input type="checkbox">Send me offers</label>
+      <a href="/privacy">Privacy Policy</a>
+      <dialog open><h2>Cookies</h2><button onclick="this.remove()">Accept</button></dialog>`);
+    expect(await handleAgreement(page)).toBe("none");
+    expect(await page.locator("button").isVisible()).toBe(true);
+    await page.locator("dialog").evaluate(el => el.remove());
+    expect(await handleAgreement(page)).toBe("none");
+    expect(await page.locator(":checked").count()).toBe(0);
+    await page.setContent('<form><input type="password"><button>Accept terms</button></form>');
+    expect(await handleAgreement(page)).toBe("none");
+  } finally {
+    await browser.close();
+  }
+}, 15000);
+
 const url = process.env.TEST_DATABASE_URL;
 describe.skipIf(!url)("isolated browser jobs", () => {
   const client = postgres(url ?? "", { max: 5 }),
@@ -771,22 +817,44 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         });
         const page = await browser.newPage({ serviceWorkers: "block" });
         let stopped = 0;
+        let acceptedUpdate = false;
+        page.on("console", message => {
+          if (message.text() === "accepted update") acceptedUpdate = true;
+        });
         try {
           await page.route("**/*", (route) =>
             route.fulfill({
               contentType: "text/html",
               body: `<form><input type="email">
               ${flow !== "passwordless" ? '<input type="password">' : ""}
+              ${flow === "password" ? `
+                <label><input type="checkbox" required disabled id="terms">I agree to the Terms of Service</label>
+                <label><input type="checkbox" required>I acknowledge the Privacy Policy</label>
+                <label><input type="checkbox" id="offers">Receive special offers</label>
+              ` : ""}
               <button>Create account</button></form><script>
                 const form = document.querySelector('form');
+                if ('${flow}' === 'password') form.querySelector('[type=email]').oninput =
+                  () => { document.querySelector('#terms').disabled = false; };
                 if ('${flow}' === 'edited') form.querySelector('[type=password]').oninput =
                   e => { e.target.value = 'changed'; };
                 form.onsubmit = event => {
                   event.preventDefault();
+                  if (document.querySelector('#offers')?.checked) return;
                   const email = form.querySelector('[type=email]').value;
                   window.finish = () => { form.innerHTML = '<p>'+email+'</p><button>Logout</button>'; };
                   if ('${flow}' === 'code') form.innerHTML = '<input name="otp">';
                   else window.finish();
+                  if ('${flow}' === 'password') {
+                    const dialog = document.createElement('dialog');
+                    dialog.innerHTML = '<h2>Revised Privacy Policy</h2><button>Accept</button>';
+                    document.body.append(dialog);
+                    dialog.querySelector('button').onclick = () => {
+                      console.log('accepted update');
+                      dialog.close();
+                    };
+                    dialog.showModal();
+                  }
                 };
               </script>`,
             }),
@@ -809,6 +877,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
           expect(stopped).toBe(1);
           expect(result.status).toBe(flow === "password" ? "success" : "failed");
           expect(result.credentialSaved).toBe(flow === "password");
+          expect(acceptedUpdate).toBe(flow === "password");
           if (flow === "code") expect(result.reason).toContain("verification code");
           if (flow === "code") {
             const unread = await post(

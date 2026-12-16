@@ -9,6 +9,7 @@ import { activeInbox, browserLoginEmail, digest, newGrant, type Job } from "./br
 import { encryptValue, decryptValue } from "./crypto";
 import { signupVerification } from "./signup-verification";
 import { ProviderError, type providers } from "./cloud-provider";
+import { handleAgreement } from "./cloud-agreements";
 
 export class TaskFailed extends Error {}
 export type Driver = {
@@ -252,6 +253,7 @@ export async function drive(
         const submitted = new Set<Phase>();
         let filledPassword = false;
         let submittedPassword = false;
+        let agreementWaits = 0;
         for (let step = 0; step < 24; step++) {
           await sleep(450);
           const state = await d.check();
@@ -275,6 +277,7 @@ export async function drive(
               .count()
           )
             throw new TaskFailed("The site reported an error");
+          let agreementDisabled = false;
           if (!bench) {
             const needsCode = await page
               .locator(inputs.code)
@@ -300,7 +303,16 @@ export async function drive(
               // has a trusted delivery ID bound to the current challenge.
               throw new TaskFailed("The site requires a verification code. Cloud stopped without reading your mail.");
             }
+            // Updated agreements can cover a page that already shows the
+            // account and logout button. Resolve them before declaring success.
+            const agreement = await handleAgreement(page);
+            if (agreement === "handled") {
+              agreementWaits = 0;
+              continue;
+            }
+            agreementDisabled = agreement === "disabled";
             if (
+              !agreementDisabled &&
               (submitted.size || phase === "verify") &&
               (await (await button(page, buttons.logout)).isVisible()) &&
               (await page
@@ -365,8 +377,15 @@ export async function drive(
           const options = await controls(page, phase);
           // Never offer submission while a supported field is still blank.
           if ([...options.keys()].some((key) => key.startsWith("fill "))) {
+            agreementWaits = 0;
             for (const name of options.keys())
               if (name.startsWith("click ")) options.delete(name);
+          } else if (agreementDisabled) {
+            // Allow a scroll event to enable the control. Never force it or
+            // submit a form while a required agreement is outstanding.
+            if (++agreementWaits > 4)
+              throw new TaskFailed("The site kept agreement acceptance disabled");
+            continue;
           }
           if (!options.size) {
             if (step > 6)

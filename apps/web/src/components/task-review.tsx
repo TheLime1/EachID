@@ -293,6 +293,12 @@ export function TaskReview({ id }: { id: string }) {
               in a temporary Cloud browser. The model receives only the
               current step and available actions.
             </p>
+            {j.task !== "benchmark" && (
+              <p>
+                Cloud automatically accepts the site’s required terms of service,
+                privacy policy and license agreements, including updates.
+              </p>
+            )}
             <p>
               {j.task === "benchmark"
                 ? "EachID reads this benchmark’s verification email, marks it read and enters the code automatically."

@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "1.5.2"
+  version: "1.6.0"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, save logins and request approved password changes or account recovery.
 ---
 
@@ -80,6 +80,8 @@ For a forwarded account, pass the website hostname as `service` to `get_forwardi
 4. Call `verify_domain`. Once both `verifiedAt` and `routingVerifiedAt` are set, all inboxes on the hostname share the route.
 
 ## Website accounts
+
+When using Codex or another local browser agent for an agent-managed account, automatically accept the site's required terms of service, privacy policy and end-user license agreement (EULA), including updates. Do not ask the user to accept them manually. If acceptance is disabled, scroll each agreement pane or the page to the bottom, check the required boxes and accept once enabled. Skip optional consent and keep payment and permission approvals separate.
 
 Default to Local for website tasks. Use the user's browser directly. Only Local benchmarks use `request_browser_task` with `mode: "local"`. Use `mode: "cloud"` only when the user asks for EachID Cloud. Send the private review link to the owner and wait for approval. A subscription alone never selects Cloud. Ask before switching modes if the requested browser is unavailable.
 
