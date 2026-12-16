@@ -242,7 +242,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await personal(sources, "POST", { email, services, provider: "outlook" })).status).toBe(400);
     expect(await (await personal(sources, "POST", { email, services })).json())
       .toEqual({ email, provider: "manual", services: ["store.example.test"] });
-    expect((await personal(sources, "POST", { ...other, services })).status).toBe(409);
+    expect((await personal(sources, "POST", { ...other, services })).status).toBe(200);
     expect((await personal(sources, "POST", other)).status).toBe(200);
     expect((await (await personal(settings, "GET", undefined, "alex")).json()).sources).toEqual([]);
     const setup = async (service: string) => {
@@ -279,6 +279,186 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await setup("store.example.test")).loginEmail).toBe(email);
     expect((await personal(sources, "DELETE", {email})).status).toBe(204);
     expect((await setup("store.example.test")).loginEmail).toBeNull();
+  });
+
+  test("Forward separates credentials, approvals, test delivery and ambiguous challenges", async () => {
+    github.set("alex-" + suffix, "alex");
+    const personal = (path: string, body?: object) =>
+      request("/v1/" + path, "alex", body ? "POST" : "GET", body, {});
+    const call = (name: string, args: object, scopes = "vault:save,inboxes:read,mail:read") =>
+      app.request("/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer mcp-alex," + scopes,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      });
+    const tool = async (name: string, args: object, fail = false) => {
+      const result = (await (await call(name, args)).json()).result;
+      expect(!!result.isError).toBe(fail);
+      const text = result.content[0].text;
+      expect(text).not.toMatch(/private-handle|private-secret/);
+      return fail ? text : JSON.parse(text);
+    };
+    const service = "store.example.test",
+      email = "source@example.test";
+    const destination = (await (await personal("forwarding")).json()).destination;
+    expect((await personal("forwarding/sources", { email, services: [service] })).ok).toBe(true);
+    const resolver = "resolve_account_context";
+    for (const scope of ["vault:save", "inboxes:read"])
+      expect((await call(resolver, { service }, scope)).status).toBe(403);
+    const context = await tool(resolver, { service, action: "signup", count: 2 });
+    expect(context).toMatchObject({
+      loginEmail: email,
+      deliveryEmail: destination,
+      deliveryTestedAt: null,
+      requestedAccounts: 2,
+    });
+    const identityId = context.identityId;
+    const test = await (await personal("forwarding/test", { email, check: false })).json();
+    const check = async () =>
+      (await (await personal("forwarding/test", { email, check: true })).json()).received;
+    expect(await check()).toBe(false);
+    const deliver = async (subject: string, letter: string, originalRecipient = email) => {
+      const result = await request("/internal/email", ingestSecret, "POST", {
+        recipient: destination,
+        sender: "from@example.test",
+        originalRecipient,
+        deliveryId: letter.repeat(64),
+        subject,
+        text: "example",
+        receivedAt: new Date().toISOString(),
+        truncated: false,
+      });
+      expect(result.status).toBe(201);
+    };
+    await deliver(test.subject, "a");
+    expect(await check()).toBe(true);
+    expect((await tool(resolver, { service })).deliveryTestedAt).toBeTruthy();
+    await deliver("Another message", "b");
+    expect(
+      (
+        await tool("wait_for_email", {
+          inbox: identityId,
+          sender: "example.test",
+          originalRecipient: email,
+          since: new Date(Date.now() - 30000).toISOString(),
+        })
+      ).ambiguous,
+    ).toBe(true);
+
+    const base = { service, identityId };
+    const login = (number: number) => ({
+      ...base,
+      loginEmail: email,
+      accountLabel: "Account " + number,
+      username: "private-handle-" + number,
+      password: "private-secret-" + number,
+    });
+    const [first, second] = await Promise.all([1, 2].map((n) => tool("save_account", login(n))));
+    expect(first.accountId).toBeTruthy();
+    expect(second.accountId).not.toBe(first.accountId);
+    expect((await personal("vault", { ...login(1), accountLabel: "Third" })).status).toBe(409);
+    expect((await tool(resolver, { service })).needsSelection).toBe(true);
+    expect((await tool("get_forwarding_setup", { service })).loginEmail).toBeNull();
+    expect((await tool(resolver, { service, accountId: second.accountId })).loginEmail).toBe(email);
+    expect(await tool("get_account_status", base, true)).toContain("accountId");
+    expect((await tool("get_account_status", { ...base, accountId: first.accountId })).hasPassword).toBe(
+      true,
+    );
+    const change = { ...base, reason: "change", idempotencyKey: crypto.randomUUID() };
+    expect(await tool("request_password_change", change, true)).toContain("accountId");
+    const approval = await tool("request_password_change", { ...change, accountId: second.accountId });
+    expect(approval.accountLabel).toBe("Account 2");
+    expect((await personal("password-changes/" + approval.id + "/review", { approve: true })).ok).toBe(
+      true,
+    );
+    await tool("update_password", { id: approval.id, password: "private-secret-new" });
+    const reveal = await (
+      await personal("vault/reveal", {
+        accountIds: [first.accountId, second.accountId],
+        confirmPlaintext: true,
+      })
+    ).json();
+    expect(reveal.items.map((r: { password: string }) => r.password)).toEqual([
+      "private-secret-1",
+      "private-secret-new",
+    ]);
+    expect((await (await personal("inventory?service=" + service)).json()).total).toBe(2);
+    const third = await tool("record_account", {
+      ...base,
+      method: "password",
+      status: "pending",
+      loginEmail: email,
+      accountLabel: "Account 3",
+    });
+    expect((await tool("save_account", { ...login(3), accountId: third.accountId })).accountId).toBe(
+      third.accountId,
+    );
+    const secondEmail = "work@example.test";
+    expect(
+      (await personal("forwarding/sources", { email: secondEmail, services: [service] })).status,
+    ).toBe(200);
+    await deliver("Shared sender", "c", secondEmail);
+    const onlySecond = await tool("wait_for_email", {
+      inbox: identityId,
+      sender: "example.test",
+      originalRecipient: secondEmail,
+      since: new Date(Date.now() - 30000).toISOString(),
+    });
+    expect(onlySecond.message.id).toBeTruthy();
+    const options = await tool(resolver, { service, action: "signup" });
+    expect(options.needsConfirmation).toBe(true);
+    expect(options.availableEmails.sort()).toEqual([email, secondEmail].sort());
+    expect((await tool("get_forwarding_setup", { service })).loginEmail).toBeNull();
+    const fourth = await tool("save_account", {
+      ...login(4),
+      loginEmail: secondEmail,
+      username: login(1).username,
+    });
+    expect(
+      (await personal("vault", { ...login(4), loginEmail: secondEmail, username: login(1).username }))
+        .status,
+    ).toBe(409);
+    expect(await tool(resolver, { service, loginEmail: secondEmail })).toMatchObject({
+      identityId,
+      deliveryEmail: destination,
+      loginEmail: secondEmail,
+      deliveryTestedAt: null,
+      accountId: fourth.accountId,
+      total: 1,
+      needsSelection: false,
+      needsConfirmation: false,
+    });
+    expect(await tool(resolver, { service, loginEmail: email })).toMatchObject({
+      total: 3,
+      needsSelection: true,
+      loginEmail: email,
+      accountId: null,
+    });
+    expect(await tool(resolver, { service, accountId: fourth.accountId, loginEmail: email }, true)).toBe(
+      "Account not found",
+    );
+    expect((await tool(resolver, { service, accountId: first.accountId })).loginEmail).toBe(email);
+    expect(
+      (await request("/v1/forwarding/sources", "alex", "DELETE", { email: secondEmail }, {})).status,
+    ).toBe(204);
+    const remaining = await tool(resolver, { service, accountId: first.accountId });
+    expect(remaining.sourceConfigured).toBe(true);
+    expect(remaining.deliveryTestedAt).toBeTruthy();
+    expect((await tool(resolver, { service, accountId: fourth.accountId })).sourceConfigured).toBe(false);
+    expect(
+      (await (await personal("identities?page=1&forService=" + service)).json()).items.filter(
+        (i: { id: string }) => i.id === identityId,
+      ),
+    ).toHaveLength(1);
   });
 
   test("Outlook state is scoped, private, expiring and single use", async () => {
@@ -901,6 +1081,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await create("https://name:password@example.com")).status).toBe(400);
     expect((await request("/v1/vault","other","POST",login)).status).toBe(404);
     expect((await request("/v1/vault","member","POST",login)).status).toBe(403);
+    expect((await request("/v1/vault","owner","POST",{...login,loginEmail:"admin@example.test"})).status).toBe(422);
     const pair=await Promise.all([create("Example"),create(" example ")]);
     expect(pair.map(r=>r.status).sort()).toEqual([201,409]);
     const saved=pair.find(r=>r.status===201)!;

@@ -43,6 +43,13 @@ function taskProgress({ status, phase, retries, timings, credits, pendingCredits
 // Only reviewed messages may cross the workspace boundary into an agent's context.
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
+  "Select a Forward account by accountId",
+  "Choose a different Forward account label",
+  "Original email and account label require Forward",
+  "This Forward login is already saved",
+  "Select the existing registration by accountId",
+  "Account not found",
+  "Check the original email for this account",
   "Connect GitHub to enable forwarding",
   "Save a login address for this website in Vault first",
   "Only the Forward inbox color can be changed",
@@ -119,20 +126,89 @@ export async function callWorkspaceTool(
 
   async function execute() {
     switch (name) {
+      case "resolve_account_context":
       case "get_forwarding_setup": {
         const { service } = parse(mcpTools[name].schema, input);
         const key = service && accountService(service)?.key;
         if (service && !key?.includes(".")) throw new WorkspaceError("Invalid service name or website");
         const setup = await request<{
           destination: string;
-          vaultLogin?:string;
+          vaultLogin?: string;
+          multipleAccounts?: boolean;
           outlookEnabled: boolean;
-          sources: { email: string; services: string[]; provider: string }[];
-        }>("forwarding"+(key?"?service="+encodeURIComponent(key):""));
-        const matches = setup.sources.filter(row => key && row.services.includes(key));
+          sources: { email: string; services: string[]; provider: string; testedAt?: string }[];
+        }>("forwarding" + (key ? "?service=" + encodeURIComponent(key) : ""));
+        const matches = setup.sources.filter((row) => key && row.services.includes(key));
+        const mapped = matches.length === 1 ? matches[0].email : null;
+        const conflict =
+          matches.length > 1 || !!(mapped && setup.vaultLogin && mapped !== setup.vaultLogin);
+        if (name === "resolve_account_context") {
+          const args = parse(mcpTools.resolve_account_context.schema, input);
+          const directory = await request<{
+            items: { id: string; email: string; isForwarding: boolean }[];
+          }>("identities?page=1&q=" + encodeURIComponent(setup.destination));
+          const inbox = directory.items.find((i) => i.isForwarding && i.email === setup.destination);
+          if (!inbox) throw new WorkspaceError("Identity not found");
+          type Match = {
+            id: string;
+            accountLabel: string | null;
+            loginEmail: string | null;
+            status: string;
+            hasPassword: boolean;
+          };
+          const query = new URLSearchParams({ service: key!, inbox: inbox.id, size: "100" });
+          if (args.accountId) query.set("id", args.accountId);
+          if (args.loginEmail) query.set("loginEmail", args.loginEmail);
+          const { items, total } = await request<{ items: Match[]; total: number }>("inventory?" + query);
+          if (args.accountId && !items.length) throw new WorkspaceError("Account not found");
+          const needsSelection = args.action !== "signup" && total > 1;
+          const selected =
+            (args.accountId || args.action !== "signup") && total === 1 ? items[0] : undefined;
+          // A website can have several sources, and each address can have several
+          // logins. A site mapping alone never picks an account from siblings.
+          const explicit = args.loginEmail ?? selected?.loginEmail;
+          const candidates = new Set(matches.map((row) => row.email));
+          for (const row of items) if (row.loginEmail) candidates.add(row.loginEmail);
+          const mismatch =
+            !args.accountId &&
+            !args.loginEmail &&
+            selected?.loginEmail &&
+            matches.length &&
+            !matches.some((row) => row.email === selected.loginEmail);
+          const onlyCandidate =
+            candidates.size === 1 && total === items.length ? [...candidates][0] : null;
+          const loginEmail = mismatch ? null : (explicit ?? onlyCandidate);
+          const needsConfirmation = !loginEmail;
+          const source = setup.sources.find((s) => s.email === loginEmail);
+          return {
+            service: key,
+            identityId: inbox.id,
+            deliveryEmail: setup.destination,
+            deliveryType: "forwarded",
+            loginEmail,
+            needsSelection,
+            needsConfirmation,
+            sourceConfigured: !!source,
+            accountId: selected?.id ?? null,
+            availableEmails: [...(candidates.size ? candidates : setup.sources.map((row) => row.email))],
+            deliveryTestedAt: source?.testedAt ?? null,
+            verificationStrategy: "sequential",
+            requestedAccounts: args.count,
+            vaultSupportsMultipleAccounts: true,
+            total,
+            existingAccounts: items.map(({ id, accountLabel, loginEmail, status, hasPassword }) => ({
+              accountId: id,
+              accountLabel,
+              loginEmail,
+              status,
+              hasPassword,
+            })),
+          };
+        }
         return {
           ...setup,
-          loginEmail: setup.vaultLogin ?? (matches.length === 1 ? matches[0].email : null),
+          loginEmail: setup.multipleAccounts || conflict ? null : (setup.vaultLogin ?? mapped),
+          conflict: conflict || undefined,
           setupUrl: "https://eachid.dev/workspace?view=Agents&forwarding=setup",
           guideUrl: "https://eachid.dev/docs#forwarding",
         };
@@ -140,21 +216,20 @@ export async function callWorkspaceTool(
       case "check_account_mailboxes": {
         const args = parse(mcpTools[name].schema, input);
         const service = accountService(args.service);
-        if (!service)
-          throw new WorkspaceError("Invalid service name or website");
+        if (!service) throw new WorkspaceError("Invalid service name or website");
         const rows = await request<Array<{ identityId: string }>>(
           "vault?service=" + encodeURIComponent(service.key),
         );
-        return { linkedMailboxIds: rows.map((row) => row.identityId) };
+        return { linkedMailboxIds: [...new Set(rows.map((row) => row.identityId))] };
       }
       case "list_vault_accounts": {
         const args = parse(mcpTools[name].schema, input);
         const query = new URLSearchParams();
-        for (const [key, value] of Object.entries(args))
-          query.set(key, String(value));
+        for (const [key, value] of Object.entries(args)) query.set(key, String(value));
         type Account = {
           id: string;
           vaultId: string | null;
+          accountLabel?: string | null;
           identityId: string;
           service: string;
           status: string;
@@ -165,39 +240,68 @@ export async function callWorkspaceTool(
           total: number;
         }>("inventory?" + query);
         return {
-          items: items.map(
-            ({ id, vaultId, identityId, service, status, method }) => ({
-              accountId: id,
-              credentialId: vaultId,
-              identityId,
-              service,
-              status,
-              method,
-            }),
-          ),
+          items: items.map(({ id, vaultId, identityId, service, status, method, accountLabel }) => ({
+            ...(accountLabel ? { accountLabel } : {}),
+            accountId: id,
+            credentialId: vaultId,
+            identityId,
+            service,
+            status,
+            method,
+          })),
           total,
         };
       }
       case "get_account_status":
       case "record_account": {
-        type Summary = { method: string; status: string; hasPassword: boolean };
-        const args = parse(mcpTools[name].schema,input);
-        const row = name === "record_account"
-          ? await request<Summary>("inventory","POST",args)
-          : (await request<{items:Summary[]}>("inventory?" + new URLSearchParams({
-              inbox:args.identityId, service:args.service, size:"1",
-            }))).items[0];
-        return row ? { tracked:true, method:row.method, status:row.status, hasPassword:row.hasPassword }
-          : { tracked:false };
+        type Summary = {
+          id: string;
+          isForwarding: boolean;
+          method: string;
+          status: string;
+          hasPassword: boolean;
+        };
+        const args = parse(mcpTools[name].schema, input);
+        const rows =
+          name === "record_account"
+            ? [await request<Summary>("inventory", "POST", args)]
+            : (
+                await request<{ items: Summary[] }>(
+                  "inventory?" +
+                    new URLSearchParams({
+                      inbox: args.identityId,
+                      service: args.service,
+                      size: "2",
+                      ...("accountId" in args && args.accountId ? { id: args.accountId } : {}),
+                    }),
+                )
+              ).items;
+        if (rows.length > 1) throw new WorkspaceError("Select a Forward account by accountId");
+        const [row] = rows;
+        return row
+          ? {
+              tracked: true,
+              ...(row.isForwarding ? { accountId: row.id } : {}),
+              method: row.method,
+              status: row.status,
+              hasPassword: row.hasPassword,
+            }
+          : { tracked: false };
       }
       case "save_account": {
         const args = parse(mcpTools[name].schema, input);
-        const { id, identityId, label } = await request<{
+        const { id, identityId, label, accountId } = await request<{
+          accountId: string;
           id: string;
           identityId: string;
           label: string;
         }>("vault", "POST", args);
-        return { id, identityId, service: label };
+        return {
+          id,
+          identityId,
+          service: label,
+          ...(args.loginEmail || args.accountLabel || args.accountId ? { accountId } : {}),
+        };
       }
       case "request_password_change":
         return request("password-changes", "POST", parse(mcpTools[name].schema, input));
@@ -211,25 +315,23 @@ export async function callWorkspaceTool(
         return request("password-changes/" + id, "PATCH", { password });
       }
       case "list_identities": {
-        const {q, page} = parse(mcpTools[name].schema, input);
+        const { q, page } = parse(mcpTools[name].schema, input);
         if (q !== undefined || page !== undefined) {
-          const params = new URLSearchParams({page:String(page ?? 1),q:q ?? ""});
-          const response = await request<{items:{id:string}[];total:number}>("identities?" + params);
-          return { items:response.items.map(withInboxUrl), total:response.total };
+          const params = new URLSearchParams({ page: String(page ?? 1), q: q ?? "" });
+          const response = await request<{ items: { id: string }[]; total: number }>(
+            "identities?" + params,
+          );
+          return { items: response.items.map(withInboxUrl), total: response.total };
         }
-        return (await request<Array<{ id: string }>>("identities")).map(
-          withInboxUrl,
-        );
+        return (await request<Array<{ id: string }>>("identities")).map(withInboxUrl);
       }
       case "provision_inboxes":
-        return request(
-          "inboxes/provision",
-          "POST",
-          parse(mcpTools[name].schema, input),
-        );
+        return request("inboxes/provision", "POST", parse(mcpTools[name].schema, input));
       case "request_browser_task": {
         const run = await request<BrowserRun & { url: string }>(
-          "browser", "POST", parse(mcpTools[name].schema, input),
+          "browser",
+          "POST",
+          parse(mcpTools[name].schema, input),
         );
         return { id: run.id, url: run.url, ...taskProgress(run) };
       }
@@ -237,24 +339,18 @@ export async function callWorkspaceTool(
       case "cancel_browser_task": {
         const { id } = parse(mcpTools[name].schema, input);
         const cancel = name === "cancel_browser_task";
-        return taskProgress(await request<BrowserRun>(
-          "browser/" + id + (cancel ? "/cancel" : ""),
-          cancel ? "POST" : "GET",
-        ));
+        return taskProgress(
+          await request<BrowserRun>("browser/" + id + (cancel ? "/cancel" : ""), cancel ? "POST" : "GET"),
+        );
       }
       case "create_agent": {
         const { idempotencyKey, ...body } = parse(mcpTools[name].schema, input);
-        return withInboxUrl(
-          await request<{ id: string }>("agents", "POST", body, idempotencyKey),
-        );
+        return withInboxUrl(await request<{ id: string }>("agents", "POST", body, idempotencyKey));
       }
       case "update_agent": {
         const { id, name: label, color, icon } = parse(mcpTools[name].schema, input);
         if (!label && !color && !icon)
-          throw new ToolInputError(
-            ErrorCode.InvalidParams,
-            "Supply a name, icon or color",
-          );
+          throw new ToolInputError(ErrorCode.InvalidParams, "Supply a name, icon or color");
         return withInboxUrl(
           await request<{ id: string }>("identities/" + id, "PATCH", {
             name: label,
@@ -265,7 +361,7 @@ export async function callWorkspaceTool(
         );
       }
       case "wait_for_email":
-        return request("messages/wait","POST",parse(mcpTools[name].schema,input));
+        return request("messages/wait", "POST", parse(mcpTools[name].schema, input));
       case "list_messages":
       case "search_messages": {
         const args = parse(mcpTools[name].schema, input);
@@ -273,11 +369,8 @@ export async function callWorkspaceTool(
         if (args.before) params.set("before", args.before);
         if (args.inbox) params.set("inbox", args.inbox);
         if (args.originalRecipient) params.set("originalRecipient", args.originalRecipient);
-        if ("query" in args && typeof args.query === "string")
-          params.set("q", args.query);
-        const messages = await request<Array<{ id: string }>>(
-          "messages?" + params,
-        );
+        if ("query" in args && typeof args.query === "string") params.set("q", args.query);
+        const messages = await request<Array<{ id: string }>>("messages?" + params);
         return {
           messages,
           nextBefore: messages.length === 200 ? messages.at(-1)?.id : null,

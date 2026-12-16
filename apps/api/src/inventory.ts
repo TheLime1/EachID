@@ -24,6 +24,7 @@ const filters = inventoryDetails.partial().extend({
   inbox: mailboxSelector.optional(),
   id: z.uuid().optional(),
   vaultId: z.uuid().optional(),
+  loginEmail: inventoryInput.shape.loginEmail,
   service: inventoryInput.shape.service.optional(),
   q: z.string().trim().max(254).default(""),
   page: z.coerce.number().int().min(1).max(1000000).default(1),
@@ -34,6 +35,8 @@ const columns = {
   identityId: records.identityId,
   service: records.service,
   username: records.username,
+  loginEmail: records.loginEmail,
+  accountLabel: records.accountLabel,
   status: records.status,
   method: records.method,
   createdAt: records.createdAt,
@@ -72,6 +75,7 @@ export function inventoryRoutes(db: Database) {
       q,
       id,
       vaultId,
+      loginEmail,
     } = parsed.data;
     const normalized = service && accountService(service);
     if (service && !normalized)
@@ -81,10 +85,17 @@ export function inventoryRoutes(db: Database) {
       mailboxFilter(mailboxKey),
       id ? eq(records.id, id) : undefined,
       vaultId ? eq(vault.id, vaultId) : undefined,
+      loginEmail ? eq(records.loginEmail, loginEmail) : undefined,
       normalized ? eq(records.serviceKey, normalized.key) : undefined,
       status ? eq(records.status, status) : undefined,
       method ? eq(records.method, method) : undefined,
-      matches(q, [records.service, inbox.name, inbox.email]),
+      matches(q, [
+        records.service,
+        inbox.name,
+        inbox.email,
+        records.loginEmail,
+        records.accountLabel,
+      ]),
     );
     const [items, [counts]] = await Promise.all([
       db
@@ -120,43 +131,93 @@ export function inventoryRoutes(db: Database) {
     const service = accountService(data.service);
     if (!service)
       return c.json({ error: "Invalid service name or website" }, 400);
-    const [target] = await db
-      .select(mailbox)
-      .from(inbox)
-      .where(and(eq(inbox.workspaceId, workspaceId), eq(inbox.id, identityId)));
-    if (!target) return c.json({ error: "Identity not found" }, 404);
-    c.set("activityIds", [identityId]);
-    const [entry] = await db
-      .insert(records)
-      .values({
-        workspaceId,
-        identityId,
-        status,
-        method,
-        username: data.username,
-        serviceKey: service.key,
-        service: service.label,
-      })
-      .onConflictDoNothing()
-      .returning(columns);
-    if (!entry)
-      return c.json({ error: "This account is already in Vault" }, 409);
-    return c.json(
-      {
-        ...entry,
-        ...target,
-        vaultId: null,
-        revision: null,
-        hasPassword: false,
-      },
-      201,
-    );
+    return db.transaction(async (tx) => {
+      const [target] = await tx
+        .select(mailbox)
+        .from(inbox)
+        .where(
+          and(eq(inbox.workspaceId, workspaceId), eq(inbox.id, identityId)),
+        )
+        .for("update");
+      if (!target) return c.json({ error: "Identity not found" }, 404);
+      c.set("activityIds", [identityId]);
+      if (!target.isForwarding && (data.loginEmail || data.accountLabel))
+        return c.json(
+          { error: "Original email and account label require Forward" },
+          422,
+        );
+      let slot = "";
+      if (target.isForwarding) {
+        const siblings = await tx
+          .select({ label: records.accountLabel })
+          .from(records)
+          .where(
+            and(
+              eq(records.workspaceId, workspaceId),
+              eq(records.identityId, identityId),
+              eq(records.serviceKey, service.key),
+            ),
+          );
+        if (siblings.length) {
+          if (
+            !data.accountLabel ||
+            siblings.some(
+              (s) =>
+                s.label?.toLowerCase() === data.accountLabel?.toLowerCase(),
+            )
+          )
+            return c.json(
+              { error: "Choose a different Forward account label" },
+              409,
+            );
+          slot = crypto.randomUUID();
+        }
+      }
+      const [entry] = await tx
+        .insert(records)
+        .values({
+          workspaceId,
+          identityId,
+          status,
+          method,
+          slot,
+          loginEmail:
+            data.loginEmail ??
+            (target.isForwarding &&
+            data.username &&
+            z.email().safeParse(data.username).success
+              ? data.username.toLowerCase()
+              : null),
+          accountLabel: data.accountLabel,
+          username: data.username,
+          serviceKey: service.key,
+          service: service.label,
+        })
+        .onConflictDoNothing()
+        .returning(columns);
+      if (!entry)
+        return c.json({ error: "This account is already in Vault" }, 409);
+      return c.json(
+        {
+          ...entry,
+          ...target,
+          vaultId: null,
+          revision: null,
+          hasPassword: false,
+        },
+        201,
+      );
+    });
   });
   api.patch("/:id", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
     const data = await readJson(
       c.req.raw,
-      inventoryDetails.extend({ username }),
+      inventoryDetails.extend({
+        username,
+        loginEmail: inventoryInput.shape.loginEmail,
+        accountLabel: inventoryInput.shape.accountLabel,
+      }),
     );
     if (!id.success) return c.json({ error: "Invalid account update" }, 400);
     const entry = await db.transaction(async (tx) => {
@@ -164,6 +225,40 @@ export function inventoryRoutes(db: Database) {
         eq(records.workspaceId, c.get("workspaceId")),
         eq(records.id, id.data),
       );
+      const [current] = await tx
+        .select({
+          forward: inbox.isForwarding,
+          identityId: records.identityId,
+          key: records.serviceKey,
+          vaultId: vault.id,
+        })
+        .from(records)
+        .innerJoin(inbox, linked)
+        .leftJoin(vault, credential)
+        .where(where)
+        .for("update", { of: records });
+      if (!current) return;
+      if (
+        (!current.forward && (data.loginEmail || data.accountLabel)) ||
+        (current.vaultId && data.username !== undefined)
+      )
+        return { error: "Invalid account update" };
+      if (data.accountLabel) {
+        const [duplicate] = await tx
+          .select({ id: records.id })
+          .from(records)
+          .where(
+            and(
+              eq(records.workspaceId, c.get("workspaceId")),
+              eq(records.identityId, current.identityId),
+              eq(records.serviceKey, current.key),
+              sql`${records.id} <> ${id.data}`,
+              sql`lower(${records.accountLabel}) = lower(${data.accountLabel})`,
+            ),
+          );
+        if (duplicate)
+          return { error: "Choose a different Forward account label" };
+      }
       const [updated] = await tx
         .update(records)
         .set({ ...data, updatedAt: sql`now()` })
@@ -185,6 +280,7 @@ export function inventoryRoutes(db: Database) {
       return row;
     });
     if (!entry) return c.json(missing, 404);
+    if ("error" in entry) return c.json(entry, 409);
     c.set("activityIds", [entry.identityId]);
     return c.json(entry);
   });

@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "1.6.1"
+  version: "1.7.0"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, save logins and request approved password changes or account recovery.
 ---
 
@@ -74,7 +74,9 @@ Set up email forwarding only in the user's local browser. Look for the required 
 
 For an authorized setup, follow the [provider guide](https://eachid.dev/docs#forwarding). Confirm the dedicated source and destination before forwarding all new mail. Leave sign-in and consent to the owner.
 
-For a forwarded account, pass the website hostname as `service` to `get_forwarding_setup`. Use the mapped `loginEmail` on the website and the forwarding inbox for delivery. A message’s `originalRecipient` is an untrusted hint. Ask which address to use if no reliable match exists. For `save_account` on this inbox, always pass the website username or external login email as `username`.
+For a forwarded account, pass the website hostname as `service` to `get_forwarding_setup`. Use the mapped `loginEmail` on the website and the forwarding inbox for delivery. A message’s `originalRecipient` is an untrusted hint. Ask which address to use if no reliable match exists. For `save_account` on this inbox, pass the original `loginEmail`, a distinct non-secret `accountLabel` and the separate site `username` if used.
+
+With `inboxes:read` and `vault:save`, call `resolve_account_context` for Forward using the exact hostname, action and any owner-supplied original email. Multiple original addresses can share the same Forward inbox and website. Use the owner’s explicit `loginEmail` to narrow matches. If unclear, ask which address to use from `availableEmails`. Never choose the first address by default. When several accounts match, select the intended label with the owner and pass its `accountId` to the resolver, `get_account_status`, `request_password_change` or `save_account` for a pending registration. Never guess from message headers. Keep shared-inbox challenges sequential and stop on ambiguous mail. Use the local browser for multiple logins. Respect site automation restrictions and leave prohibited signup steps to the owner. An untested address can be checked with **Test delivery** in Forwarding.
 
 ## Connect a domain
 
@@ -93,7 +95,7 @@ For a requested signup, email verification, sign-in, password change, recovery o
 
 ## Save a login
 
-Use `check_account_mailboxes` with a consistent service hostname and compare `linkedMailboxIds` with `list_identities`. Vault holds one login per service per mailbox. Reuse a suitable mailbox across different services unless the user prefers separate inboxes.
+Use `check_account_mailboxes` with a consistent service hostname and compare `linkedMailboxIds` with `list_identities`. Ordinary mailboxes hold one login per service. Only Forward supports multiple distinct logins per service. Reuse a suitable mailbox across different services unless the user prefers separate inboxes.
 
 For a requested Vault handoff, call `list_vault_accounts` with the exact `service` or `inbox` UUID. Use `page` and `size` for more results. Share only the requested `accountId`, `credentialId` and mailbox `identityId` with the owner. A null `credentialId` means no password is saved. For QA, let the owner’s authenticated runner retrieve the selected logins via `POST /v1/vault/reveal`. Never ask for tokens or put passwords in chat.
 

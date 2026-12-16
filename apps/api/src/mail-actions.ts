@@ -45,6 +45,7 @@ export function mailActions(
     const {
       inbox,
       sender: from,
+      originalRecipient,
       timeoutSeconds,
       since,
     } = await readJson(c.req.raw, mcpTools.wait_for_email.schema);
@@ -53,7 +54,7 @@ export function mailActions(
       return c.json({ error: "Use a start time within the last hour" }, 400);
     const workspace = c.get("workspaceId");
     const [owned] = await db
-      .select({ id: identities.id })
+      .select({ id: identities.id, forward: identities.isForwarding })
       .from(identities)
       .where(scope(workspace, inbox));
     if (!owned) return c.json({ error: "Identity not found" }, 404);
@@ -74,7 +75,7 @@ export function mailActions(
         const ready = new Promise<void>((resolve) => {
           notify = resolve;
         });
-        const [message] = await db
+        const candidates = await db
           .select({ id: messages.id, sender, receivedAt: messages.receivedAt })
           .from(messages)
           .innerJoin(identities, eq(identities.id, messages.identityId))
@@ -82,6 +83,12 @@ export function mailActions(
             and(
               scope(workspace, inbox),
               gte(messages.ingestedAt, after),
+              originalRecipient
+                ? eq(
+                    messages.originalRecipient,
+                    originalRecipient.toLowerCase(),
+                  )
+                : undefined,
               from
                 ? from.includes("@")
                   ? sql`lower(${sender})=${from}`
@@ -90,7 +97,10 @@ export function mailActions(
             ),
           )
           .orderBy(asc(messages.ingestedAt), asc(messages.id))
-          .limit(1);
+          .limit(2);
+        const [message] = candidates;
+        if (owned.forward && candidates.length > 1)
+          return c.json({ timedOut: false, ambiguous: true, message: null });
         if (message) return c.json({ timedOut: false, message });
         const remaining = deadline - Date.now();
         if (remaining <= 0 || signal.aborted) break;

@@ -22,7 +22,11 @@ import type { AppEnv, Database } from "./types";
 import { exportVault, openEntry } from "./vault-export";
 
 type Env = AppEnv & {
-  Bindings: { session?: { recentlyVerified?: boolean }; mcp?: boolean; vaultReveal?: boolean };
+  Bindings: {
+    session?: { recentlyVerified?: boolean };
+    mcp?: boolean;
+    vaultReveal?: boolean;
+  };
 };
 const mailboxLink = and(
   eq(identities.id, vaultEntries.identityId),
@@ -229,15 +233,109 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
             eq(identities.id, data.identityId),
           ),
         )
-        .for("share");
+        .for("update");
       if (!mailbox)
         throw new HTTPException(404, { message: "Identity not found" });
-      if (mailbox.isForwarding && !data.username)
+      if (!mailbox.isForwarding && (data.loginEmail || data.accountLabel))
+        throw new HTTPException(422, {
+          message: "Original email and account label require Forward",
+        });
+      const username = data.username || data.loginEmail || mailbox.email;
+      if (mailbox.isForwarding && username.toLowerCase() === mailbox.email)
         throw new HTTPException(422, {
           message: "Provide the original login for the Forward inbox",
         });
+      // Serialize sibling saves on the mailbox. Compare encrypted handles privately,
+      // including legacy logins with no routing metadata. Never expose a password.
+      let slot = "";
+      let loginEmail = data.loginEmail;
+      if (mailbox.isForwarding || data.accountId) {
+        const existing = await tx
+          .select({ account: inventory, credential: vaultEntries })
+          .from(inventory)
+          .leftJoin(vaultEntries, accountLink)
+          .where(
+            and(
+              eq(inventory.workspaceId, workspaceId),
+              eq(inventory.identityId, mailbox.id),
+              eq(inventory.serviceKey, service.key),
+            ),
+          )
+          .for("update", { of: inventory });
+        const selected = existing.find(
+          (row) => row.account.id === data.accountId,
+        );
+        if (data.accountId && !selected)
+          throw new HTTPException(404, { message: "Account not found" });
+        if (selected?.credential) return;
+        if (mailbox.isForwarding) {
+          const normalize = (value: string) =>
+            value.normalize("NFKC").toLowerCase();
+          const handle = normalize(username);
+          const candidates = existing.filter(
+            ({ account, credential }) =>
+              !credential &&
+              (data.accountLabel
+                ? account.accountLabel?.toLowerCase() ===
+                  data.accountLabel.toLowerCase()
+                : account.username && normalize(account.username) === handle),
+          );
+          if (!selected && candidates.length > 1)
+            throw new HTTPException(409, {
+              message: "Select the existing registration by accountId",
+            });
+          const match = selected ?? candidates[0];
+          if (
+            data.loginEmail &&
+            match?.account.loginEmail &&
+            match.account.loginEmail !== data.loginEmail
+          )
+            throw new HTTPException(409, {
+              message: "Check the original email for this account",
+            });
+          loginEmail ??=
+            match?.account.loginEmail ??
+            (z.email().safeParse(username).success
+              ? username.toLowerCase()
+              : undefined);
+          for (const { account, credential } of existing) {
+            if (
+              loginEmail &&
+              account.loginEmail &&
+              loginEmail !== account.loginEmail
+            )
+              continue;
+            if (!credential) {
+              if (!match && !account.username && !account.accountLabel)
+                throw new HTTPException(409, {
+                  message: "Select the existing registration by accountId",
+                });
+              continue;
+            }
+            const saved = await openEntry(kek, credential);
+            if (saved.username && normalize(saved.username) === handle)
+              throw new HTTPException(409, {
+                message: "This Forward login is already saved",
+              });
+          }
+          slot =
+            match?.account.slot ?? (existing.length ? crypto.randomUUID() : "");
+          if (
+            existing.some(
+              (row) =>
+                row.account.slot !== slot &&
+                data.accountLabel &&
+                row.account.accountLabel?.toLowerCase() ===
+                  data.accountLabel.toLowerCase(),
+            )
+          )
+            throw new HTTPException(409, {
+              message: "Choose a different Forward account label",
+            });
+        }
+      }
       const value = JSON.stringify({
-        username: data.username || mailbox.email,
+        username,
         password: data.password,
         identityId: mailbox.id,
         service: service.key,
@@ -251,23 +349,27 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
           label: service.label,
           identityId: mailbox.id,
           serviceKey: service.key,
+          slot,
           ...envelope,
         })
-        .onConflictDoNothing()
+        .onConflictDoNothing({
+          target: [
+            vaultEntries.workspaceId,
+            vaultEntries.identityId,
+            vaultEntries.serviceKey,
+            vaultEntries.slot,
+          ],
+        })
         .returning(vaultMetadata);
       if (saved) {
-        // Only the forwarded delivery address may double as routing metadata.
-        // Keep ordinary credentials exclusively in the encrypted record.
-        const login =
-          mailbox.isForwarding &&
-          data.username &&
-          z.email().safeParse(data.username).success
-            ? data.username.toLowerCase()
-            : null;
+        // Only keep the explicit routing address in metadata. The website
+        // username stays in the encrypted credential, even if it is an email.
         const [account] = await tx
           .update(inventory)
           .set({
-            username: login,
+            username: null,
+            loginEmail,
+            accountLabel: data.accountLabel,
             method: "password",
             status: data.status,
             updatedAt: sql`now()`,
@@ -277,6 +379,7 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
               eq(inventory.workspaceId, workspaceId),
               eq(inventory.identityId, mailbox.id),
               eq(inventory.serviceKey, service.key),
+              eq(inventory.slot, slot),
             ),
           )
           .returning({ accountId: inventory.id });

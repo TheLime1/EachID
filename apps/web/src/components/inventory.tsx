@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "@clerk/react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Dialog } from "radix-ui";
 import { KeyRound, LayoutGrid, List, Plus, X } from "lucide-react";
@@ -53,6 +53,23 @@ function Editor({
   const normalized = accountService(service);
   const forwarding = entry?.isForwarding ?? mailbox?.isForwarding;
   const identityId = entry?.identityId ?? mailbox?.id;
+  const [original, setOriginal] = useState(entry?.loginEmail ?? "");
+  const [manual, setManual] = useState(false);
+  const sources =
+    useQuery({
+      queryKey: ["forwarding", "vault", identityId],
+      enabled: !!forwarding,
+      queryFn: () =>
+        workspaceRequest<{ sources: { email: string }[] }>(
+          api,
+          getToken,
+          "/v1/forwarding",
+        ),
+    }).data?.sources ?? [];
+  const usePicker =
+    sources.length > 0 &&
+    !manual &&
+    (!original || sources.some((s) => s.email === original));
   async function submit(form: HTMLFormElement) {
     if (saving || !normalized || !identityId) return;
     const data = new FormData(form);
@@ -60,6 +77,13 @@ function Editor({
     const username = String(data.get("username") ?? "").trim();
     // Read passwords only at submission. Never put them in the query cache.
     const password = data.get("password");
+    const routing = forwarding
+      ? {
+          loginEmail: String(data.get("loginEmail") ?? "").trim() || undefined,
+          accountLabel:
+            String(data.get("accountLabel") ?? "").trim() || undefined,
+        }
+      : {};
     setSaving(true);
     setError("");
     try {
@@ -75,7 +99,9 @@ function Editor({
         await workspaceRequest(api, getToken, "/v1/vault", "POST", {
           identityId,
           service: normalized.label,
+          ...routing,
           username: username || undefined,
+          accountId: entry?.id,
           password,
           status,
         });
@@ -89,6 +115,7 @@ function Editor({
           {
             status,
             method,
+            ...routing,
             username: entry.hasPassword ? undefined : username || null,
           },
         );
@@ -99,6 +126,7 @@ function Editor({
           service: normalized.label,
           status,
           method,
+          ...routing,
           username: username || undefined,
         });
         toast.success("Account added to Vault");
@@ -228,22 +256,91 @@ function Editor({
                       </select>
                     </label>
                   </div>
+                  {forwarding && (
+                    <>
+                      <label>
+                        Original email
+                        {usePicker ? (
+                          <select
+                            name="loginEmail"
+                            required
+                            value={original}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              setManual(value === "other");
+                              setOriginal(value === "other" ? "" : value);
+                            }}
+                          >
+                            <option value="">Choose an original address</option>
+                            {sources.map((s) => (
+                              <option key={s.email} value={s.email}>
+                                {s.email}
+                              </option>
+                            ))}
+                            <option value="other">Use another address</option>
+                          </select>
+                        ) : (
+                          <input
+                            name="loginEmail"
+                            type="email"
+                            autoComplete="off"
+                            maxLength={254}
+                            placeholder="you@outlook.com"
+                            required
+                            value={original}
+                            onChange={(e) => setOriginal(e.target.value)}
+                          />
+                        )}
+                        <small>
+                          Use this address on the website. Forward receives the
+                          messages.
+                        </small>
+                      </label>
+                      {!usePicker && sources.length > 0 && (
+                        <button
+                          type="button"
+                          className="ws-link"
+                          onClick={() => {
+                            setManual(false);
+                            setOriginal("");
+                          }}
+                        >
+                          Choose a saved address
+                        </button>
+                      )}
+                      <label>
+                        Account label
+                        <input
+                          name="accountLabel"
+                          maxLength={80}
+                          autoComplete="off"
+                          required
+                          pattern=".*\S.*"
+                          placeholder="Personal or work"
+                          defaultValue={entry?.accountLabel ?? ""}
+                        />
+                        <small>
+                          Choose a distinct nickname for each login. Agents can
+                          see it.
+                        </small>
+                      </label>
+                    </>
+                  )}
                   {!entry?.hasPassword ? (
                     <>
                       <label>
                         {forwarding
-                          ? "Original email or username"
+                          ? "Website username (optional)"
                           : "Username or email (optional)"}
                         <input
                           name="username"
                           defaultValue={entry?.username ?? ""}
                           autoComplete="off"
-                          required={forwarding}
                           pattern=".*\S.*"
                           maxLength={254}
                           placeholder={
                             forwarding
-                              ? "Your login for this site"
+                              ? "Defaults to original email"
                               : (entry?.email ??
                                 mailbox?.email ??
                                 "Defaults to mailbox email")
@@ -251,8 +348,7 @@ function Editor({
                         />
                         {forwarding && (
                           <small>
-                            Use your login for the site. EachID also uses the
-                            original email address to route forwarded mail.
+                            Enter a separate username if the website uses one.
                           </small>
                         )}
                       </label>
@@ -378,7 +474,8 @@ export function AccountInventory() {
           </button>
         </div>
         <p>
-          Manage accounts, sign-in methods and saved passwords for each mailbox.
+          Use Forward for multiple accounts on one website. Other mailboxes
+          allow one login per website.
         </p>
       </header>
       <section className="ws-card ws-collection">

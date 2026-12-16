@@ -151,7 +151,7 @@ const sectionDescriptions = {
   Agents: "You can edit a mailbox’s display name. The mailbox and its email address are permanent.",
   Domains:
     "Use your GitHub prefix on eachid.email or connect your own domains.",
-  Vault: "Save one login per service for each mailbox.",
+  Vault: "Save multiple logins per website with Forward. Other mailboxes allow one per website.",
 };
 const collectionTitles = {
   Agents: "Mailbox directory",

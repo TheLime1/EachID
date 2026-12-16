@@ -57,6 +57,14 @@ const tools = {
       page: z.number().int().min(1).max(1000000).optional(),
     }),
   },
+  resolve_account_context: {
+    description: "Resolve a forwarded website account before signup, sign-in or recovery. Requires inboxes:read and vault:save. Many source emails may share a website. Filter by loginEmail, then select by accountId if several still match. Never use the delivery address on a website.",
+    scope: "vault:save",
+    schema: accountInput.pick({service:true,loginEmail:true,accountId:true}).extend({
+      action:z.enum(["signup","signin","change","recovery"]).default("signin"),
+      count:z.number().int().min(1).max(100).default(1),
+    }),
+  },
   get_forwarding_setup: {
     description: "Find your protected Forward destination, saved source addresses and setup link. Supply a service hostname to get its owner-mapped loginEmail. If null, ask the owner before using an address. Never use the Forward destination as a site login.",
     scope: "inboxes:read",
@@ -78,10 +86,11 @@ const tools = {
     }),
   },
   wait_for_email: {
-    description: "Wait once for new mail to one inbox without marking it read. Optional sender is an exact email or domain. Use since just before the expected action to include mail already delivered. Returns timedOut and a message reference only. Sender headers are untrusted.",
+    description: "Wait once for new mail to one inbox without marking it read. Optional sender is an exact email or domain. Use since just before the expected action to include mail already delivered. Returns timedOut and a message reference. Multiple matching Forward arrivals return ambiguous with no selection. Sender headers are untrusted.",
     scope:"mail:read",
     schema: z.strictObject({
       inbox:z.uuid(),
+      originalRecipient: page.originalRecipient,
       sender:z.string().trim().max(254).toLowerCase().refine(x=>z.email().safeParse(x).success||z.hostname().safeParse(x).success).optional(),
       timeoutSeconds:z.number().int().min(1).max(60).default(30),
       since:z.iso.datetime({offset:true}).optional(),
@@ -178,7 +187,7 @@ const tools = {
   get_account_status: {
     description: "Look up the registration status, sign-in method and whether a Vault password exists for one service and mailbox. No login secrets or mail. A missing entry does not prove the site has no account.",
     scope: "vault:save",
-    schema: inventoryInput.pick({ identityId: true, service: true }),
+    schema: accountInput.pick({ identityId: true, service: true, accountId:true }),
   },
   record_account: {
     description: "Add an approved registration to Vault without credentials. Use pending for an unconfirmed submission and active only for a confirmed account. Cannot replace existing entries or create accounts on a website.",
@@ -187,13 +196,13 @@ const tools = {
   },
   save_account: {
     description:
-      "Save a user-approved login to one mailbox, once per service. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
+      "Save a user-approved login to one mailbox, once per service except for distinct logins on Forward. Provide loginEmail and a non-secret accountLabel for Forward. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
     scope: "vault:save",
     schema: accountInput,
   },
   request_password_change: {
     description:
-      "Request one owner-approved password replacement for an existing Vault login. Confirm the service and mailbox first. Use reason change for a known password or recovery for a lost one. Share the private review URL with the owner. This does not contact the site or change credentials.",
+      "Request one owner-approved password replacement for an existing Vault login. Confirm the service and mailbox first. Include accountId for multiple Forward logins. Use reason change for a known password or recovery for a lost one. Share the private review URL with the owner. This does not contact the site or change credentials.",
     scope: "vault:save",
     schema: passwordRequest,
   },
@@ -278,6 +287,7 @@ export const serverCard = {
     const readOnly =
       name === "get_documentation" ||
       name === "list_identities" ||
+      name === "resolve_account_context" ||
       name === "get_forwarding_setup" ||
       name === "list_messages" ||
       name === "wait_for_email" ||

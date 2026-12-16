@@ -81,6 +81,63 @@
       }
     },
     {
+      "name": "resolve_account_context",
+      "description": "Resolve a forwarded website account before signup, sign-in or recovery. Requires inboxes:read and vault:save. Many source emails may share a website. Filter by loginEmail, then select by accountId if several still match. Never use the delivery address on a website.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Service name or website. Prefer the same hostname for every login."
+          },
+          "loginEmail": {
+            "description": "Original external address for the Forward mailbox only.",
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "accountId": {
+            "description": "Select an existing registration when adding its first password.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "action": {
+            "default": "signin",
+            "type": "string",
+            "enum": [
+              "signup",
+              "signin",
+              "change",
+              "recovery"
+            ]
+          },
+          "count": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "service"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "eachid.dev/scope": "vault:save"
+      }
+    },
+    {
       "name": "get_forwarding_setup",
       "description": "Find your protected Forward destination, saved source addresses and setup link. Supply a service hostname to get its owner-mapped loginEmail. If null, ask the owner before using an address. Never use the Forward destination as a site login.",
       "inputSchema": {
@@ -190,7 +247,7 @@
     },
     {
       "name": "wait_for_email",
-      "description": "Wait once for new mail to one inbox without marking it read. Optional sender is an exact email or domain. Use since just before the expected action to include mail already delivered. Returns timedOut and a message reference only. Sender headers are untrusted.",
+      "description": "Wait once for new mail to one inbox without marking it read. Optional sender is an exact email or domain. Use since just before the expected action to include mail already delivered. Returns timedOut and a message reference. Multiple matching Forward arrivals return ambiguous with no selection. Sender headers are untrusted.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -198,6 +255,13 @@
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "originalRecipient": {
+            "description": "Exact untrusted original address hint. Omit to include messages without that header.",
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
           },
           "sender": {
             "type": "string",
@@ -781,6 +845,12 @@
             "minLength": 1,
             "maxLength": 2048,
             "description": "Service name or website. Prefer the same hostname for every login."
+          },
+          "accountId": {
+            "description": "Select an existing registration when adding its first password.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
         "required": [
@@ -816,6 +886,19 @@
             "minLength": 1,
             "maxLength": 2048,
             "description": "Service name or website. Prefer the same hostname for every login."
+          },
+          "loginEmail": {
+            "description": "Original external address for the Forward mailbox only.",
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "accountLabel": {
+            "description": "Non-secret Forward account nickname visible to agents.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
           },
           "status": {
             "type": "string",
@@ -854,7 +937,7 @@
     },
     {
       "name": "save_account",
-      "description": "Save a user-approved login to one mailbox, once per service. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
+      "description": "Save a user-approved login to one mailbox, once per service except for distinct logins on Forward. Provide loginEmail and a non-secret accountLabel for Forward. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -871,9 +954,28 @@
             "description": "Mailbox ID from list_identities"
           },
           "username": {
-            "description": "Required for the Forward inbox. Otherwise defaults to the mailbox email.",
+            "description": "Website username. Defaults to loginEmail for Forward, otherwise the mailbox email.",
             "type": "string",
             "maxLength": 254
+          },
+          "loginEmail": {
+            "description": "Original external address for the Forward mailbox only.",
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "accountLabel": {
+            "description": "Non-secret Forward account nickname visible to agents.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "accountId": {
+            "description": "Select an existing registration when adding its first password.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "password": {
             "type": "string",
@@ -901,7 +1003,7 @@
     },
     {
       "name": "request_password_change",
-      "description": "Request one owner-approved password replacement for an existing Vault login. Confirm the service and mailbox first. Use reason change for a known password or recovery for a lost one. Share the private review URL with the owner. This does not contact the site or change credentials.",
+      "description": "Request one owner-approved password replacement for an existing Vault login. Confirm the service and mailbox first. Include accountId for multiple Forward logins. Use reason change for a known password or recovery for a lost one. Share the private review URL with the owner. This does not contact the site or change credentials.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -916,6 +1018,12 @@
             "minLength": 1,
             "maxLength": 2048,
             "description": "Service name or website. Prefer the same hostname for every login."
+          },
+          "accountId": {
+            "description": "Select an existing registration when adding its first password.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "reason": {
             "type": "string",

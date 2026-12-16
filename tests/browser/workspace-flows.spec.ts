@@ -161,7 +161,8 @@ test("Forward keeps provider setup separate from website logins", async ({ page 
   await expect(dialog.getByText("Add address")).toHaveCount(0);
   await expect(dialog.getByLabel("Login email")).toHaveCount(0);
   await expect(dialog).not.toContainText("site.test");
-  await expect(dialog.locator(".forward-source")).toHaveCount(0);
+  await expect(dialog.locator(".forward-source")).toContainText("original@example.test");
+  await expect(dialog.getByRole("button", { name: "Test delivery" })).toBeVisible();
 });
 
 test("Forwarding settings fit a mobile screen with multiple long addresses", async ({ page }) => {

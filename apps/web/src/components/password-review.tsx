@@ -118,7 +118,14 @@ export function PasswordEditor({
           </div>
           <Dialog.Title>Manage password</Dialog.Title>
           <Dialog.Description>
-            <bdi>{entry.label}</bdi> · <bdi>{entry.mailbox?.email}</bdi>
+            <bdi>{entry.label}</bdi>
+            {entry.forwardLabel && (
+              <>
+                {" "}
+                · <bdi>{entry.forwardLabel}</bdi>
+              </>
+            )}{" "}
+            · <bdi>{entry.mailbox?.email}</bdi>
           </Dialog.Description>
           <div
             className="password-options"
@@ -247,7 +254,7 @@ export function PasswordReview({ id }: { id: string }) {
   useEffect(() => {
     if (change?.status === "completed" || change?.status === "superseded")
       void cache.invalidateQueries({ queryKey: ["vault"] });
-      void cache.invalidateQueries({ queryKey: ["inventory"] });
+    void cache.invalidateQueries({ queryKey: ["inventory"] });
   }, [change?.status, cache]);
   async function review(approve: boolean) {
     await write(path + "/review", "POST", { approve });
@@ -278,7 +285,19 @@ export function PasswordReview({ id }: { id: string }) {
       {change ? (
         <>
           <strong>
-            <bdi>{change.service}</bdi> · <bdi>{change.mailbox}</bdi>
+            <bdi>{change.service}</bdi>
+            {change.accountId && (
+              <>
+                {" "}
+                ·{" "}
+                <bdi>
+                  {[change.accountLabel, change.accountId.slice(0, 8)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </bdi>
+              </>
+            )}{" "}
+            · <bdi>{change.loginEmail || change.mailbox}</bdi>
           </strong>
           <p>
             Requested by <bdi>{change.clientId}</bdi>

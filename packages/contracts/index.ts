@@ -29,17 +29,20 @@ export function accountService(input: string) {
 export const accountInput = z.strictObject({
   service: z.string().trim().min(1).max(2048).describe("Service name or website. Prefer the same hostname for every login."),
   identityId: z.uuid().describe("Mailbox ID from list_identities"),
-  username: z.string().trim().max(254).optional().describe("Required for the Forward inbox. Otherwise defaults to the mailbox email."),
+  username: z.string().trim().max(254).optional().describe("Website username. Defaults to loginEmail for Forward, otherwise the mailbox email."),
+  loginEmail: z.email().max(254).toLowerCase().refine(value => !value.endsWith("@" + sharedDomain)).optional().describe("Original external address for the Forward mailbox only."),
+  accountLabel: z.string().trim().min(1).max(80).optional().describe("Non-secret Forward account nickname visible to agents."),
+  accountId: z.uuid().optional().describe("Select an existing registration when adding its first password."),
   password: z.string().min(1).max(8192).describe("Password for the approved account. Never print or log it."),
 });
 
 export const inventoryStatus = z.enum(["pending", "active", "suspended", "closed"]);
 export const inventoryMethod = z.enum(["password", "passwordless", "sso", "unknown"]);
 export const inventoryDetails = z.strictObject({status: inventoryStatus, method: inventoryMethod});
-export const inventoryInput = accountInput.pick({ identityId: true, service: true }).extend(inventoryDetails.shape);
+export const inventoryInput = accountInput.pick({ identityId: true, service: true, loginEmail: true, accountLabel: true }).extend(inventoryDetails.shape);
 
 export const passwordReason = z.enum(["change", "recovery"]);
-export const passwordRequest = accountInput.pick({ identityId: true, service: true }).extend({
+export const passwordRequest = accountInput.pick({ identityId: true, service: true, accountId: true }).extend({
   reason: passwordReason,
   idempotencyKey: z.uuid(),
 });
@@ -48,6 +51,8 @@ export const passwordReplacement = accountInput.pick({ password: true }).extend(
   reason: passwordReason,
 });
 export type PasswordChange = {
+  accountId?: string;
+  accountLabel?: string | null;
   id: string;
   identityId: string;
   service: string;
@@ -57,7 +62,7 @@ export type PasswordChange = {
   url: string;
   inboxUrl: string;
 };
-export type PasswordReviewDetails = PasswordChange & { clientId: string; mailbox: string };
+export type PasswordReviewDetails = PasswordChange & { clientId: string; mailbox: string; loginEmail?: string | null };
 
 
 export const inboxIcons = ["bot","inbox","gamepad","trash","globe","code","terminal","briefcase","book","research","shopping","card","wallet","chart","music","film","camera","palette","travel","home","heart","shield","key","cloud","messages","rocket","flask","star","news","calendar"] as const;

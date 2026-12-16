@@ -5,15 +5,11 @@ import { ArrowUpRight, Copy, LockKeyhole, MailPlus, Forward, X } from "lucide-re
 import { Dialog } from "radix-ui";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import {
-  forwardingPrompt,
-  forwardingProviders,
-  type ForwardingProvider,
-} from "../lib/forwarding";
+import { forwardingPrompt, forwardingProviders, type ForwardingProvider } from "../lib/forwarding";
 import { openOutlook, takeOutlookReturn } from "../lib/outlook-return";
 import type { Connection } from "./collections";
 
-type Source = { email: string; provider: "manual" | "outlook" };
+type Source = { email: string; provider: "manual" | "outlook"; services: string[]; testedAt?: string };
 type Settings = { destination: string; outlookEnabled: boolean; sources: Source[] };
 const path = "/v1/forwarding";
 
@@ -53,6 +49,8 @@ export function ForwardingDialog({
 }) {
   const [provider, setProvider] = useState<ForwardingProvider>("Gmail");
   const [removing, setRemoving] = useState<Source>();
+  const [editing, setEditing] = useState<Source | "new">();
+  const [test, setTest] = useState<{ email: string; subject: string }>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const assigned = prefix.data?.prefix;
@@ -63,7 +61,15 @@ export function ForwardingDialog({
     enabled: !!assigned,
   });
   const { data } = settings;
-  const outlook = data?.sources.filter((source) => source.provider === "outlook") ?? [];
+  function delivery(email: string, check = false) {
+    void run(check ? "Checking delivery…" : "Preparing test…", async () => {
+      const result = await request<{ subject: string; received: boolean }>("/test", { email, check });
+      if (check && !result.received)
+        throw new Error("No matching message yet. Check again in a moment.");
+      setTest(check ? undefined : { email, subject: result.subject });
+      return check ? "Test message received" : "Test ready";
+    });
+  }
   const request = <T,>(route: string, body: unknown, method = "POST") =>
     workspaceRequest<T>(api, getToken, path + route, method, body);
 
@@ -77,6 +83,7 @@ export function ForwardingDialog({
       setRemoving(undefined);
       // A slow first read can overlap Microsoft's return and list stale sources.
       await client.cancelQueries({ queryKey: ["forwarding", assigned] });
+      await client.invalidateQueries({ queryKey: ["forwarding", "vault"] });
       await settings.refetch();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Forwarding setup failed.");
@@ -101,10 +108,7 @@ export function ForwardingDialog({
 
   function microsoft(disconnect?: string) {
     void run("Opening Microsoft…", async () => {
-      const { url } = await request<{ url: string }>(
-        "/outlook/start",
-        disconnect ? { disconnect } : {},
-      );
+      const { url } = await request<{ url: string }>("/outlook/start", disconnect ? { disconnect } : {});
       openOutlook(url);
       return "";
     });
@@ -175,8 +179,8 @@ export function ForwardingDialog({
                 <section>
                   <h3>Outlook &amp; Hotmail</h3>
                   <p>
-                    Approve profile access and mailbox settings in Microsoft to add an inbox
-                    redirect rule. EachID discards the token after setup.
+                    Approve profile access and mailbox settings in Microsoft to add an inbox redirect
+                    rule. EachID discards the token after setup.
                   </p>
                   <div className="forward-controls">
                     <button className="primary" onClick={() => microsoft()}>
@@ -220,49 +224,181 @@ export function ForwardingDialog({
                   </button>
                 </div>
               </section>
-              {outlook.length > 0 && (
-                <section>
-                  <h3>Connected Outlook accounts</h3>
-                  {removing ? (
-                    <div>
-                      <strong>{removing.email}</strong>
-                      <p>
-                        Sign in to Microsoft again to remove the EachID forwarding
-                        rule. Disconnecting also removes the saved address and its website links.
-                      </p>
-                      <div className="forward-controls">
-                        <button className="secondary dns-danger" onClick={() => microsoft(removing.email)}>
-                          Continue to Microsoft
-                        </button>
-                        <button
-                          className="secondary"
-                          onClick={() => {
-                            setRemoving(undefined);
-                            setError("");
-                          }}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    outlook.map((source) => (
-                      <div className="forward-source" key={source.email}>
-                        <div><strong>{source.email}</strong></div>
-                        <button
-                          className="ws-link"
-                          onClick={() => {
-                            setRemoving(source);
-                            setError("");
-                          }}
-                        >
-                          Disconnect
-                        </button>
-                      </div>
-                    ))
+              <section>
+                <div className="forward-controls">
+                  <h3>Original addresses</h3>
+                  {!editing && !removing && (
+                    <button className="ws-link" onClick={() => setEditing("new")}>
+                      Add existing email
+                    </button>
                   )}
-                </section>
-              )}
+                </div>
+                <p>
+                  Several addresses can share this inbox. Set up forwarding at each provider and test
+                  each address separately.
+                </p>
+                {editing ? (
+                  <form
+                    className="workspace-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const fields = new FormData(e.currentTarget);
+                      const email = String(fields.get("email")).trim().toLowerCase();
+                      const services = String(fields.get("services"))
+                        .split(/[,\s]+/)
+                        .filter(Boolean);
+                      if (editing === "new" && data.sources.some((s) => s.email === email)) {
+                        setError("This address is already saved. Use Edit to change its websites.");
+                        return;
+                      }
+                      void run("Saving address…", async () => {
+                        await request("/sources", { email, services });
+                        setEditing(undefined);
+                        return "Original address saved";
+                      });
+                    }}
+                  >
+                    <label>
+                      Original email
+                      <input
+                        name="email"
+                        type="email"
+                        required
+                        maxLength={254}
+                        placeholder="you@outlook.com"
+                        readOnly={editing !== "new"}
+                        defaultValue={editing === "new" ? "" : editing.email}
+                      />
+                    </label>
+                    <label>
+                      Websites (optional)
+                      <input
+                        name="services"
+                        placeholder="example.com, app.example.com"
+                        defaultValue={editing === "new" ? "" : editing.services.join(", ")}
+                      />
+                      <small>You can link the same website to several addresses.</small>
+                    </label>
+                    <div className="forward-controls">
+                      <button className="primary">Save address</button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => {
+                          setEditing(undefined);
+                          setError("");
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : removing?.provider === "manual" ? (
+                  <div>
+                    <strong>{removing.email}</strong>
+                    <p>
+                      Removing this address clears its website links. Your provider rule and saved logins
+                      stay in place.
+                    </p>
+                    <div className="forward-controls">
+                      <button
+                        className="secondary dns-danger"
+                        onClick={() =>
+                          void run("Removing address…", async () => {
+                            await request("/sources", { email: removing.email }, "DELETE");
+                            setTest(undefined);
+                            return "Address removed";
+                          })
+                        }
+                      >
+                        Remove address
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          setRemoving(undefined);
+                          setError("");
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : removing ? (
+                  <div>
+                    <strong>{removing.email}</strong>
+                    <p>
+                      Sign in to Microsoft again to remove the EachID forwarding rule. Disconnecting also
+                      removes the saved address and its website links.
+                    </p>
+                    <div className="forward-controls">
+                      <button className="secondary dns-danger" onClick={() => microsoft(removing.email)}>
+                        Continue to Microsoft
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          setRemoving(undefined);
+                          setError("");
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  data.sources.map((source) => (
+                    <div className="forward-source" key={source.email}>
+                      <div>
+                        <strong>{source.email}</strong>
+                        <small>
+                          {source.provider === "outlook" ? "Outlook" : "Manual"} ·{" "}
+                          {source.testedAt
+                            ? "Test received " + new Date(source.testedAt).toLocaleDateString()
+                            : "Delivery untested"}
+                        </small>
+                        <div className="forward-controls">
+                          <button className="ws-link" onClick={() => setEditing(source)}>
+                            Edit
+                          </button>
+                          <button className="ws-link" onClick={() => delivery(source.email)}>
+                            Test delivery
+                          </button>
+                        </div>
+                        {test?.email === source.email && (
+                          <div className="delivery-test">
+                            <p>
+                              Within 15 minutes, send an email from another mailbox to{" "}
+                              <bdi>{source.email}</bdi> with this exact subject.
+                            </p>
+                            <code>{test.subject}</code>
+                            <div className="forward-controls">
+                              <button
+                                className="ws-link"
+                                onClick={() => void copy(test.subject, "Subject")}
+                              >
+                                Copy subject
+                              </button>
+                              <button className="ws-link" onClick={() => delivery(source.email, true)}>
+                                Check delivery
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        className="ws-link"
+                        onClick={() => {
+                          setRemoving(source);
+                          setError("");
+                        }}
+                      >
+                        {source.provider === "outlook" ? "Disconnect" : "Remove"}
+                      </button>
+                    </div>
+                  ))
+                )}
+              </section>
             </fieldset>
           )}
           {error && removing && (

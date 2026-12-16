@@ -134,7 +134,8 @@ Grant only what your agent needs. Mail access covers the entire workspace. Agent
 | `inboxes:read` | `list_identities`, `get_forwarding_setup`, `get_browser_task` |
 | `inboxes:write` | `create_agent`, `update_agent`, `provision_inboxes`, `request_browser_task`, `cancel_browser_task` |
 | `domains:write` | `prepare_domain`, `verify_domain` |
-| `vault:save` | `check_account_mailboxes`, `get_account_status`, `record_account`, `save_account`, `request_password_change`, `get_password_change`, `update_password` |
+| `inboxes:read` and `vault:save` | `resolve_account_context` |
+| `vault:save` | `list_vault_accounts`, `check_account_mailboxes`, `get_account_status`, `record_account`, `save_account`, `request_password_change`, `get_password_change`, `update_password` |
 | `mail:read` | `list_messages`, `wait_for_email`, `search_messages`, `read_message`, `get_otp`, `get_verification_link`, `find_recovery_email` |
 
 ### Sign-in help
@@ -248,7 +249,20 @@ Open [Forwarding](https://eachid.dev/workspace?view=Agents&forwarding=setup) to 
 
 Forwarding setup uses only your local browser. If your agent cannot find a required tab, it will ask you to open it and wait. Never use EachID Cloud or another remote browser for setup.
 
-Save your original login in [Vault](https://eachid.dev/workspace?view=Vault). Use `get_forwarding_setup` for a saved site address. The original recipient in forwarded mail is a hint. Confirm it before use.
+**Use several original addresses with one Forward inbox**
+
+You can forward mail from two or more Outlook, Gmail or other addresses to the same destination. They can share a website. Repeat setup and testing for each address. Removing one saved source leaves the others connected.
+
+1. Choose **Add existing email** and enter your original address. Optionally add the exact website hostname. Saving the address does not turn on forwarding at your provider.
+2. Choose **Test delivery**. From another mailbox, send the displayed subject to your original email. Choose **Check delivery** within 15 minutes. A successful test confirms that message arrived. It does not verify ownership or guarantee future delivery.
+3. In [Vault](https://eachid.dev/workspace?view=Vault), choose **Add account** and select **Forward**. Choose the original email or enter a new address. Give the account a distinct label. Enter the website username separately if needed. Agents can see labels and routing addresses, so keep secrets out of both.
+4. To save another login for the same site and original email, repeat with a different label and website username. For example, use Personal and Work for two accounts on example.com. Each has its own password and account ID.
+
+**Agent workflow**
+
+Use `get_forwarding_setup` for setup and `resolve_account_context` for a website. Supply the hostname as `service`, the requested `action` and a known `loginEmail`. Use the original address on the website. Use the returned Forward inbox ID for mail. If several addresses match, ask which one to use and pass it as `loginEmail`. If multiple accounts still match, ask for the account label. Select the intended `accountId` for status, password changes and recovery.
+
+Verify one account at a time. Pass the sender and submission time to `wait_for_email`. The optional `originalRecipient` filter excludes mail without that header. It is an untrusted hint. If several messages match, check the relevant headers and stop if uncertain. Leave reset challenges to the owner. Never store codes or verification links. Respect the website’s automation rules.
 
 ### Verify a domain
 
@@ -274,7 +288,7 @@ Verify the raw body with an SDK, deduplicate the event ID and respond with a 2xx
 
 ## Vault
 
-[Vault](https://eachid.dev/workspace?view=Vault) tracks one account per website per mailbox. Use **Add account** for a password, passwordless or single sign-on login. Agents use `record_account` for registrations, `save_account` for logins and `get_account_status` to check one account.
+[Vault](https://eachid.dev/workspace?view=Vault) tracks one account per website on ordinary mailboxes. Forward supports multiple distinct logins per website. Use **Add account** for a password, passwordless or single sign-on login. Agents use `record_account` for registrations, `save_account` for logins and `get_account_status` to check one account.
 
 ### Vault API keys
 

@@ -125,6 +125,9 @@ class EachID:
     def forwarding(self) -> Record:
         return self._request("forwarding")
 
+    def test_forwarding(self, email: str, *, check: bool = False) -> Record:
+        return self._request("forwarding/test", "POST", {"email": email, "check": check})
+
     def set_forwarding_source(self, email: str, services: Sequence[str]) -> Record:
         return self._request("forwarding/sources", "POST", {"email": email, "services": list(services)})
 
@@ -188,12 +191,14 @@ class EachID:
         self._request("messages/" + _uuid(message_id), "DELETE")
 
     def wait_for_message(self, inbox: str, *, sender: str | None = None,
-                         since: str | None = None, timeout_seconds: int = 30) -> Record:
+                         since: str | None = None, timeout_seconds: int = 30,
+                         original_recipient: str | None = None) -> Record:
         """Wait once for matching message metadata. Adds the wait to the HTTP timeout."""
         if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 60:
             raise ValueError("timeout_seconds must be an integer from 1 to 60.")
         return self._request("messages/wait", "POST", _fields(
             inbox=_uuid(inbox), sender=sender, since=since, timeoutSeconds=timeout_seconds,
+            originalRecipient=original_recipient,
         ), wait_seconds=timeout_seconds)
 
     def mark_all_as_read(self, inbox: str | None = None) -> Record:
@@ -204,25 +209,29 @@ class EachID:
         self, *, page: int = 1, size: int = 25, q: str | None = None, inbox: str | None = None,
         status: InventoryStatus | None = None, method: InventoryMethod | None = None,
         service: str | None = None, account_id: str | None = None, credential_id: str | None = None,
+        login_email: str | None = None,
     ) -> Record:
         """List account metadata. Use service for an exact normalized lookup."""
         return self._request("inventory", page=page, size=size, q=q,
                              inbox=inbox if inbox is None or "@" in inbox else _uuid(inbox),
-                             id=account_id, vaultId=credential_id, status=status, method=method, service=service)
+                             id=account_id, vaultId=credential_id, status=status, method=method, service=service,
+                             loginEmail=login_email)
 
     def create_inventory_entry(self, identity_id: str, service: str, *,
                                status: InventoryStatus, method: InventoryMethod,
-                               username: str | None = None) -> Record:
+                               username: str | None = None, login_email: str | None = None,
+                               account_label: str | None = None) -> Record:
         return self._request("inventory", "POST", _fields(
             identityId=_uuid(identity_id), service=service, status=status, method=method,
-            username=username,
+            username=username, loginEmail=login_email, accountLabel=account_label,
         ))
 
     def update_inventory_entry(self, entry_id: str, *,
                                status: InventoryStatus, method: InventoryMethod,
-                               username: str | None | _Unset = _UNSET) -> Record:
+                               username: str | None | _Unset = _UNSET,
+                               login_email: str | None = None, account_label: str | None = None) -> Record:
         """Omit username to leave it unchanged, or pass None to clear it."""
-        data: Record = {"status": status, "method": method}
+        data: Record = _fields(status=status, method=method, loginEmail=login_email, accountLabel=account_label)
         if username is not _UNSET:
             data["username"] = username
         return self._request("inventory/" + _uuid(entry_id), "PATCH", data)
@@ -239,9 +248,13 @@ class EachID:
                              standalone=1 if standalone else None)
 
     def save_account(self, identity_id: str, service: str, *, password: str,
-                     username: str | None = None, status: InventoryStatus | None = None) -> Record:
+                     username: str | None = None, status: InventoryStatus | None = None,
+                     login_email: str | None = None, account_label: str | None = None,
+                     account_id: str | None = None) -> Record:
         return self._request("vault", "POST", _fields(identityId=_uuid(identity_id), service=service,
-                                                       username=username, password=password, status=status))
+                                                       username=username, password=password, status=status,
+                                                       loginEmail=login_email, accountLabel=account_label,
+                                                       accountId=_uuid(account_id) if account_id else None))
 
     def reveal_accounts(
         self, *, confirm_plaintext: Literal[True], service: str | None = None,

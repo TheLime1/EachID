@@ -17,9 +17,11 @@ import {
   identities,
   messages,
   passwordChanges,
+  inventory,
   vaultEntries,
 } from "./schema";
 import type { AppEnv, Database } from "./types";
+import { accountLink } from "./directory";
 import { openEntry } from "./vault-export";
 
 type Env = AppEnv & {
@@ -112,11 +114,7 @@ async function replace(
   return { id, identityId: entry.identityId, revision: revision + 1 };
 }
 
-export function passwordRoutes(
-  db: Database,
-  kek: CryptoKey,
-  origin: string,
-) {
+export function passwordRoutes(db: Database, kek: CryptoKey, origin: string) {
   const api = new Hono<Env>();
   api.patch("/vault/:id/password", async (c) => {
     if (c.env.mcp || !c.get("isAdmin"))
@@ -151,6 +149,10 @@ export function passwordRoutes(
       .select({
         request: passwordChanges,
         service: vaultEntries.label,
+        accountId: inventory.id,
+        accountLabel: inventory.accountLabel,
+        loginEmail: inventory.loginEmail,
+        forwarded: identities.isForwarding,
         revision: vaultEntries.revision,
         mailbox: identities.email,
       })
@@ -163,6 +165,7 @@ export function passwordRoutes(
           eq(vaultEntries.workspaceId, passwordChanges.workspaceId),
         ),
       )
+      .innerJoin(inventory, accountLink)
       .innerJoin(
         identities,
         and(
@@ -190,13 +193,22 @@ export function passwordRoutes(
     return {
       id: request.id,
       identityId: request.identityId,
+      ...(row.forwarded
+        ? { accountId: row.accountId, accountLabel: row.accountLabel }
+        : {}),
       service,
       reason: request.reason,
       expiresAt: request.expiresAt,
       status: state(request, revision),
       url: origin + "/workspace?view=Vault&passwordChange=" + request.id,
       inboxUrl: origin + "/workspace?view=Messages&inbox=" + request.identityId,
-      ...(!c.env.mcp ? { clientId: request.clientId, mailbox } : {}),
+      ...(!c.env.mcp
+        ? {
+            clientId: request.clientId,
+            mailbox,
+            ...(row.forwarded ? { loginEmail: row.loginEmail } : {}),
+          }
+        : {}),
     };
   }
 
@@ -211,17 +223,25 @@ export function passwordRoutes(
     const { identityId, reason, idempotencyKey: requestKey } = input;
     return c.json(
       await db.transaction(async (tx) => {
-        const [entry] = await tx
+        const entries = await tx
           .select({ id: vaultEntries.id, revision: vaultEntries.revision })
           .from(vaultEntries)
+          .innerJoin(inventory, accountLink)
           .where(
             and(
               eq(vaultEntries.workspaceId, workspaceId),
               eq(vaultEntries.identityId, identityId),
               eq(vaultEntries.serviceKey, service.key),
+              input.accountId ? eq(inventory.id, input.accountId) : undefined,
             ),
           )
+          .limit(2)
           .for("share");
+        if (entries.length > 1)
+          throw new HTTPException(409, {
+            message: "Select a Forward account by accountId",
+          });
+        const [entry] = entries;
         if (!entry)
           throw new HTTPException(404, { message: "No matching Vault login" });
         await tx
@@ -357,6 +377,24 @@ export function passwordRoutes(
       )
       .orderBy(desc(messages.receivedAt))
       .limit(101);
+    // A reset header cannot distinguish two accounts using the same address.
+    if (
+      row.forwarded &&
+      (
+        await db
+          .select({ id: inventory.id })
+          .from(inventory)
+          .where(
+            and(
+              eq(inventory.workspaceId, request.workspaceId),
+              eq(inventory.identityId, request.identityId),
+              eq(inventory.serviceKey, host),
+            ),
+          )
+          .limit(2)
+      ).length > 1
+    )
+      return c.json({ status: "manual", inboxUrl });
     const candidates = recent.filter((mail) => {
       const domain = (mail.from ?? mail.sender)
         .split("@")

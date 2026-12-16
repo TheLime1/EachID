@@ -142,6 +142,10 @@
   border-top: 1px solid var(--line);
   padding: 10px 0;
 }
+.forward-source .forward-controls { margin-top: 6px; gap: 14px }
+.forwarding-dialog .delivery-test { margin: 10px 0; padding: 10px; border-radius: 8px; background: var(--highlight); font-size: 13px }
+.forwarding-dialog .delivery-test code { white-space: normal; overflow-wrap: anywhere }
+.forwarding-dialog .workspace-form { margin-top: 12px }
 .forward-source:last-child {
   padding-bottom: 0;
 }

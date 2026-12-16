@@ -64,6 +64,9 @@ export const inboxPrefixes = pgTable("inbox_prefixes", {
 export const forwardingSources = pgTable("forwarding_sources", {
   workspaceId: uuid("workspace_id").notNull().references(() => inboxPrefixes.workspaceId, { onDelete: "cascade" }),
   email: text().notNull(),
+  testId: uuid("test_id"),
+  testStartedAt: timestamp("test_started_at", {withTimezone:true}),
+  testedAt: timestamp("tested_at", {withTimezone:true}),
   provider: text().$type<"manual" | "outlook">().notNull().default("manual"),
   services: text().array().notNull().default(sql`'{}'::text[]`),
 }, (t) => [unique().on(t.workspaceId, t.email)]);
@@ -209,6 +212,7 @@ export const vaultEntries = pgTable(
     identityId: uuid("identity_id"),
     revision: integer().default(1).notNull(),
     serviceKey: text("service_key"),
+    slot: text().notNull().default(""),
     ...envelopeColumns(),
     createdAt: createdAt(),
   },
@@ -221,7 +225,7 @@ export const vaultEntries = pgTable(
       columns: [t.workspaceId, t.identityId],
       foreignColumns: [identities.workspaceId, identities.id],
     }),
-    unique("vault_mailbox_service").on(t.workspaceId, t.identityId, t.serviceKey),
+    unique("vault_mailbox_service").on(t.workspaceId, t.identityId, t.serviceKey, t.slot),
   ],
 );
 
@@ -232,6 +236,9 @@ export const inventory = pgTable("account_inventory", {
   workspaceId: uuid("workspace_id").notNull(),
   identityId: uuid("identity_id").notNull(),
   serviceKey: text("service_key").notNull(),
+  slot: text().notNull().default(""),
+  loginEmail: text("login_email"),
+  accountLabel: text("account_label"),
   service: text().notNull(),
   username: text(),
   method: text().notNull(),
@@ -240,7 +247,7 @@ export const inventory = pgTable("account_inventory", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, t => [
   foreignKey({ name:"inventory_mailbox_fk", columns: [t.workspaceId,t.identityId], foreignColumns: [identities.workspaceId,identities.id] }).onDelete("cascade"),
-  unique("inventory_service").on(t.workspaceId,t.identityId,t.serviceKey),
+  unique("inventory_service").on(t.workspaceId,t.identityId,t.serviceKey,t.slot),
   index("inventory_recent").on(t.workspaceId,t.updatedAt,t.id),
   check("inventory_status", sql`${t.status} in ('pending','active','suspended','closed')`),
   check("inventory_method", sql`${t.method} in ('password','passwordless','sso','unknown')`),

@@ -35,7 +35,6 @@ import {
   identities,
   inboxPrefixes,
   messages,
-  vaultEntries,
   workspaces,
 } from "./schema";
 import type { AppEnv, Database } from "./types";
@@ -360,10 +359,10 @@ export function createApp({
     const where = and(workspace, id ? eq(identities.id,id) : undefined,
       matches(q,[identities.name,identities.agent,identities.email]));
     const directory = service
-      ? db.select({...identityView, linked: sql<boolean>`${vaultEntries.id} is not null`})
+      ? db.select({...identityView, linked: sql<boolean>`exists (select 1 from vault_entries v
+          where v.workspace_id = identities.workspace_id and v.identity_id = identities.id
+          and v.service_key = ${service.key})`})
           .from(identities)
-          .leftJoin(vaultEntries, and(eq(vaultEntries.workspaceId, identities.workspaceId),
-            eq(vaultEntries.identityId, identities.id), eq(vaultEntries.serviceKey, service.key)))
       : db.select(identityView).from(identities);
     const [items, [counts]] = await Promise.all([
       directory.where(where).orderBy(desc(identities.isForwarding),identities.name,identities.id).limit(size).offset(offset),

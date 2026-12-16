@@ -18,6 +18,7 @@ type ForwardingSource = {
   email: string;
   provider: "manual" | "outlook";
   services: string[];
+  testedAt?: string;
 };
 export type Page<T> = { items: T[]; total: number };
 type Search = { page?: number; size?: number; q?: string };
@@ -27,6 +28,8 @@ type InventoryDetails = {
   method: "password" | "passwordless" | "sso" | "unknown";
 };
 type InventoryInput = InventoryDetails & {
+  loginEmail?: string | null;
+  accountLabel?: string | null;
   identityId: string;
   service: string;
   username?: string | null;
@@ -44,6 +47,9 @@ export type InventoryEntry = InventoryInput & {
   updatedAt: string;
 };
 type Contact = {
+  accountId?: string;
+  loginEmail?: string;
+  accountLabel?: string;
   identityId: string;
   service: string;
   password: string;
@@ -209,6 +215,9 @@ export class EachID {
       sources: ForwardingSource[];
     }>("forwarding");
   }
+  testForwarding(email: string, check = false) {
+    return this.call<{subject: string} | {received: boolean}>("forwarding/test", "POST", {email, check});
+  }
   setForwardingSource(email: string, services: string[]) {
     return this.call<ForwardingSource>("forwarding/sources", "POST", {
       email,
@@ -286,7 +295,8 @@ export class EachID {
   /** Wait once for matching mail metadata. Reading the message is a separate action. */
   waitForMessage(
     inbox: string,
-    { sender, since, timeoutSeconds }: {
+    { sender, since, timeoutSeconds, originalRecipient }: {
+      originalRecipient?: string;
       sender?: string;
       since?: string;
       timeoutSeconds?: number;
@@ -297,8 +307,9 @@ export class EachID {
       throw new RangeError("timeoutSeconds must be an integer from 1 to 60.");
     return this.call<
       | { timedOut: true; message: null }
+      | { timedOut: false; ambiguous: true; message: null }
       | { timedOut: false; message: Pick<Message, "id" | "sender" | "receivedAt"> }
-    >("messages/wait", "POST", { inbox: key(inbox), sender, since, timeoutSeconds });
+    >("messages/wait", "POST", { inbox: key(inbox), sender, since, timeoutSeconds, originalRecipient });
   }
   /** Mark every message in the mailbox as read. Omit the ID for all mailboxes. */
   markAllAsRead(inbox?: string) {
@@ -315,9 +326,10 @@ export class EachID {
         service?: string;
         id?: string;
         vaultId?: string;
+        loginEmail?: string;
       } = {},
   ) {
-    const { page, size, q, inbox, status, method, service, id, vaultId } =
+    const { page, size, q, inbox, status, method, service, id, vaultId, loginEmail } =
       query;
     return this.call<Page<InventoryEntry>>("inventory", "GET", undefined, {
       page,
@@ -326,6 +338,7 @@ export class EachID {
       inbox: inbox === undefined || inbox.includes("@") ? inbox : key(inbox),
       id: id && key(id),
       vaultId: vaultId && key(vaultId),
+      loginEmail,
       status,
       method,
       service,
@@ -336,14 +349,14 @@ export class EachID {
     service,
     status,
     method,
-    username,
+    username, loginEmail, accountLabel,
   }: InventoryInput) {
     return this.call<InventoryEntry>("inventory", "POST", {
       identityId: key(identityId),
       service,
       status,
       method,
-      username,
+      username, loginEmail, accountLabel,
     });
   }
   updateInventoryEntry(
@@ -351,13 +364,13 @@ export class EachID {
     {
       status,
       method,
-      username,
-    }: InventoryDetails & Pick<InventoryInput, "username">,
+      username, loginEmail, accountLabel,
+    }: InventoryDetails & Pick<InventoryInput, "username" | "loginEmail" | "accountLabel">,
   ) {
     return this.call<InventoryEntry>("inventory/" + key(id), "PATCH", {
       status,
       method,
-      username,
+      username, loginEmail, accountLabel,
     });
   }
   /** Remove a record only when it has no linked Vault login. */

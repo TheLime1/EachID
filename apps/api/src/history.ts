@@ -6,6 +6,7 @@ import type { AppEnv, Database } from "./types";
 
 // Only server-defined operation names. Never persist arguments, searches, response data or URLs.
 const actions: Record<string, string> = {
+  "POST forwarding/test": "test_forwarding",
   "POST forwarding/sources": "connect_forwarding",
   "DELETE forwarding/sources": "disconnect_forwarding",
   "POST forwarding/outlook/finish": "update_outlook_forwarding",

@@ -195,7 +195,7 @@ export function mcpRoutes(
       // probes first, then tell authenticated callers which transport is supported.
       if (get) return new Response(null, { status: 405, headers: { Allow: "POST, OPTIONS" } });
       const userId = authInfo?.extra?.userId;
-      const grant = typeof userId === "string" && (!scope || authInfo?.scopes.includes(scope))
+      const grant = typeof userId === "string" && (name !== "resolve_account_context" || authInfo?.scopes.includes("inboxes:read")) && (!scope || authInfo?.scopes.includes(scope))
         ? { userId, scope } : undefined;
       const server = createServer(
         (owner, req) => dispatch(owner, req, authInfo?.clientId, isTool(name) ? name : undefined),
@@ -218,7 +218,7 @@ export function mcpRoutes(
       ...(get || signInOnConnect ? { discoverable: false as const } : {
         publicAccess: { tools: ["get_documentation"], resources: true },
       }),
-      requiredScopes: scope ? [scope] : [],
+      requiredScopes: name === "resolve_account_context" ? ["inboxes:read", "vault:save"] : scope ? [scope] : [],
       challengeScopes: scopes,
       verifyToken: async (token) => {
         const user = await auth?.verify(token, resource);

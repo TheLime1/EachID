@@ -35,4 +35,5 @@ export const accountLink = and(
   eq(vaultEntries.workspaceId, inventory.workspaceId),
   eq(vaultEntries.identityId, inventory.identityId),
   eq(vaultEntries.serviceKey, inventory.serviceKey),
+  eq(vaultEntries.slot, inventory.slot),
 );

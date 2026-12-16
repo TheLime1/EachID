@@ -575,7 +575,7 @@
           "username": {
             "type": "string",
             "maxLength": 254,
-            "description": "Required for the Forward inbox. Otherwise defaults to the inbox email."
+            "description": "Website username. Defaults to loginEmail on Forward and to the inbox address elsewhere."
           },
           "password": {
             "type": "string",
@@ -586,6 +586,23 @@
           },
           "status": {
             "$ref": "#/components/schemas/InventoryStatus"
+          },
+          "loginEmail": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "description": "Original external email for Forward. Visible as routing metadata."
+          },
+          "accountLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Non-secret nickname for a Forward account. Visible to agents."
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Existing inventory registration receiving its first credential."
           }
         },
         "example": {
@@ -659,6 +676,11 @@
               "maxLength": 2048
             },
             "maxItems": 100
+          },
+          "testedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last successful test message check. This does not prove ownership."
           }
         }
       },
@@ -1225,6 +1247,24 @@
             "minLength": 1,
             "maxLength": 254,
             "description": "Optional username saved as account metadata. Keep passwords and secret values out of this field."
+          },
+          "loginEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email",
+            "maxLength": 254,
+            "description": "Original external email for Forward. Visible as routing metadata."
+          },
+          "accountLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Non-secret nickname for a Forward account. Visible to agents."
           }
         },
         "required": [
@@ -2605,6 +2645,11 @@
                     "type": "string",
                     "format": "date-time",
                     "description": "Inclusive arrival time within the last hour, with a UTC offset. Defaults to the start of this request."
+                  },
+                  "originalRecipient": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "Optional untrusted exact recipient filter. Missing headers will be excluded."
                   }
                 },
                 "required": [
@@ -2654,6 +2699,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "ambiguous": {
+                      "type": "boolean",
+                      "description": "Several Forward messages match. No message was selected."
                     }
                   },
                   "required": [
@@ -2969,7 +3018,7 @@
       },
       "post": {
         "summary": "Save a login for a mailbox",
-        "description": "Select a mailbox by ID. For Forward, specify the external login as username. Other inboxes default to their own address. The service label and mailbox ID are visible in listings. The username and password are encrypted together. Vault keys require Save new logins.",
+        "description": "Only Forward supports several distinct logins for one website. Save loginEmail, a distinct accountLabel and the separate website username if needed. The username and password are encrypted together. Vault keys require Save new logins.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3013,7 +3062,7 @@
             "$ref": "#/components/responses/UnsupportedContent"
           },
           "422": {
-            "description": "The Forward mailbox requires the original login as username.",
+            "description": "Forward requires an external login. Only Forward accepts routing metadata.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4866,6 +4915,13 @@
                       "items": {
                         "$ref": "#/components/schemas/ForwardingSource"
                       }
+                    },
+                    "vaultLogin": {
+                      "type": "string",
+                      "format": "email"
+                    },
+                    "multipleAccounts": {
+                      "type": "boolean"
                     }
                   }
                 }
@@ -4882,13 +4938,22 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "service",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/v1/forwarding/sources": {
       "post": {
         "summary": "Save an address and replace its websites",
-        "description": "Use an external email and unique site hostnames. A hostname can belong to only one address per workspace.",
+        "description": "Save an original email and its website hostnames. Several addresses may share the same hostname and Forward mailbox.",
         "tags": [
           "Agents"
         ],
@@ -5219,6 +5284,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "loginEmail",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "email"
+            },
+            "description": "Filter Forward accounts by their exact original address."
           }
         ],
         "responses": {
@@ -5276,7 +5350,7 @@
           "Vault"
         ],
         "summary": "Record a Vault account without a password",
-        "description": "Tracks an account without signing up on the service or saving a password. Each inbox can have one entry per normalized service.",
+        "description": "Tracks an account without signing up on the service or saving a password. Only Forward allows multiple accounts per service. Use a distinct accountLabel for each additional registration.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5308,6 +5382,18 @@
                     "minLength": 1,
                     "maxLength": 254,
                     "description": "Optional username saved as account metadata. Keep passwords and secret values out of this field."
+                  },
+                  "loginEmail": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254,
+                    "description": "Original external email for Forward. Visible as routing metadata."
+                  },
+                  "accountLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Non-secret nickname for a Forward account. Visible to agents."
                   }
                 },
                 "required": [
@@ -5407,6 +5493,18 @@
                     "minLength": 1,
                     "maxLength": 254,
                     "description": "Optional username saved as account metadata. Keep passwords and secret values out of this field."
+                  },
+                  "loginEmail": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254,
+                    "description": "Original external email for Forward. Visible as routing metadata."
+                  },
+                  "accountLabel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Non-secret nickname for a Forward account. Visible to agents."
                   }
                 },
                 "required": [
@@ -5796,6 +5894,69 @@
           }
         ]
       }
+    },
+    "/v1/forwarding/test": {
+      "post": {
+        "summary": "Test delivery to Forward",
+        "tags": [
+          "Agents"
+        ],
+        "description": "Start with check set to false. Send the exact subject to your original email from a third mailbox. Check within 15 minutes with check set to true. This checks arrival only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "check"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "check": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Test subject or delivery result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "subject": {
+                      "type": "string"
+                    },
+                    "received": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -5817,7 +5978,7 @@
     },
     {
       "name": "Vault",
-      "description": "Track accounts by mailbox and service, including passwordless and single sign-on accounts. Save one login per mailbox and service. Keep credentials out of prompts and logs."
+      "description": "Track accounts by mailbox and service, including passwordless and single sign-on accounts. Only Forward allows multiple logins per service. Keep credentials out of prompts and logs."
     },
     {
       "name": "Agent accounts",

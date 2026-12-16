@@ -28,6 +28,7 @@ export type AccountEntry = {
   label: string;
   identityId: string | null;
   createdAt: string;
+  forwardLabel?: string;
   mailbox?: Pick<Identity, "email"> | null;
 };
 type Login = { username: string; password: string } | { value: string };
@@ -65,7 +66,9 @@ function AccountRow({
   edit?: Edit;
   manage: (entry: AccountEntry) => void;
 }) {
-  const label = account?.service ?? entry?.label;
+  const label = account?.isForwarding
+    ? account.service + " · " + (account.accountLabel || account.id.slice(0, 8))
+    : (account?.service ?? entry?.label);
   const [login, setLogin] = useState<Login>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -181,9 +184,14 @@ function AccountRow({
             </>
           ) : (
             <div>
-              {!account.hasPassword && account.username && (
-                <bdi>{account.username}</bdi>
+              {account.isForwarding && account.loginEmail && (
+                <bdi>{account.loginEmail}</bdi>
               )}
+              {!account.hasPassword &&
+                account.username &&
+                account.username !== account.loginEmail && (
+                  <bdi>{account.username}</bdi>
+                )}
               <Link
                 className="ws-link"
                 to="/workspace"
@@ -213,7 +221,10 @@ function AccountRow({
                 {copyButton(legacy ? "secret" : "password", secret)}
               </>
             ) : (
-              <span className="vault-mask" aria-label={legacy ? "Secret saved" : "Password saved"}>
+              <span
+                className="vault-mask"
+                aria-label={legacy ? "Secret saved" : "Password saved"}
+              >
                 ••••••••
               </span>
             )}
@@ -281,7 +292,7 @@ function AccountRow({
             <button
               type="button"
               disabled={pending}
-              aria-label={"Edit " + account.service + " for " + account.email}
+              aria-label={"Edit " + label + " for " + account.email}
               title="Edit account"
               onClick={() => {
                 hide();
@@ -335,6 +346,19 @@ type Rows =
   | { accounts: InventoryEntry[]; edit: Edit; secrets?: never }
   | { secrets: AccountEntry[]; accounts?: never; edit?: never };
 
+// Keep recently updated groups first without changing server pagination.
+function groupForwardAccounts(rows: InventoryEntry[]) {
+  const groups = new Map<string, InventoryEntry[]>();
+  for (const row of rows) {
+    const key = row.isForwarding
+      ? row.identityId + ":" + row.service.toLowerCase()
+      : row.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(row);
+  }
+  return [...groups.values()].flat();
+}
+
 export function VaultList({
   accounts,
   secrets,
@@ -350,27 +374,33 @@ export function VaultList({
         <span>{accounts ? "Login" : ""}</span>
         <span>{accounts ? "Password" : "Secret"}</span>
       </div>
-      {accounts?.map((account) => (
-        <AccountRow
-          key={[account.id, account.vaultId, account.revision].join(":")}
-          account={account}
-          edit={edit}
-          entry={
-            account.vaultId && account.revision != null
-              ? {
-                  id: account.vaultId,
-                  revision: account.revision,
-                  label: account.service,
-                  identityId: account.identityId,
-                  createdAt: account.createdAt,
-                  mailbox: { email: account.email },
-                }
-              : undefined
-          }
-          manage={setEditing}
-          {...connection}
-        />
-      ))}
+      {accounts &&
+        groupForwardAccounts(accounts).map((account) => (
+          <AccountRow
+            key={[account.id, account.vaultId, account.revision].join(":")}
+            account={account}
+            edit={edit}
+            entry={
+              account.vaultId && account.revision != null
+                ? {
+                    id: account.vaultId,
+                    revision: account.revision,
+                    label: account.service,
+                    forwardLabel: account.isForwarding
+                      ? [account.accountLabel, account.loginEmail]
+                          .filter(Boolean)
+                          .join(" · ") || account.id.slice(0, 8)
+                      : undefined,
+                    identityId: account.identityId,
+                    createdAt: account.createdAt,
+                    mailbox: { email: account.email },
+                  }
+                : undefined
+            }
+            manage={setEditing}
+            {...connection}
+          />
+        ))}
       {secrets?.map((entry) => (
         <AccountRow
           key={entry.id + ":" + entry.revision}

@@ -19,6 +19,7 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/agents": "post",
     "/v1/inbox-prefix": "get",
     "/v1/forwarding": "get",
+    "/v1/forwarding/test": "post",
     "/v1/forwarding/sources": "delete post",
     "/v1/forwarding/outlook/start": "post",
     "/v1/forwarding/outlook/finish": "post",

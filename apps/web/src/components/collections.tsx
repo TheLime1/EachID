@@ -233,7 +233,7 @@ export function AgentPicker({
               <button
                 type="button"
                 disabled={
-                  i.linked ||
+                  (i.linked && !i.isForwarding) ||
                   list.isPlaceholderData ||
                   (!!service && (list.isFetching || list.isError))
                 }
@@ -245,7 +245,7 @@ export function AgentPicker({
                   {i.name}
                   <small>
                     {i.email}
-                    {i.linked ? " · already linked" : ""}
+                    {i.isForwarding ? " · multiple accounts" : i.linked ? " · already linked" : ""}
                   </small>
                 </span>
                 {current?.id === i.id && <Check size={15} />}

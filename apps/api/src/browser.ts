@@ -129,15 +129,44 @@ export async function activeInbox(
 // A forwarded inbox receives mail for many accounts. Resolve the exact website
 // before showing the owner an approval, then check the same address at execution.
 export async function browserLoginEmail(
-  db: Database, inbox: typeof identities.$inferSelect, target: string, task: Job["task"],
+  db: Database,
+  inbox: typeof identities.$inferSelect,
+  target: string,
+  task: Job["task"],
 ) {
   if (!inbox.isForwarding || task === "benchmark") return inbox.email;
   const key = accountService(target)!.key;
-  const [account]=await db.select({login:inventory.username}).from(inventory).where(and(eq(inventory.workspaceId,inbox.workspaceId),eq(inventory.identityId,inbox.id),eq(inventory.serviceKey,key))).for("share");
-  if(account?.login && z.email().safeParse(account.login).success)return account.login.toLowerCase();
-  const matches = await db.select({ email: forwardingSources.email }).from(forwardingSources)
-    .where(and(eq(forwardingSources.workspaceId, inbox.workspaceId),
-      sql`${key} = any(${forwardingSources.services})`)).limit(2).for("share");
+  const accounts = await db
+    .select({ login: inventory.loginEmail })
+    .from(inventory)
+    .where(
+      and(
+        eq(inventory.workspaceId, inbox.workspaceId),
+        eq(inventory.identityId, inbox.id),
+        eq(inventory.serviceKey, key),
+      ),
+    )
+    .limit(2)
+    .for("share");
+  if (accounts.length > 1) return deny("Use your local agent for this site", 409);
+  const [account] = accounts;
+
+  const matches = await db
+    .select({ email: forwardingSources.email })
+    .from(forwardingSources)
+    .where(
+      and(
+        eq(forwardingSources.workspaceId, inbox.workspaceId),
+        sql`${key} = any(${forwardingSources.services})`,
+      ),
+    )
+    .limit(2)
+    .for("share");
+  if (matches.length > 1) return deny("Use your local agent for this site", 409);
+  if (account?.login && z.email().safeParse(account.login).success) {
+    if (matches.some((m) => m.email !== account.login)) return deny("Check the forwarding address", 409);
+    return account.login.toLowerCase();
+  }
   if (matches.length !== 1) return deny("Save a login address for this website in Vault first", 422);
   return matches[0].email;
 }
