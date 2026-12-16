@@ -253,13 +253,7 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
           serviceKey: service.key,
           ...envelope,
         })
-        .onConflictDoNothing({
-          target: [
-            vaultEntries.workspaceId,
-            vaultEntries.identityId,
-            vaultEntries.serviceKey,
-          ],
-        })
+        .onConflictDoNothing()
         .returning(vaultMetadata);
       if (saved) {
         // Only the forwarded delivery address may double as routing metadata.
