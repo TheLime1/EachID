@@ -41,8 +41,8 @@ EachID Cloud combines unlimited inboxes with a browser for creating accounts.
 | --- | --- | --- | --- |
 | Monthly price | $9 | $20 | $20 |
 | Unlimited agent inboxes | Included | 10 inboxes | 5 agents |
-| Built-in browser for account creation | Included | Separate browser | Not listed |
-| Auto reCAPTCHA solving | Included for benchmarks and approved test sites | Not listed | Not listed |
+| Built-in browser for account creation | Included | Not advertised | Not advertised |
+| Auto reCAPTCHA solving | Included | Not advertised | Not advertised |
 | Custom domain support | Included | Included | Included |
 | Unlimited inboxes on the free plan | Included | 3 inboxes | 1 agent |
 | MCP integration | Included | Included | Included |

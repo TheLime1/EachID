@@ -23,7 +23,10 @@ function render(node: Node): string {
     )
   )
     return "";
-  if (tag === "svg") return attr("aria-label") === "Included" ? "Included" : "";
+  if (tag === "svg") {
+    const label = attr("aria-label");
+    return label === "Included" || label === "Not advertised" ? label : "";
+  }
   if (tag === "dialog") return pagePrompt(node);
   if (tag === "br") return " ";
   const content = children();

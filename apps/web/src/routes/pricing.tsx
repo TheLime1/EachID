@@ -185,18 +185,8 @@ const providers = [
 ];
 const features = [
   ["Unlimited agent inboxes", true, "10 inboxes", "5 agents"],
-  [
-    "Built-in browser for account creation",
-    true,
-    "Separate browser",
-    "Not listed",
-  ],
-  [
-    "Auto reCAPTCHA solving",
-    { included: "for benchmarks and approved test sites" },
-    "Not listed",
-    "Not listed",
-  ],
+  ["Built-in browser for account creation", true, false, false],
+  ["Auto reCAPTCHA solving", true, false, false],
   ["Custom domain support", true, true, true],
   ["Unlimited inboxes on the free plan", true, "3 inboxes", "1 agent"],
   ["MCP integration", true, true, true],
@@ -237,19 +227,22 @@ function Comparison() {
                 <th scope="row">{label}</th>
                 {values.map((value, i) => (
                   <td key={providers[i].name}>
-                    {typeof value === "string" ? (
+                    {value === true ? (
+                      <Check
+                        className="compare-yes"
+                        role="img"
+                        aria-label="Included"
+                      />
+                    ) : value === false ? (
+                      <X
+                        className="compare-no"
+                        role="img"
+                        aria-label="Not advertised"
+                      />
+                    ) : (
                       <>
                         <X className="compare-no" aria-hidden />
                         <small>{value}</small>
-                      </>
-                    ) : (
-                      <>
-                        <Check
-                          className="compare-yes"
-                          role="img"
-                          aria-label="Included"
-                        />
-                        {value !== true && <small>{value.included}</small>}
                       </>
                     )}
                   </td>
