@@ -173,14 +173,12 @@ const providers = [
     plan: "Developer",
     icon: "/images/agentmail.png",
     price: "$20",
-    url: "https://www.agentmail.to/pricing",
   },
   {
     name: "Mails.ai",
     plan: "Pro",
     icon: "/images/mails-ai.png",
     price: "$20",
-    url: "https://mails.ai/pricing",
   },
 ];
 const features = [
@@ -252,19 +250,6 @@ function Comparison() {
           </tbody>
         </table>
       </div>
-      <p className="compare-fine">
-        AgentMail’s{" "}
-        <a href="https://docs.agentmail.to/agentid-in-assistants">AgentID</a>{" "}
-        uses your browser or your agent’s for signup.{" "}
-        <a href="https://sente.run/">Sente</a> pairs inboxes with a browser
-        and hands CAPTCHAs to you.
-      </p>
-      <p className="compare-fine">
-        Monthly USD prices before add-ons. EachID inboxes receive mail only.
-        Plans checked December 2026 against{" "}
-        <a href={providers[1].url}>AgentMail</a> and{" "}
-        <a href={providers[2].url}>Mails.ai</a>.
-      </p>
     </section>
   );
 }

@@ -47,10 +47,6 @@ EachID Cloud combines unlimited inboxes with a browser for creating accounts.
 | Unlimited inboxes on the free plan | Included | 3 inboxes | 1 agent |
 | MCP integration | Included | Included | Included |
 
-AgentMail’s [AgentID](https://docs.agentmail.to/agentid-in-assistants) uses your browser or your agent’s for signup. [Sente](https://sente.run/) pairs inboxes with a browser and hands CAPTCHAs to you.
-
-Monthly USD prices before add-ons. EachID inboxes receive mail only. Plans checked December 2026 against [AgentMail](https://www.agentmail.to/pricing) and [Mails.ai](https://mails.ai/pricing).
-
 ## Frequently asked questions
 
 ### Can I run several agents for free?

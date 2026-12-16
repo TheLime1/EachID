@@ -107,7 +107,7 @@ test("mobile pricing and domain information are public", async ({ page }) => {
     await expect(row.getByRole("img", { name: "Not advertised" })).toHaveCount(2);
     await expect(row.getByRole("cell")).toHaveText(["", "", ""]);
   }
-  await expect(page.getByRole("link", { name: "Sente" })).toHaveAttribute("href", "https://sente.run/");
+  await expect(page.locator(".plan-compare .compare-frame ~ p")).toHaveCount(0);
   if (process.env.EACHID_UI_PREVIEWS) {
     for (const width of [360, 1280]) {
       await page.setViewportSize({width, height:780});
