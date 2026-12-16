@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Check,
   Globe2,
-  Info,
   Layers2,
   Plus,
   X,
@@ -284,16 +283,6 @@ function Pricing() {
                     <li key={feature}>
                       <Check size={16} aria-hidden />
                       <span>{withIntegrationMarks(feature)}</span>
-                      {feature === "Auto reCAPTCHA solving" && (
-                        <details className="price-scope">
-                          <summary aria-label="Where is automatic solving available?">
-                            <Info size={15} />
-                          </summary>
-                          <p>
-                            Available for configured test environments only.
-                          </p>
-                        </details>
-                      )}
                     </li>
                   ))}
                 </ul>

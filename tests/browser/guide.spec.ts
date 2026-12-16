@@ -106,15 +106,18 @@ test("forwarding prompts use the assigned destination for all six providers", as
   const providers = ["Gmail", "Outlook", "Hotmail", "Proton Mail", "Yahoo Mail", "iCloud Mail"];
   for (const name of providers) {
     await select.selectOption(name);
-    const microsoft = name === "Outlook" || name === "Hotmail";
-    if (microsoft) {
-      await page.getByRole("button", { name: "Copy Connect Outlook prompt" }).click();
-      expect(await clipboard()).toContain("MailboxSettings.ReadWrite");
-    }
-    await page.getByRole("button", {
-      name: microsoft ? "Copy manual setup prompt" : "Copy forwarding prompt",
-    }).click();
+    const controls = page.locator(".guide-fields").filter({ has: select });
+    await expect(controls.getByRole("button")).toHaveCount(1);
+    await controls.getByRole("button", { name: "Copy forwarding prompt" }).click();
     const prompt = await clipboard();
+    if (name === "Outlook" || name === "Hotmail") {
+      expect(prompt).toContain("MailboxSettings.ReadWrite");
+      expect(prompt).toContain("Only if Connect Outlook is unavailable");
+      expect(prompt).toContain("Do not also enable manual forwarding");
+      expect(prompt).toContain("https://outlook.live.com");
+    } else {
+      expect(prompt).not.toContain("Connect Outlook");
+    }
     expect(prompt).toContain(name);
     expect(prompt).toContain("get_forwarding_setup");
     expect(prompt).toContain(".forward@eachid.email");

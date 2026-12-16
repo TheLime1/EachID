@@ -29,7 +29,7 @@ Run signups and sign-ins in the cloud, even when your computer is off.
 - Unlimited agents, inboxes and domains
 - Encrypted Vault
 - Stealth browsers and residential proxies
-- Auto reCAPTCHA solving (Available for configured test environments only)
+- Auto reCAPTCHA solving
 
 [Get Cloud](https://eachid.dev/workspace?view=Billing)
 

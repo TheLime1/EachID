@@ -92,10 +92,10 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   await expect(page.getByText("Free forever", { exact: true })).toBeVisible();
   await expect(page.getByText("Encrypted Vault", {exact: true})).toHaveCount(2);
-  await expect(page.getByText("Auto reCAPTCHA solving", {exact: true})).toBeVisible();
-  await page.locator(".price-scope summary").click();
-  await expect(page.locator(".price-scope p")).toBeVisible();
-  await page.locator(".price-scope summary").click();
+  const captcha = page.getByRole("listitem").filter({ hasText: "Auto reCAPTCHA solving" });
+  await expect(captcha).toBeVisible();
+  await expect(captcha).toHaveText("Auto reCAPTCHA solving");
+  await expect(captcha.locator("details, button")).toHaveCount(0);
   await expect(page.locator(".rate").last()).toHaveText("$9 / month");
   await expect(page.getByRole("link", {name: "Get Cloud"})).toHaveAttribute("href", "/workspace?view=Billing");
   await expect(page.getByRole("table")).toContainText("AgentMail");

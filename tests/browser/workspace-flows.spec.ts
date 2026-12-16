@@ -177,6 +177,13 @@ test("Forwarding settings fit a mobile screen with multiple long addresses", asy
     await page.addStyleTag({path: "apps/web/dist/client/assets/" + name});
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "Connect Outlook" })).toBeVisible();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await dialog.getByLabel("Mail provider").selectOption("Hotmail");
+  await expect(dialog.getByRole("button", { name: /copy .*prompt/i })).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Copy forwarding prompt" }).click();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toContain(destination);
+  expect(prompt).toContain("Connect Outlook");
   await expect(dialog.locator(".forward-source")).toHaveCount(10);
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   if (process.env.EACHID_UI_PREVIEWS)

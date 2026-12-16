@@ -4,7 +4,6 @@ import { Globe2, KeyRound, MailPlus, Unplug } from "lucide-react";
 import {
   forwardingPrompt,
   forwardingProviders,
-  outlookPrompt,
   type ForwardingProvider,
 } from "../lib/forwarding";
 import type { Sample } from "../../compile-guide";
@@ -123,7 +122,6 @@ export function DomainPrompt() {
 
 export function ForwardingPrompt() {
   const [provider, setProvider] = useState<ForwardingProvider>("Gmail");
-  const microsoft = provider === "Outlook" || provider === "Hotmail";
   return (
     <div className="guide-task">
       <strong>
@@ -142,17 +140,10 @@ export function ForwardingPrompt() {
         >
           {forwardingProviders.map((name) => <option key={name}>{name}</option>)}
         </select>
-        {microsoft && (
-          <CopyButton
-            label="Copy Connect Outlook prompt"
-            value={outlookPrompt()}
-            className="primary"
-          />
-        )}
         <CopyButton
-          label={microsoft ? "Copy manual setup prompt" : "Copy forwarding prompt"}
+          label="Copy forwarding prompt"
           value={forwardingPrompt(provider)}
-          className={microsoft ? "secondary" : "primary"}
+          className="primary"
         />
       </div>
     </div>

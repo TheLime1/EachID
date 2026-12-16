@@ -48,8 +48,6 @@ function render(node: Node): string {
   if (tag === "caption") return "\n\n**" + text + "**\n\n";
   if (tag === "table") return "\n\n" + content.trim() + "\n\n";
   if (tag === "p") return "\n\n" + text + "\n\n";
-  if (tag === "details" && attr("class") === "price-scope")
-    return " (" + text.replace(/\.$/, "") + ")";
   if (tag === "li") return "\n- " + text;
   if (tag === "ul" || tag === "ol" || tag === "section" || tag === "nav")
     return "\n\n" + content.trim() + "\n\n";

@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import {
   forwardingPrompt,
   forwardingProviders,
-  outlookPrompt,
   type ForwardingProvider,
 } from "../lib/forwarding";
 import { openOutlook, takeOutlookReturn } from "../lib/outlook-return";
@@ -183,18 +182,12 @@ export function ForwardingDialog({
                     <button className="primary" onClick={() => microsoft()}>
                       <MailPlus size={16} /> Connect Outlook
                     </button>
-                    <button
-                      className="secondary"
-                      onClick={() => void copy(outlookPrompt(data.destination), "Outlook prompt")}
-                    >
-                      <Copy size={15} /> Copy Outlook prompt
-                    </button>
                   </div>
                 </section>
               )}
               <section>
                 <div className="forward-controls">
-                  <h3>Set up in your mail app</h3>
+                  <h3>Set up with your agent</h3>
                   <a
                     className="ws-link"
                     href="/docs#forwarding"
@@ -205,8 +198,7 @@ export function ForwardingDialog({
                   </a>
                 </div>
                 <p>
-                  Follow the guide or give the prompt to your browser agent. Keep a copy in the
-                  original mailbox.
+                  Choose your mail provider and paste the prompt into your browser agent.
                 </p>
                 <div className="forward-controls">
                   <select
@@ -221,10 +213,10 @@ export function ForwardingDialog({
                   <button
                     className="secondary"
                     onClick={() =>
-                      void copy(forwardingPrompt(provider, data.destination), "Agent prompt")
+                      void copy(forwardingPrompt(provider, data.destination), "Forwarding prompt")
                     }
                   >
-                    <Copy size={15} /> Copy agent prompt
+                    <Copy size={15} /> Copy forwarding prompt
                   </button>
                 </div>
               </section>
