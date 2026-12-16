@@ -48,7 +48,9 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
     email: "demo.forward@eachid.email",
     isForwarding: true,
   };
-  const manual = "real-user@example.test";
+  const original = "real-user@example.test";
+  const manual = "separate-site-handle";
+  const accountLabel = "Personal";
   const password = "local-fixture-only";
   await page.route("**/*", (route) => {
     const req = route.request();
@@ -68,8 +70,15 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
       return route.fulfill({ contentType: "text/javascript", body: bundle });
     if (path === "/v1/inbox-prefix") return json({ prefix: "research" });
     if (path === "/v1/browser/notifications") return json({ items: [] });
+    if (path === "/v1/forwarding")
+      return json({
+        destination: forward.email,
+        sources: ["other@example.test", original].map((email) => ({
+          email, provider: "manual", services: ["forwarded.test"],
+        })),
+      });
     if (path === "/v1/identities")
-      return json({ items: [inbox, forward], total: 2 });
+      return json({ items: [inbox, { ...forward, linked: true }], total: 2 });
     if (path === "/v1/messages") return json({ items: [], total: 0 });
     if (path === "/v1/vault") {
       if (req.method() === "GET") {
@@ -81,6 +90,9 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
         identityId: forward.id,
         service: "forwarded.test",
         status: "pending",
+        accountId: "forwarded",
+        loginEmail: original,
+        accountLabel,
         username: manual,
         password,
       });
@@ -107,6 +119,8 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
           service: "forwarded.test",
           status: "pending",
           method: "sso",
+          loginEmail: original,
+          accountLabel,
           username: manual,
         });
         entries.push({
@@ -225,7 +239,12 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
   await dialog.getByLabel("Account mailbox").click();
   await page.getByRole("button", { name: /Forward.*demo.forward/ }).click();
   const username = dialog.locator('input[name="username"]');
-  await expect(username).toHaveAttribute("required", "");
+  const source = dialog.locator('select[name="loginEmail"]');
+  await expect(source).toHaveAttribute("required", "");
+  await expect(source).toHaveValue("");
+  await source.selectOption(original);
+  await expect(username).not.toHaveAttribute("required", "");
+  await dialog.getByLabel("Account label").fill(accountLabel);
   await username.fill(manual);
   await dialog.getByLabel("Sign-in method").selectOption("sso");
   await dialog.getByLabel("Account status").selectOption("pending");
@@ -234,7 +253,10 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
     .getByRole("article")
     .filter({ hasText: "forwarded.test" });
   await expect(forwarded).toContainText(manual);
+  await expect(forwarded).toContainText(original);
+  await expect(forwarded).toContainText(accountLabel);
   await forwarded.getByRole("button", { name: /Add password/ }).click();
+  await expect(source).toHaveValue(original);
   await expect(username).toHaveValue(manual);
   await dialog.getByLabel("Password", { exact: true }).fill(password);
   await dialog.getByRole("button", { name: "Save password" }).click();
@@ -242,6 +264,7 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
     forwarded.getByRole("button", { name: "Show login" }),
   ).toBeVisible();
   await expect(forwarded).not.toContainText(manual);
+  await expect(forwarded).toContainText(original);
   await expect(page.locator("body")).not.toContainText(password);
   expect(
     await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
