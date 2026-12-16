@@ -1,6 +1,6 @@
 # AI Agent Login Benchmark.
 
-EachID Cloud completed **all 10 logins** in the final test series with **zero form retries**.
+From signup to a fresh sign-in, including email verification.
 
 [Run your own test](https://eachid.dev/benchmark#try)
 
@@ -8,34 +8,19 @@ EachID Cloud completed **all 10 logins** in the final test series with **zero fo
 
 **28.31 s** average
 
-The fastest run took 26.92 s. 9 of 10 finished in under 30 seconds.
+Bars show the average time per step. The total includes transitions between steps.
 
-## Form readiness
+## CAPTCHA demos
 
-**29 / 30** ready
+[Prosopo Puzzle](https://demo.prosopo.io/puzzle-implicit.html) 963 ms
 
-The form and widget appeared in 0.83 s on average. Checks ended before solving a challenge.
+The time shown is the average wait for the form and widget to appear. Challenge animations are illustrative.
 
 ### Methodology and results
 
-On December 14, 2026, at EachID’s practice site, the agent registered, verified a code from its inbox, signed out and signed back in using a fresh browser session. The timer includes internal mail delivery. Two setup attempts preceded the ten measured runs. One failed and one was cancelled.
+On EachID’s practice site, the agent registered, verified an email code, signed out and signed back in using a fresh browser session. The average covers completed logins and includes mail delivery.
 
-Separately, we checked three public demo forms ten times each in a local browser. We timed how long it took to check the fields and see the challenge widget. One check timed out. The average covers the 29 ready forms.
-
-**Cloud login times**
-
-| Run | Elapsed | Form retries |
-| --- | --- | --- |
-| 1 | 31.60 s | 0 |
-| 2 | 28.32 s | 0 |
-| 3 | 28.64 s | 0 |
-| 4 | 27.05 s | 0 |
-| 5 | 28.93 s | 0 |
-| 6 | 26.92 s | 0 |
-| 7 | 27.79 s | 0 |
-| 8 | 28.01 s | 0 |
-| 9 | 28.25 s | 0 |
-| 10 | 27.62 s | 0 |
+In a separate local browser test, we checked the form fields and waited for the CAPTCHA widget to appear. This took 0.83 s on average, excluding one timeout. The test ended before solving or submitting a challenge. The gallery pairs screenshots from the demos with illustrations.
 
 **Mean time per step**
 
@@ -46,19 +31,19 @@ Separately, we checked three public demo forms ten times each in a local browser
 | Sign-out | 2.65 s |
 | Fresh sign-in | 10.41 s |
 
-**Local form checks**
+**Local form readiness**
 
-| Form | Ready | Mean |
-| --- | --- | --- |
-| Puzzle | 10/10 | 0.963 s |
-| Image selection | 10/10 | 0.741 s |
-| reCAPTCHA | 9/10 | 0.784 s |
+| Demo | Mean |
+| --- | --- |
+| [Prosopo Puzzle](https://demo.prosopo.io/puzzle-implicit.html) | 963 ms |
+| [Prosopo Image](https://demo.prosopo.io/image-implicit.html) | 741 ms |
+| [Google reCAPTCHA](https://www.google.com/recaptcha/api2/demo) | 784 ms |
 
 Private benchmark
 
 ## Try it yourself.
 
-Copy the prompt into your connected agent or try the same steps in your browser. Your results stay private and never change the charts above.
+Copy the prompt into your connected agent or try the same steps in your browser. Your results stay private and never change the averages above.
 
 [Set up EachID](https://eachid.dev/docs#website-accounts)
 

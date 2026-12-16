@@ -1,138 +1,104 @@
-import { useState } from "react";
-import { ArrowDown, ChartNoAxesColumn, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
-  logins,
-  durations,
-  forms,
-  readyTimes,
-  mean,
-  successfulChecks,
-  totalChecks,
-  phases,
+  ArrowDown, ArrowUpRight, ChartNoAxesColumn, ChevronLeft, ChevronRight,
+  Pause, Play, Plus,
+} from "lucide-react";
+import {
+  durations, forms, readyTimes, mean, successfulChecks, phases,
 } from "../lib/benchmark-results";
+import { ChallengePreview } from "./challenge-preview";
 
 function LoginTimes() {
-  const [byStep, setByStep] = useState(false);
-  const values = byStep ? phases.map((p) => p.seconds) : durations;
-  const ceiling = byStep ? 12 : 36;
   return (
     <article className="bm-figure">
       <div className="bm-figure-head">
         <h2>Cloud login time</h2>
-        <div className="bm-choose" role="group" aria-label="Group login times">
-          <button
-            type="button"
-            aria-pressed={!byStep}
-            onClick={() => setByStep(false)}
-          >
-            Runs
-          </button>
-          <button
-            type="button"
-            aria-pressed={byStep}
-            onClick={() => setByStep(true)}
-          >
-            Steps
-          </button>
-        </div>
       </div>
       <p className="bm-metric">
-        <strong>
-          {mean(durations).toFixed(2)}
-          <span> s</span>
-        </strong>{" "}
-        average
+        <strong>{mean(durations).toFixed(2)}<span> s</span></strong> average
       </p>
       <div className="bm-plot" aria-hidden="true">
-        {[0, 1, 2, 3].map((n) => (
-          <div
-            key={n}
-            className="bm-rule"
-            style={{ bottom: (n * 100) / 3 + "%" }}
-          >
-            <span>{(n * ceiling) / 3}s</span>
+        {[0, 4, 8, 12].map((seconds) => (
+          <div key={seconds} className="bm-rule" style={{ bottom: seconds * 100 / 12 + "%" }}>
+            <span>{seconds}s</span>
           </div>
         ))}
-        {values.map((value, index) => (
-          <div key={index} className="bm-slot">
-            <div
-              className="bm-column"
-              style={{ height: (value * 100) / ceiling + "%" }}
-            >
-              <span>{value.toFixed(byStep ? 2 : 1)}</span>
+        {phases.map(({ name, seconds }, i) => (
+          <div key={name} className="bm-slot">
+            <div className="bm-column" style={{ height: seconds * 100 / 12 + "%" }}>
+              <span>{seconds.toFixed(2)}</span>
             </div>
-            <span>
-              {byStep
-                ? ["Sign up", "Verify", "Sign out", "Sign in"][index]
-                : String(index + 1).padStart(2, "0")}
-            </span>
+            <span>{["Sign up", "Verify", "Sign out", "Sign in"][i]}</span>
           </div>
         ))}
       </div>
       <p className="bm-caption">
-        {byStep
-          ? "Average time per step. Total time also includes transitions."
-          : "The fastest run took " +
-            Math.min(...durations).toFixed(2) +
-            " s. " +
-            durations.filter((t) => t < 30).length +
-            " of " +
-            logins.length +
-            " finished in under 30 seconds."}
+        Bars show the average time per step. The total includes transitions between steps.
       </p>
     </article>
   );
 }
 
 function FormReadiness() {
+  const [index, setIndex] = useState(0);
+  const [mode, setMode] = useState<"playing" | "paused" | "manual">("manual");
+  const playing = mode === "playing";
+  const form = forms[index];
+
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setMode(motion.matches ? "manual" : "playing");
+    update();
+    motion.addEventListener("change", update);
+    return () => motion.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setIndex((i) => (i + 1) % forms.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [playing]);
+
+  function move(direction: number) {
+    setMode("manual");
+    setIndex((i) => (i + direction + forms.length) % forms.length);
+  }
+
   return (
-    <article className="bm-figure">
+    <section className="bm-figure bm-gallery" aria-roledescription="carousel" aria-label="CAPTCHA demos">
       <div className="bm-figure-head">
-        <h2>Form readiness</h2>
-        <small aria-hidden="true">Local</small>
+        <h2>CAPTCHA demos</h2>
+        <div className="bm-controls">
+          <button type="button" aria-label="Previous demo" onClick={() => move(-1)}>
+            <ChevronLeft size={17} />
+          </button>
+          <button type="button" aria-label={playing ? "Pause slideshow" : "Play slideshow"}
+            onClick={() => setMode(playing ? "paused" : "playing")}>
+            {playing ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+          <button type="button" aria-label="Next demo" onClick={() => move(1)}>
+            <ChevronRight size={17} />
+          </button>
+        </div>
       </div>
-      <p className="bm-metric">
-        <strong>
-          {successfulChecks.length}
-          <span> / {totalChecks}</span>
-        </strong>{" "}
-        ready
-      </p>
-      <div className="bm-checks" aria-hidden="true">
-        {forms.map(({ name, ms }) => {
-          const ready = readyTimes(ms);
-          return (
-            <div key={name}>
-              <div className="bm-form-row">
-                {name}
-                <span>
-                  {ready.length}/{ms.length}
-                </span>
-              </div>
-              <div className="bm-strip" aria-hidden="true">
-                {ms.map((v, i) => (
-                  <span
-                    key={i}
-                    data-ready={v !== null}
-                    title={
-                      "Check " +
-                      (i + 1) +
-                      " · " +
-                      (v === null ? "Timed out" : v + " ms")
-                    }
-                  />
-                ))}
-              </div>
-            </div>
-          );
-        })}
+      <div className="bm-stage" data-paused={mode === "paused"}>
+        <ChallengePreview key={form.scene} scene={form.scene} />
+      </div>
+      <div className="bm-slide-meta" aria-live={playing ? "off" : "polite"} aria-atomic="true">
+        <a href={form.demo} target="_blank" rel="noreferrer">
+          {form.name} <ArrowUpRight size={15} />
+        </a>{" "}
+        <span>{mean(readyTimes(form.ms)).toFixed(0)} ms</span>
+      </div>
+      <div className="bm-progress" aria-hidden="true">
+        {forms.map((item, i) => <span key={item.name} data-active={i === index} />)}
       </div>
       <p className="bm-caption">
-        The form and widget appeared in{" "}
-        {(mean(successfulChecks) / 1000).toFixed(2)} s on average. Checks ended
-        before solving a challenge.
+        The time shown is the average wait for the form and widget to appear. Challenge animations are illustrative.
       </p>
-    </article>
+    </section>
   );
 }
 
@@ -140,24 +106,13 @@ export function BenchmarkResults() {
   return (
     <section className="bm-results" aria-labelledby="benchmark-title">
       <div className="bm-tag" aria-hidden="true">
-        <ChartNoAxesColumn size={18} /> EachID Cloud <span> / </span>
-        <time dateTime="2026-12-14">Dec 14, 2026</time>
+        <ChartNoAxesColumn size={18} /> EachID Cloud
       </div>
       <h1 id="benchmark-title">
         AI Agent Login Benchmark<span>.</span>
       </h1>
       <div className="bm-lead">
-        <p>
-          EachID Cloud completed <strong>all {logins.length} logins</strong> in
-          the final test series with{" "}
-          <strong>
-            {logins.every((run) => run[5] === 0)
-              ? "zero"
-              : logins.reduce((total, run) => total + run[5], 0)}{" "}
-            form retries
-          </strong>
-          .
-        </p>
+        <p>From signup to a fresh sign-in, including email verification.</p>
         <a href="/benchmark#try" className="bm-link">
           Run your own test <ArrowDown size={15} />
         </a>
@@ -167,82 +122,43 @@ export function BenchmarkResults() {
         <FormReadiness />
       </div>
       <details className="bm-evidence">
-        <summary>
-          Methodology and results <Plus size={17} />
-        </summary>
+        <summary>Methodology and results <Plus size={17} /></summary>
         <p>
-          On December 14, 2026, at EachID’s practice site, the agent registered,
-          verified a code from its inbox, signed out and signed back in using a
-          fresh browser session. The timer includes internal mail delivery. Two
-          setup attempts preceded the ten measured runs. One failed and one was
-          cancelled.
+          On EachID’s practice site, the agent registered, verified an email code,
+          signed out and signed back in using a fresh browser session. The average
+          covers completed logins and includes mail delivery.
         </p>
         <p>
-          Separately, we checked three public demo forms ten times each in a
-          local browser. We timed how long it took to check the fields and see
-          the challenge widget. One check timed out. The average covers the 29
-          ready forms.
+          In a separate local browser test, we checked the form fields and waited
+          for the CAPTCHA widget to appear. This took {(mean(successfulChecks) / 1000).toFixed(2)} s
+          on average, excluding one timeout. The test ended before solving or submitting
+          a challenge. The gallery pairs screenshots from the demos with illustrations.
         </p>
         <div className="bm-tables">
           <table>
-            <caption>Cloud login times</caption>
-            <thead>
-              <tr>
-                <th scope="col">Run</th>
-                <th scope="col">Elapsed</th>
-                <th scope="col">Form retries</th>
-              </tr>
-            </thead>
+            <caption>Mean time per step</caption>
+            <thead><tr><th scope="col">Step</th><th scope="col">Time</th></tr></thead>
             <tbody>
-              {logins.map((run, index) => (
-                <tr key={index}>
-                  <th scope="row">{index + 1}</th>
-                  <td>{run[0].toFixed(2)} s</td>
-                  <td>{run[5]}</td>
+              {phases.map((p) => (
+                <tr key={p.name}>
+                  <th scope="row">{p.name}</th>
+                  <td>{p.seconds.toFixed(2)} s</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <div>
-            <table>
-              <caption>Mean time per step</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Step</th>
-                  <th scope="col">Time</th>
+          <table>
+            <caption>Local form readiness</caption>
+            <thead><tr><th scope="col">Demo</th><th scope="col">Mean</th></tr></thead>
+            <tbody>
+              {forms.map((f) => (
+                <tr key={f.name}>
+                  <th scope="row"><a href={f.demo}>{f.name}</a></th>
+                  <td>{mean(readyTimes(f.ms)).toFixed(0)} ms</td>
                 </tr>
-              </thead>
-              <tbody>
-                {phases.map((p) => (
-                  <tr key={p.name}>
-                    <th scope="row">{p.name}</th>
-                    <td>{p.seconds.toFixed(2)} s</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <table>
-              <caption>Local form checks</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Form</th>
-                  <th scope="col">Ready</th>
-                  <th scope="col">Mean</th>
-                </tr>
-              </thead>
-              <tbody>
-                {forms.map((f) => (
-                  <tr key={f.name}>
-                    <th scope="row">{f.name}</th>
-                    <td>
-                      {f.ms.filter(Boolean).length}/{f.ms.length}
-                    </td>
-                    <td>{(mean(readyTimes(f.ms)) / 1000).toFixed(3)} s</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
       </details>
     </section>

@@ -1,7 +1,7 @@
 // Dec 14, 2026. Fixed, anonymized test series. Never append workspace runs.
 // Seconds per run: elapsed, registration, email, logout, fresh sign-in, then retry count.
 // Elapsed time includes the transitions between phases.
-export const logins = [
+const logins = [
   [31.6, 12.13, 5.6, 2.21, 11.27, 0],
   [28.32, 9.3, 4.36, 4, 10.22, 0],
   [28.64, 9.68, 4.75, 3.54, 10.17, 0],
@@ -16,14 +16,23 @@ export const logins = [
 
 // Time to a visible widget container after checking form fields, in ms.
 // Null denotes timeout. No challenge interaction or form submission.
-export const forms: { name: string; ms: (number | null)[] }[] = [
-  { name: "Puzzle", ms: [1278, 914, 691, 756, 699, 2371, 936, 647, 644, 691] },
+export const forms = [
   {
-    name: "Image selection",
+    name: "Prosopo Puzzle",
+    demo: "https://demo.prosopo.io/puzzle-implicit.html",
+    scene: "puzzle",
+    ms: [1278, 914, 691, 756, 699, 2371, 936, 647, 644, 691],
+  },
+  {
+    name: "Prosopo Image",
+    demo: "https://demo.prosopo.io/image-implicit.html",
+    scene: "image",
     ms: [709, 596, 635, 788, 852, 748, 681, 735, 728, 936],
   },
   {
-    name: "reCAPTCHA",
+    name: "Google reCAPTCHA",
+    demo: "https://www.google.com/recaptcha/api2/demo",
+    scene: "checkbox",
     ms: [null, 774, 706, 725, 767, 1106, 771, 710, 712, 781],
   },
 ];
@@ -33,10 +42,6 @@ export const durations = logins.map((run) => run[0]);
 export const readyTimes = (times: (number | null)[]) =>
   times.filter((v): v is number => v !== null);
 export const successfulChecks = forms.flatMap((form) => readyTimes(form.ms));
-export const totalChecks = forms.reduce(
-  (total, form) => total + form.ms.length,
-  0,
-);
 export const phases = [
   "Registration",
   "Email verification",

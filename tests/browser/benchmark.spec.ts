@@ -8,14 +8,12 @@ test("benchmark has accessible public content and private exercise pages", async
   expect(xml).not.toContain("/benchmark/run");
   await page.goto("/benchmark");
   const chart = page.locator(".bm-results");
-  await expect(chart.locator(".bm-column")).toHaveCount(10);
-  await expect(chart.locator(".bm-strip [data-ready=true]")).toHaveCount(29);
+  await expect(chart).not.toContainText(/Dec(?:ember)? 14|10 logins|ten measured runs/);
   await expect(chart.locator(".bm-metric").first()).toContainText("28.31");
-  await chart.getByRole("button", { name: "Steps" }).click();
   await expect(chart.locator(".bm-column")).toHaveCount(4);
-  await chart.getByRole("button", { name: "Runs" }).click();
   await chart.locator("summary").click();
-  await expect(chart.locator("table").first().locator("tbody tr")).toHaveCount(10);
+  await expect(chart.locator("table").first().locator("tbody tr")).toHaveCount(4);
+  await expect(chart.locator("table").last().locator("tbody tr")).toHaveCount(3);
   await expect(chart).not.toContainText(/\$|provider costs|proxy costs/);
   await chart.locator("summary").click();
   await expect(page.getByRole("button", {name: "Run manually"})).toBeVisible();
@@ -53,6 +51,28 @@ test("benchmark has accessible public content and private exercise pages", async
     /noindex/,
   );
   await expect(page.getByText(/Open an exercise/)).toBeVisible();
+});
+test("CAPTCHA gallery pairs each preview with its readiness time and respects reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/benchmark");
+  const gallery = page.getByRole("region", { name: "CAPTCHA demos" });
+  const next = gallery.getByRole("button", { name: "Next demo" });
+  const slide = gallery.locator(".bm-slide-meta");
+  await expect(gallery.getByRole("button", { name: "Play slideshow" })).toBeVisible();
+  for (const [name, time] of [["Prosopo Puzzle", "963 ms"], ["Prosopo Image", "741 ms"], ["Google reCAPTCHA", "784 ms"]]) {
+    await expect(slide).toContainText(name);
+    await expect(slide).toContainText(time);
+    await expect(gallery.getByRole("img")).toHaveCount(1);
+    await expect.poll(() => gallery.locator("img").evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await next.click();
+  }
+  await expect(slide).toContainText("Prosopo Puzzle");
+  await gallery.getByRole("button", { name: "Previous demo" }).click();
+  await expect(slide).toContainText("Google reCAPTCHA");
+  await gallery.getByRole("button", { name: "Play slideshow" }).click();
+  await expect(slide).toContainText("Prosopo Puzzle", { timeout: 8000 });
+  await gallery.getByRole("button", { name: "Pause slideshow" }).click();
+  await expect(gallery.getByRole("button", { name: "Play slideshow" })).toBeVisible();
 });
 test("private test forms use scoped mock grants without authenticating a cloud browser to Clerk", async ({
   page,

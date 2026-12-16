@@ -135,7 +135,7 @@ function Benchmark() {
                 <p>
                   Copy the prompt into your connected agent or try the same
                   steps in your browser. Your results stay private and never
-                  change the charts above.
+                  change the averages above.
                 </p>
                 <div className="bm-actions">
                   <CopyButton
