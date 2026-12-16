@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "1.6.0"
+  version: "1.6.1"
 description: Create, verify, sign in to or link website accounts in the browser. Change a password, recover a lost login and update the saved EachID Vault password with the owner’s approval. Use eachid for mailbox and domain administration.
 ---
 
@@ -15,7 +15,7 @@ Keep routine checks silent. Mention an update only if the user asks or a conflic
 
 ## Local and Cloud
 
-Default to Local. Use EachID Cloud only when the user explicitly requests it. A subscription, a connected MCP client or an unavailable browser does not select Cloud. If the requested mode is unclear or unavailable, ask before switching. Resume an existing task in its original mode.
+Default to Local. Use EachID Cloud only when the user explicitly requests it. A subscription, a connected MCP client or an unavailable browser does not select Cloud. If the requested mode is unclear or unavailable, ask before switching. Resume an existing task in its original mode. Email forwarding setup always requires the user's local browser.
 
 - **Local website.** Use the user's browser directly and follow the steps below. Use EachID tools for inboxes, verification and approved Vault storage. Do not call `request_browser_task` for Local signup or signin. Local agents can work in parallel with distinct inboxes.
 - **Local benchmark.** Call `request_browser_task` with `mode: "local"`, `task: "benchmark"`, `identityId` and a new UUID as `idempotencyKey`. Open the returned exercise URL in the signed-in browser. The public form is a locked preview. Use a disposable password, match the subject to the exercise ID, verify, sign out and sign in again. Keep test credentials out of Vault.
@@ -63,6 +63,8 @@ Choose a purpose-specific `icon` when calling `create_agent`, `provision_inboxes
 4. For authorized parallel Local tests, assign each returned inbox to a separate browser context and agent. Track results independently. Keep each mailbox throughout its task. Do not rotate addresses to get around account limits.
 
 ### Forwarded accounts
+
+Set up email forwarding only in the user's local browser. Look for the required mail provider or EachID tab in their current profile. If a required tab is missing or inaccessible, ask the user to open it in that browser and wait until you can access it. Never use `request_browser_task`, EachID Cloud or another remote browser for forwarding setup, including verification. Confirm the source and destination with the owner and leave sign-in and provider consent to them.
 
 The inbox marked `isForwarding: true` receives copies from external addresses. For a forwarded login, call `get_forwarding_setup` with the website hostname as `service`. Enter the mapped `loginEmail` or the address specified by the owner on the website. Keep the EachID destination for delivery. If the mapping is absent or conflicts with the request, resolve the intended address with the owner. [Forwarding setup](https://eachid.dev/docs#forwarding) is a separate, owner-approved change.
 

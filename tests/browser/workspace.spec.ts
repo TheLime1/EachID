@@ -100,6 +100,15 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.getByRole("link", {name: "Get Cloud"})).toHaveAttribute("href", "/workspace?view=Billing");
   await expect(page.getByRole("table")).toContainText("AgentMail");
   await expect(page.getByRole("table")).toContainText("Mails.ai");
+  const browser = page.getByRole("row", { name: /Built-in browser for account creation/ });
+  const solving = page.getByRole("row", { name: /Auto reCAPTCHA solving/ });
+  for (const row of [browser, solving]) {
+    await expect(row.getByRole("cell").first().getByRole("img", { name: "Included" })).toBeVisible();
+    await expect(row.getByRole("cell").last()).toHaveText("Not listed");
+  }
+  await expect(browser.getByRole("cell").nth(1)).toHaveText("Separate browser");
+  await expect(solving.getByRole("cell").first()).toContainText("approved test sites");
+  await expect(page.getByRole("link", { name: "Sente" })).toHaveAttribute("href", "https://sente.run/");
   if (process.env.EACHID_UI_PREVIEWS) {
     for (const width of [360, 1280]) {
       await page.setViewportSize({width, height:780});

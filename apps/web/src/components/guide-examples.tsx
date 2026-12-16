@@ -129,7 +129,7 @@ export function ForwardingPrompt() {
         Set up forwarding with your agent
       </strong>
       <p>
-        Paste the prompt into an assistant with local browser or computer access.
+        Paste the prompt into an assistant with access to your local browser.
         You’ll confirm the addresses and handle sign-in and consent privately.
       </p>
       <div className="guide-fields">

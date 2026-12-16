@@ -337,6 +337,7 @@
 .plan-compare small {
   display: block;
   color: #a6a9b0;
+  text-wrap: balance;
   font-size: 13px;
   font-weight: 400;
   margin-top: 4px;
@@ -368,6 +369,9 @@
   font-size: 13px;
   color: var(--muted);
   text-align: left;
+}
+.compare-fine + .compare-fine {
+  margin-top: 6px;
 }
 .compare-fine a {
   text-decoration: underline;

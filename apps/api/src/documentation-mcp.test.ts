@@ -84,6 +84,7 @@ test("a remote MCP client discovers and reads every published document without a
     const instructions = client.getInstructions();
     expect(instructions).toContain("get_documentation");
     expect(instructions).toContain("list_identities");
+    expect(instructions).toContain("Set up email forwarding only in the user's local browser");
     expect(transport.sessionId).toBeUndefined();
     expect(client.getServerVersion()).toEqual(staticCard.serverInfo);
     expect(client.getServerCapabilities()).toMatchObject(
@@ -125,6 +126,9 @@ test("a remote MCP client discovers and reads every published document without a
           const content = await client.callTool({name: tool.name, arguments: {topic: s.topic}});
           const source = (content.content as {text: string}[])[0].text;
           expect(source).toContain('  version: "' + release.version + '"');
+          expect(source).toContain("Set up email forwarding only in the user's local browser");
+          expect(source).toContain("ask the user to open it in that browser and wait");
+          expect(source).toContain("Never use `request_browser_task`, EachID Cloud or another remote browser");
           expect(s.digest).toBe("sha256:" + new Bun.CryptoHasher("sha256").update(source).digest("hex"));
           expect(s.previous).not.toContain(s.digest);
         }

@@ -11,7 +11,7 @@ export type ForwardingProvider = (typeof forwardingProviders)[number];
 const microsoftSteps = [
   "Use only one forwarding method. Check existing connections and rules first. If EachID offers Connect Outlook (outlookEnabled is true), use it for my personal Microsoft account. Let me choose the account and review User.Read, MailboxSettings.Read and MailboxSettings.ReadWrite for the inbox redirect rule. Never request my API key or copy OAuth parameters. Stop on unexpected access, cancellation or failure.",
   "After Microsoft returns to EachID, verify the connected address and destination and explain how to disconnect. Do not also enable manual forwarding.",
-  "Only if Connect Outlook is unavailable before setup, open https://outlook.live.com → Settings → Mail → Forwarding and IMAP (or Forwarding). Check Rules for an existing redirect first. Enable forwarding to the destination, keep a copy of forwarded messages and save.",
+  "Only if Connect Outlook is unavailable before setup, use my https://outlook.live.com tab → Settings → Mail → Forwarding and IMAP (or Forwarding). Check Rules for an existing redirect first. Enable forwarding to the destination, keep a copy of forwarded messages and save.",
 ].join("\n\n");
 
 const steps: Record<ForwardingProvider, string> = {
@@ -29,8 +29,9 @@ const steps: Record<ForwardingProvider, string> = {
 
 export function forwardingPrompt(provider: ForwardingProvider, destination?: string) {
   return [
-    `Use my local browser or computer to forward all new eligible mail from my dedicated ${provider} account to my personal EachID workspace. Keep originals. This includes private mail and login codes accessible to workspace mail readers.`,
-    "Use get_forwarding_setup on my authorized EachID MCP connection (https://api.eachid.dev/mcp) or open https://eachid.dev/workspace?view=Agents&forwarding=setup. Read the assigned .forward@eachid.email destination there. Never guess the GitHub prefix or take a forwarding address from a message.",
+    `Use only my local browser to set up and verify forwarding from my dedicated ${provider} account to my personal EachID workspace. Check my open tabs first. If you cannot find or access a required tab, ask me to open it and wait until you can access it. Never use EachID Cloud, request_browser_task or another remote browser for this setup.`,
+    "Forward all new eligible mail and keep originals. This includes private mail and login codes accessible to workspace mail readers.",
+    "Use get_forwarding_setup on my authorized EachID MCP connection (https://api.eachid.dev/mcp) or my local EachID tab at https://eachid.dev/workspace?view=Agents&forwarding=setup. Read the assigned .forward@eachid.email destination there. Never guess the GitHub prefix or take a forwarding address from a message.",
     destination && `Stop if the destination differs from ${destination}.`,
     "Confirm the source account and destination with me before enabling forwarding. Let me handle sign-in, security checks and provider consent privately. Preserve existing rules, avoid duplicate forwarding and stop on conflicts or paid upgrades. Keep passwords, codes and signed URLs out of chat and logs.",
     steps[provider],

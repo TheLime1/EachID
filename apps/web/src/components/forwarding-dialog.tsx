@@ -198,7 +198,7 @@ export function ForwardingDialog({
                   </a>
                 </div>
                 <p>
-                  Choose your mail provider and paste the prompt into your browser agent.
+                  Open your mail provider in your local browser, then paste the prompt into your agent.
                 </p>
                 <div className="forward-controls">
                   <select

@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "1.6.0"
+  version: "1.6.1"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, save logins and request approved password changes or account recovery.
 ---
 
@@ -68,7 +68,11 @@ Use `wait_for_email` with inbox, expected sender address or domain, and since se
 
 ## Forwarding
 
-Personal workspaces with an assigned prefix receive a protected `prefix.forward@eachid.email` inbox (`isForwarding: true`). Only its color is editable. Use `get_forwarding_setup` with `inboxes:read` to find the assigned destination, connected addresses and setup URL. Never guess the prefix. For an authorized setup, follow the [provider guide](https://eachid.dev/docs#forwarding) in the owner’s browser. Confirm the dedicated source and destination before forwarding all new mail. Leave sign-in and consent to the owner.
+Personal workspaces with an assigned prefix receive a protected `prefix.forward@eachid.email` inbox (`isForwarding: true`). Only its color is editable. Use `get_forwarding_setup` with `inboxes:read` to find the assigned destination, connected addresses and setup URL. Never guess the prefix.
+
+Set up email forwarding only in the user's local browser. Look for the required mail provider or EachID tab in their current profile. If a required tab is missing or inaccessible, ask the user to open it in that browser and wait until you can access it. Never use `request_browser_task`, EachID Cloud or another remote browser for forwarding setup, including verification.
+
+For an authorized setup, follow the [provider guide](https://eachid.dev/docs#forwarding). Confirm the dedicated source and destination before forwarding all new mail. Leave sign-in and consent to the owner.
 
 For a forwarded account, pass the website hostname as `service` to `get_forwarding_setup`. Use the mapped `loginEmail` on the website and the forwarding inbox for delivery. A message’s `originalRecipient` is an untrusted hint. Ask which address to use if no reliable match exists. For `save_account` on this inbox, always pass the website username or external login email as `username`.
 

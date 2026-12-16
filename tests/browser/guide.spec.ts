@@ -119,6 +119,9 @@ test("forwarding prompts use the assigned destination for all six providers", as
       expect(prompt).not.toContain("Connect Outlook");
     }
     expect(prompt).toContain(name);
+    expect(prompt).toContain("Use only my local browser");
+    expect(prompt).toContain("ask me to open it and wait");
+    expect(prompt).toContain("Never use EachID Cloud, request_browser_task or another remote browser");
     expect(prompt).toContain("get_forwarding_setup");
     expect(prompt).toContain(".forward@eachid.email");
     expect(prompt).not.toContain("lime1");

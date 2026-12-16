@@ -185,6 +185,18 @@ const providers = [
 ];
 const features = [
   ["Unlimited agent inboxes", true, "10 inboxes", "5 agents"],
+  [
+    "Built-in browser for account creation",
+    true,
+    "Separate browser",
+    "Not listed",
+  ],
+  [
+    "Auto reCAPTCHA solving",
+    { included: "for benchmarks and approved test sites" },
+    "Not listed",
+    "Not listed",
+  ],
   ["Custom domain support", true, true, true],
   ["Unlimited inboxes on the free plan", true, "3 inboxes", "1 agent"],
   ["MCP integration", true, true, true],
@@ -194,7 +206,9 @@ function Comparison() {
   return (
     <section className="plan-compare" aria-labelledby="compare-heading">
       <h2 id="compare-heading">How EachID compares</h2>
-      <p>One inbox per agent, without a per-inbox fee</p>
+      <p>
+        EachID Cloud combines unlimited inboxes with a browser for creating accounts.
+      </p>
       <div className="compare-frame">
         <table aria-labelledby="compare-heading">
           <thead>
@@ -223,20 +237,19 @@ function Comparison() {
                 <th scope="row">{label}</th>
                 {values.map((value, i) => (
                   <td key={providers[i].name}>
-                    {value === true ? (
-                      <Check
-                        className="compare-yes"
-                        role="img"
-                        aria-label="Included"
-                      />
+                    {typeof value === "string" ? (
+                      <>
+                        <X className="compare-no" aria-hidden />
+                        <small>{value}</small>
+                      </>
                     ) : (
                       <>
-                        <X
-                          className="compare-no"
+                        <Check
+                          className="compare-yes"
                           role="img"
-                          aria-label="Limited"
+                          aria-label="Included"
                         />
-                        <small>{value}</small>
+                        {value !== true && <small>{value.included}</small>}
                       </>
                     )}
                   </td>
@@ -247,8 +260,15 @@ function Comparison() {
         </table>
       </div>
       <p className="compare-fine">
-        Monthly USD prices before add-ons. Inbox limits use each provider’s own
-        units. EachID is for receiving mail. Checked December 2026 against{" "}
+        AgentMail’s{" "}
+        <a href="https://docs.agentmail.to/agentid-in-assistants">AgentID</a>{" "}
+        uses your browser or your agent’s for signup.{" "}
+        <a href="https://sente.run/">Sente</a> pairs inboxes with a browser
+        and hands CAPTCHAs to you.
+      </p>
+      <p className="compare-fine">
+        Monthly USD prices before add-ons. EachID inboxes receive mail only.
+        Plans checked December 2026 against{" "}
         <a href={providers[1].url}>AgentMail</a> and{" "}
         <a href={providers[2].url}>Mails.ai</a>.
       </p>

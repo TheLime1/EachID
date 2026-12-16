@@ -246,6 +246,8 @@ Agents use `provision_inboxes` to reuse mailboxes across services. Specify a nam
 
 Open [Forwarding](https://eachid.dev/workspace?view=Agents&forwarding=setup) to copy your destination. Choose your provider below.
 
+Forwarding setup uses only your local browser. If your agent cannot find a required tab, it will ask you to open it and wait. Never use EachID Cloud or another remote browser for setup.
+
 Save your original login in [Vault](https://eachid.dev/workspace?view=Vault). Use `get_forwarding_setup` for a saved site address. The original recipient in forwarded mail is a hint. Confirm it before use.
 
 ### Verify a domain

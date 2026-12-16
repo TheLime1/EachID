@@ -51,10 +51,6 @@ const policies = {
         "Use EachID only for accounts, domains and browser actions you have authority to manage. Protect your sign-in, session credentials and downloaded files. Review the permissions you grant to clients and remove access you no longer need.",
       ],
       [
-        "Acceptable use",
-        "Respect applicable laws and the rules of every service you use. Do not use EachID for impersonation, fraud, unsolicited bulk activity, unauthorized account access or efforts to evade a website’s restrictions. We may restrict activity that threatens users or service reliability.",
-      ],
-      [
         "Addresses and domains",
         "Inboxes receive mail only. Display names can change, but mailbox addresses are permanent. Keep control of your domains and maintain their DNS records. Disconnecting a domain can stop delivery, including password resets. Update recovery addresses on third-party accounts before changing routing. Keep an independent recovery method for important accounts.",
       ],
