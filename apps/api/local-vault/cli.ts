@@ -26,7 +26,7 @@ async function setup() {
     const secret = (await input.question("")).trim();
     console.log("\nChecking the keys...");
     await withVault({ token, secret }, async () => {
-      await Bun.secrets.set({ ...slot, value: JSON.stringify({ token, secret }) });
+      await Bun.secrets.set({ ...slot, persist: "local", value: JSON.stringify({ token, secret }) });
     });
     console.log("Paired. Clear your clipboard and open a new Codex chat.");
   } finally {
