@@ -20,7 +20,7 @@ test("public navigation avoids sign-in and the explicit sign-in link leads to Cl
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", title);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    "Give each AI agent its own receive-only inbox. Agents can retrieve verification codes, complete signups, and save logins in an encrypted vault.",
+    "EachID gives AI agents a dedicated inbox for automating account creation. Receive verification codes, complete signups, and save logins in an encrypted vault.",
   );
   await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
     "content",

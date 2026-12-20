@@ -26,7 +26,7 @@ export const Route = createFileRoute("/")({
       "/",
       "EachID · Email Inboxes and Secure Logins for AI Agents",
       {
-        search: "Give each AI agent its own receive-only inbox. Agents can retrieve verification codes, complete signups, and save logins in an encrypted vault.",
+        search: "EachID gives AI agents a dedicated inbox for automating account creation. Receive verification codes, complete signups, and save logins in an encrypted vault.",
         social: "Give each AI agent its own inbox to receive verification codes, complete signups, and save logins in an encrypted vault.",
       },
       "/index.md",
