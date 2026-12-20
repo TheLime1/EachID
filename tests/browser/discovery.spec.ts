@@ -128,7 +128,8 @@ test("one copy action connects agents to the same server advertised by the skill
   expect(download).toBe("https://eachid.dev" + skillPath);
   const downloaded = await request.get(new URL(download!).pathname);
   expect(await downloaded.text()).toBe(skill);
-  expect(prompt).toContain("list_identities");
+  expect(prompt).toContain("list_identities with page 1 and verifySetup=true");
+  expect(prompt).toContain("Start requested Cloud signups immediately");
   expect(prompt).toContain("Preserve local edits");
   expect(prompt).not.toMatch(/skill_versions|versions\.json|sha-?256/i);
   await expect(page.getByRole("dialog")).toHaveCount(0);

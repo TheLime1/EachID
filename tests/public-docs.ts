@@ -3,6 +3,8 @@ const internalDetails = /\/internal\/|\/webhooks\/|\/health\b|EmailWorker|EmailD
 
 export const codexConfig = `[mcp_servers.eachid]
 url = "https://api.eachid.dev/mcp"
+scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+http_headers = { "EachID-Require-Auth" = "true" }
 
 [mcp_servers.eachid.oauth]
 client_id = "https://chatgpt.com/oauth/codex/client.json"

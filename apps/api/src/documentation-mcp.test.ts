@@ -44,8 +44,8 @@ beforeAll(async () => {
         }) as typeof fetch,
       },
       verify: async (token, audience) =>
-        token === "read-only" && audience === mcpUrl
-          ? { userId: "user_example", scopes: ["inboxes:read"], clientId: "test-client", id: "test-grant" }
+        (token === "read-only" || token === "full") && audience === mcpUrl
+          ? { userId: "user_example", scopes: token === "full" ? expectedScopes : ["inboxes:read"], clientId: "test-client", id: "test-grant" }
           : null,
     },
     kek: await crypto.subtle.generateKey(
@@ -358,7 +358,10 @@ test("clients can request OAuth on initialize without changing tool permissions"
   expect(challenge.status).toBe(401);
   expect(challenge.headers.get("WWW-Authenticate")).toBe(challengeHeader);
   expect((await post("initialize", init, "expired")).status).toBe(401);
-  const connected = await post("initialize", init, "read-only");
+  expect((await post("initialize", init, "read-only")).status).toBe(403);
+  const check = { name: "list_identities", arguments: { page: 1, verifySetup: true } };
+  expect((await post("tools/call", check, "read-only")).status).toBe(403);
+  const connected = await post("initialize", init, "full");
   expect((await connected.json()).result.serverInfo).toEqual(staticCard.serverInfo);
   const mail = { name: "list_messages" };
   expect((await post("tools/call", mail)).status).toBe(401);

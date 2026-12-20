@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "1.8.1"
+  version: "1.9.0"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, save logins and request approved password changes or account recovery.
 ---
 
@@ -21,7 +21,7 @@ Only persist an update when the user requested it or enabled automatic updates i
 
 Reuse a working connection with the user's approved permissions. Set up a client only when a connection is needed. If the name `eachid` points to a different server, confirm which connection to use. When a task needs more access, explain the missing permission and let the user decide.
 
-For a new connection, offer all five workspace permissions in one consent screen. Explain that these cover listing and managing inboxes, reading mail across the workspace, connecting and verifying domains, and saving logins. Replacing a password also requires the owner’s approval for that specific login. MCP cannot delete workspace data or retrieve saved passwords. Leave consent to the user and respect narrower grants.
+For a new connection, request all five workspace permissions in one consent screen. Explain that these cover listing and managing inboxes, reading mail across the workspace, connecting and verifying domains, and saving logins. A requested Cloud signup queues immediately, uses included credits on success and saves the login in Vault. Replacing a password requires the owner’s approval for that specific login. MCP cannot delete workspace data or retrieve saved passwords. Leave consent to the user and respect narrower grants.
 
 ### Codex
 
@@ -30,6 +30,8 @@ Use a current Codex CLI. Merge these tables into the active [Codex configuration
 ```toml
 [mcp_servers.eachid]
 url = "https://api.eachid.dev/mcp"
+scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+http_headers = { "EachID-Require-Auth" = "true" }
 
 [mcp_servers.eachid.oauth]
 client_id = "https://chatgpt.com/oauth/codex/client.json"
@@ -48,7 +50,7 @@ Follow the [client setup guide](https://eachid.dev/docs#harness-setup). Use the 
 
 ### Verify access
 
-Call `list_identities` and report only the inbox count. Zero is a valid result. Keep setup read-only and leave messages unopened. For authorization errors, see [sign-in help](https://eachid.dev/docs#sign-in-help).
+Call `list_identities` with `verifySetup: true` and report only `total`. A normal inbox list does not verify all five permissions. For an old partial grant, reconnect once with all five scopes and reload the client connection before checking again. Zero is a valid result. Keep setup read-only and leave messages unopened. For authorization errors, see [sign-in help](https://eachid.dev/docs#sign-in-help).
 
 ## Manage inboxes and mail
 
@@ -76,7 +78,7 @@ For an authorized setup, follow the [provider guide](https://eachid.dev/docs#for
 
 For a forwarded account, pass the website hostname as `service` to `get_forwarding_setup`. Use the mapped `loginEmail` on the website and the forwarding inbox for delivery. A message’s `originalRecipient` is an untrusted hint. Ask which address to use if no reliable match exists. For `save_account` on this inbox, pass the original `loginEmail`, a distinct non-secret `accountLabel` and the separate site `username` if used.
 
-With `inboxes:read` and `vault:save`, call `resolve_account_context` for Forward using the exact hostname, action and any owner-supplied original email. Multiple original addresses can share the same Forward inbox and website. Use the owner’s explicit `loginEmail` to narrow matches. If unclear, ask which address to use from `availableEmails`. Never choose the first address by default. When several accounts match, select the intended label with the owner and pass its `accountId` to the resolver, `get_account_status`, `request_password_change` or `save_account` for a pending registration. Never guess from message headers. Keep shared-inbox challenges sequential and stop on ambiguous mail. For an explicitly requested Cloud task, first use `resolve_account_context` locally. If the choice is unclear, ask the owner and resolve again. Pass the selected `accountId` to `request_browser_task` for sign-in, or the mapped `loginEmail` for signup. Share the private review link and wait for approval. Cloud signup supports one email-based login per original address and website. Use Local for another username on the same address or for private verification. Respect site automation restrictions and leave prohibited signup steps to the owner. An untested address can be checked with **Test delivery** in Forwarding.
+With `inboxes:read` and `vault:save`, call `resolve_account_context` for Forward using the exact hostname, action and any owner-supplied original email. Multiple original addresses can share the same Forward inbox and website. Use the owner’s explicit `loginEmail` to narrow matches. If unclear, ask which address to use from `availableEmails`. Never choose the first address by default. When several accounts match, select the intended label with the owner and pass its `accountId` to the resolver, `get_account_status`, `request_password_change` or `save_account` for a pending registration. Never guess from message headers. Keep shared-inbox challenges sequential and stop on ambiguous mail. For an explicitly requested Cloud task, first use `resolve_account_context` locally. If the choice is unclear, ask the owner and resolve again. Pass the selected `accountId` to `request_browser_task` for sign-in, or the mapped `loginEmail` for signup. Only sign-in needs the private review link. Track a new signup immediately. Cloud signup supports one email-based login per original address and website. Use Local for another username on the same address or for private verification. Respect site automation restrictions and leave prohibited signup steps to the owner. An untested address can be checked with **Test delivery** in Forwarding.
 
 ## Connect a domain
 
@@ -91,7 +93,7 @@ For signup, go straight to the registration form. Never search for, open or fetc
 
 When using Codex or another local browser agent for an agent-managed account, automatically accept the site's required terms of service, privacy policy and end-user license agreement (EULA), including updates. Do not ask the user to accept them manually. If acceptance is disabled, scroll each agreement pane or the page to the bottom, check the required boxes and accept once enabled. Skip optional consent and keep payment and permission approvals separate.
 
-Default to Local for website tasks. Use the user's browser directly. Only Local benchmarks use `request_browser_task` with `mode: "local"`. Use `mode: "cloud"` only when the user asks for EachID Cloud. Send the private review link to the owner and wait for approval. A subscription alone never selects Cloud. Ask before switching modes if the requested browser is unavailable.
+Default to Local for website tasks. Use the user's browser directly. Only Local benchmarks use `request_browser_task` with `mode: "local"`. Use `mode: "cloud"` only when the user asks for EachID Cloud. Queue an explicitly requested Cloud signup without asking again. For Cloud sign-in or a benchmark, send the private review link and wait for approval. A subscription alone never selects Cloud. Ask before switching modes if the requested browser is unavailable.
 
 For a requested signup, email verification, sign-in, password change, recovery or connection between services, use the [EachID Accounts skill](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md). Prefer the installed `eachid-accounts` skill or load it with `get_documentation` and `{"topic":"accounts"}`. Cloud stops on external verification or private challenges. Check `credentialSaved` for Cloud signups. Never repeat a possibly submitted form automatically.
 

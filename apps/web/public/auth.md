@@ -22,9 +22,9 @@ Public documentation is available without an account. Choose the credential that
 
 Follow [Codex setup](https://eachid.dev/docs#codex-setup) or the [client setup guide](https://eachid.dev/docs#harness-setup). The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) guides an assistant through the same process.
 
-Review the client name and [permissions](https://eachid.dev/docs#agent-permissions) in the browser. A new connection requests inbox management, workspace-wide mail access, domain setup and login storage together. MCP can save new logins with your approval. It cannot retrieve passwords or delete workspace data.
+Review the client name and [permissions](https://eachid.dev/docs#agent-permissions) in the browser. A new connection requests inbox management, workspace-wide mail access, domain setup and login storage together. A requested Cloud signup starts without further approval, uses included credits on success and saves the login in Vault. It cannot retrieve passwords or delete workspace data.
 
-Ask the assistant to call `list_identities` and report only the count. An empty list confirms access to an empty workspace. See [sign-in help](https://eachid.dev/docs#sign-in-help) for connection issues.
+Ask the assistant to call `list_identities` with `verifySetup: true` to verify all five permissions and report only the count. Zero confirms access to an empty workspace. See [sign-in help](https://eachid.dev/docs#sign-in-help) for connection issues.
 
 ### Implement an MCP client
 

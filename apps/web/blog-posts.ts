@@ -440,7 +440,7 @@ export const posts: Post[] = [
         heading: "Sign in and verify the inbox count",
         paragraphs: [
           "Use the login command in the Codex setup guide. Check the client name and permissions in your browser before approving access.",
-          "Ask Codex to call list_identities and report only the inbox count. A count of zero confirms that you’re connected to an empty workspace.",
+          "Ask Codex to call list_identities with verifySetup=true to check all five permissions and report only the inbox count. A count of zero confirms that you’re connected to an empty workspace.",
         ],
       },
       {

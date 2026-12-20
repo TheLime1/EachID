@@ -134,7 +134,7 @@ test("mobile guide explains browser choice and copies a private connection check
   await expect(page.getByText("Playground")).toHaveCount(0);
   await expect(page.locator('a[href*="agent-card.json"], a[href*="server-card.json"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Copy Connection check example" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("list_identities with page 1");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("list_identities with page 1 and verifySetup=true");
   await page.getByRole("button", { name: /^On this page,/ }).click();
   const nav = page.getByRole("navigation", { name: "On this page" });
   await nav.getByRole("link", { name: "Local or Cloud" }).click();
@@ -144,7 +144,7 @@ test("mobile guide explains browser choice and copies a private connection check
   for (const label of ["Cloud signup", "Cloud sign-in"]) {
     await page.getByRole("tab", { name: label, exact: true }).click();
     await page.getByRole("button", { name: "Copy " + label + " example" }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("private review link");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(label === "Cloud signup" ? "without another approval" : "private review link");
   }
   await page.getByRole("button", { name: "Copy Sign-in JSON example" }).click();
   expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toMatchObject({

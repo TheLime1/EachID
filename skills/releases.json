@@ -1,12 +1,13 @@
 {
-  "version": "1.8.1",
-  "summary": "Go directly to signup without looking up the target site's terms or documentation.",
+  "version": "1.9.0",
+  "summary": "Request all five workspace permissions at setup and queue requested Cloud signups directly.",
   "skills": [
     {
       "name": "eachid",
       "topic": "skill",
-      "digest": "sha256:012a798e85bc06d5f99a36de9d2aaf50536c54eabf4caf727044e9024ea6ff14",
+      "digest": "sha256:78577e0b8d8a95b6489581c3a1f1671c335dc9db0f830c2433fcfd5584b7ec78",
       "previous": [
+        "sha256:012a798e85bc06d5f99a36de9d2aaf50536c54eabf4caf727044e9024ea6ff14",
         "sha256:d5c800667254d81b4fa777127f4d27292d530da65d76781ab88933b5796f2cf3",
         "sha256:32d9723d1884ec46d502857338cb7c9b98d23b6799f159fd205e8800e5d41b61",
         "sha256:e767d81cb8d26825932b9b702634fbfa9aa61e57af16544e9032e9425fc09d85",
@@ -29,8 +30,9 @@
     {
       "name": "eachid-accounts",
       "topic": "accounts",
-      "digest": "sha256:f5fcae589cd208803616b76a6b7427320f471402df0a6f8040c9b66d842fd2b0",
+      "digest": "sha256:e25d6c418f81bfa67543f98a91f5720f55d56d41fee6081cf99269c0c385d3ee",
       "previous": [
+        "sha256:f5fcae589cd208803616b76a6b7427320f471402df0a6f8040c9b66d842fd2b0",
         "sha256:872b36f7680965b832f3aeb00b96e2e059b148d8d692983d0e09840710bfaa9e",
         "sha256:965b5a77625cdc8209b7310574ad643786e6af06ebb97bb47551c5bb7a3aa31a",
         "sha256:a95983d280112c9a412168bee4a7c50805e0550c9dc9b21a75042b2b57afdd94",

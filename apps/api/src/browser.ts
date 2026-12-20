@@ -130,7 +130,7 @@ export async function activeInbox(
 }
 
 // A forwarded inbox receives mail for many accounts. Resolve the exact website
-// before showing the owner an approval, then check the same address at execution.
+// before queueing the task, then check the same address at execution.
 async function browserLogin(
   db: Database,
   inbox: typeof identities.$inferSelect,
@@ -303,6 +303,50 @@ export function browserRoutes(
   }
   const owned = (id: string, w: string) =>
     and(eq(jobs.id, uuid(id)), eq(jobs.workspaceId, w));
+  async function queueCloud(
+    tx: Database,
+    inbox: typeof identities.$inferSelect,
+    job: Job,
+    userId: string,
+  ) {
+    const { workspaceId: w, identityId, task } = job;
+    if (!allowed.has(userId) && (!billing || !(await linkedUser(tx, w))))
+      return deny("Workspace approval required");
+    if (job.status !== "pending")
+      return deny("Task already processed", 409);
+    if (!allowed.has(userId) && await depleted(tx, w))
+      return deny(creditsExhausted, 409);
+    let vaultId = job.vaultId;
+    if (task !== "benchmark") await checkBrowserLogin(tx, inbox, job);
+    if (task !== "benchmark" && !inbox.isForwarding) {
+      const key = accountService(job.target)!.key;
+      const [match] = await tx
+        .select({ id: vaultEntries.id })
+        .from(vaultEntries)
+        .where(
+          and(
+            eq(vaultEntries.workspaceId, w),
+            eq(vaultEntries.identityId, identityId),
+            eq(vaultEntries.serviceKey, key),
+          ),
+        ).for("share");
+      if (task === "signin" && !match)
+        return deny("Save this account in Vault first", 409);
+      if (task === "signup" && match)
+        return deny("This mailbox already has a saved login", 409);
+      vaultId = match?.id ?? null;
+    }
+    const [queued] = await tx
+      .update(jobs)
+      .set({
+        status: "queued",
+        queuedAt: sql`clock_timestamp()`,
+        vaultId,
+      })
+      .where(owned(job.id, w))
+      .returning();
+    return queued;
+  }
   const link = (job: Job) => ({
     ...visible(job),
     url:
@@ -469,6 +513,10 @@ export function browserRoutes(
         })
         .onConflictDoNothing()
         .returning();
+      // Only a new, fully authorized MCP signup can start here. A replay
+      // must never approve a pending proposal or requeue a completed job.
+      if (created && c.env.mcp && mode === "cloud" && task === "signup")
+        return queueCloud(tx, inbox, created, c.env.session.userId);
       if (created) return created;
       const [old] = await tx
         .select()
@@ -557,48 +605,12 @@ export function browserRoutes(
           job.task !== approval.task
         )
           return deny("Review this task again", 409);
-        const { workspaceId: w, identityId, task } = job;
+        const { workspaceId: w, identityId } = job;
         c.set("activityIds", [identityId]);
         const inbox = await activeInbox(tx, w, identityId);
         if (job.mode === "cloud") {
-          if (
-            !approval.approveVault ||
-            (!allowed.has(c.env.session.userId) &&
-              (!billing || !(await linkedUser(tx, w))))
-          )
-            return deny("Workspace approval required");
-          if (job.status !== "pending")
-            return deny("Task already processed", 409);
-          if (!allowed.has(c.env.session.userId) && await depleted(tx, w))
-            return deny(creditsExhausted, 409);
-          let vaultId = job.vaultId;
-          if (task !== "benchmark") await checkBrowserLogin(tx, inbox, job);
-          if (task !== "benchmark" && !inbox.isForwarding) {
-            const key = accountService(job.target)!.key;
-            const [match] = await tx
-              .select({ id: vaultEntries.id })
-              .from(vaultEntries)
-              .where(
-                and(
-                  eq(vaultEntries.workspaceId, w),
-                  eq(vaultEntries.identityId, identityId),
-                  eq(vaultEntries.serviceKey, key),
-                ),
-              ).for("share");
-            if (task === "signin" && !match)
-              return deny("Save this account in Vault first", 409);
-            if (task === "signup" && match)
-              return deny("This mailbox already has a saved login", 409);
-            vaultId = match?.id ?? null;
-          }
-          await tx
-            .update(jobs)
-            .set({
-              status: "queued",
-              queuedAt: sql`clock_timestamp()`,
-              vaultId,
-            })
-            .where(where);
+          if (!approval.approveVault) return deny("Workspace approval required");
+          await queueCloud(tx, inbox, job, c.env.session.userId);
           return { queued: true };
         }
         if (

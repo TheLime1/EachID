@@ -185,17 +185,20 @@ export function mcpRoutes(
     const signInOnConnect =
       body?.method === "initialize" &&
       c.req.header("EachID-Require-Auth") === "true";
-    const scope = signInOnConnect
-      ? mcpTools.list_identities.scope
-      : isTool(name)
-        ? mcpTools[name].scope
-        : null;
+    const scope = isTool(name) ? mcpTools[name].scope : null;
+    const args = body?.params?.arguments;
+    const setup = name === "list_identities" && args?.verifySetup === true;
+    const signup = name === "request_browser_task" && args?.mode === "cloud" && args?.task === "signup";
+    const requiredScopes: Scope[] = signInOnConnect || setup || signup
+      ? [...scopes]
+      : name === "resolve_account_context" ? ["inboxes:read", "vault:save"]
+      : scope ? [scope] : [];
     const handle = clerkInstrumentHandler(async (request, { authInfo }) => {
       // This stateless server has no GET event stream. Challenge unauthenticated
       // probes first, then tell authenticated callers which transport is supported.
       if (get) return new Response(null, { status: 405, headers: { Allow: "POST, OPTIONS" } });
       const userId = authInfo?.extra?.userId;
-      const grant = typeof userId === "string" && (name !== "resolve_account_context" || authInfo?.scopes.includes("inboxes:read")) && (!scope || authInfo?.scopes.includes(scope))
+      const grant = typeof userId === "string" && requiredScopes.every(s => authInfo?.scopes.includes(s))
         ? { userId, scope } : undefined;
       const server = createServer(
         (owner, req) => dispatch(owner, req, authInfo?.clientId, isTool(name) ? name : undefined),
@@ -218,7 +221,7 @@ export function mcpRoutes(
       ...(get || signInOnConnect ? { discoverable: false as const } : {
         publicAccess: { tools: ["get_documentation"], resources: true },
       }),
-      requiredScopes: name === "resolve_account_context" ? ["inboxes:read", "vault:save"] : scope ? [scope] : [],
+      requiredScopes,
       challengeScopes: scopes,
       verifyToken: async (token) => {
         const user = await auth?.verify(token, resource);

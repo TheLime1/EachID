@@ -17,6 +17,8 @@ const client = "https://chatgpt.com/oauth/codex/client.json";
 // Never execute arbitrary instructions or load unrelated configuration from Markdown.
 assert.equal(config, `[mcp_servers.eachid]
 url = "${endpoint}"
+scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+http_headers = { "EachID-Require-Auth" = "true" }
 
 [mcp_servers.eachid.oauth]
 client_id = "${client}"
@@ -60,8 +62,17 @@ try {
   }
   await writeFile(join(home, "config.toml"),
     'mcp_oauth_credentials_store = "file"\n' + config.replace(endpoint, target) + "\n");
+  // Exercise the config alone as well as the explicit command in the guide.
+  await verifyLogin(["mcp", "login", "eachid"]);
+  await verifyLogin(command.split(" ").slice(1));
+} finally {
+  fixture.close();
+  await rm(home, { recursive: true, force: true, maxRetries: 3 });
+}
+
+async function verifyLogin(args) {
   // Closed stdin stops the flow before a callback. Never open, log or follow the URL.
-  const proc = spawn(process.env.CODEX_BIN || "codex", [...command.split(" ").slice(1), "--no-browser"], {
+  const proc = spawn(process.env.CODEX_BIN || "codex", [...args, "--no-browser"], {
     cwd: home,
     env: {
       PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
@@ -91,7 +102,4 @@ try {
   assert.deepEqual(params.getAll("client_id"), [client]);
   assert.deepEqual(params.getAll("code_challenge_method"), ["S256"]);
   console.log(`Codex first authorization URL verified (${live ? "live" : "local"} discovery).`);
-} finally {
-  fixture.close();
-  await rm(home, { recursive: true, force: true, maxRetries: 3 });
 }

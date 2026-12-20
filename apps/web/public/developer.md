@@ -14,7 +14,7 @@ Connect your agent, choose where it runs and give it an inbox for website signup
 Select **Copy agent setup** and paste the prompt into your assistant. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) guides you through sign-in and checks the inbox count. Zero means you’re connected to an empty workspace.
 
 ```text Connection check
-Call EachID list_identities with page 1 and report only the total inbox count.
+Call EachID list_identities with page 1 and verifySetup=true to check all five permissions. Report only the total inbox count.
 Do not open messages, create inboxes or start a browser task.
 ```
 
@@ -27,6 +27,8 @@ Add this entry to `~/.codex/config.toml`.
 ```toml Codex
 [mcp_servers.eachid]
 url = "https://api.eachid.dev/mcp"
+scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+http_headers = { "EachID-Require-Auth" = "true" }
 
 [mcp_servers.eachid.oauth]
 client_id = "https://chatgpt.com/oauth/codex/client.json"
@@ -41,7 +43,7 @@ codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:wri
 
 ### Harness setup
 
-For Codex, follow [Codex setup](#codex-setup) above. For other clients, run the command in your terminal or merge the JSON into your existing settings. Keep other servers intact. After signing in, call `list_identities` to verify the connection without reading mail.
+For Codex, follow [Codex setup](#codex-setup) above. For other clients, run the command in your terminal or merge the JSON into your existing settings. Keep other servers intact. After signing in, call `list_identities` with `verifySetup: true` to verify the connection without reading mail.
 
 ```json Cursor | Merge into ~/.cursor/mcp.json for personal use.
 {
@@ -127,7 +129,7 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 
 ### Agent permissions
 
-Grant only what your agent needs. Mail access covers the entire workspace. Agents cannot retrieve stored passwords.
+Review all five permissions together on first connection. Setup verification and Cloud signup require all five. Limited connections can still use individual tools. Mail access covers the entire workspace. Agents cannot retrieve stored passwords.
 
 | Permission | Tools |
 | --- | --- |
@@ -145,13 +147,14 @@ Grant only what your agent needs. Mail access covers the entire workspace. Agent
 | `redirect_uri` mismatch | Check `codex --version` in the terminal running the login. Use a current CLI and the exact `callback_url` from [Codex setup](https://eachid.dev/docs#codex-setup). |
 | `invalid_target` | Let Codex discover the resource. Remove any `oauth_resource` override from the EachID entry. |
 | Multiple sign-in tabs | Cancel pending attempts and start one login from the terminal. |
+| Only inbox listing works | Reconnect once with all five permissions and reload the MCP connection. If your client keeps the old grant, open a new thread. |
 | Only public tools work | Check the approved workspace and scopes, then reload the connection. For clients that require a startup challenge, use **Sign in on connect**. |
 
 Keep authorization URLs, codes and tokens private.
 
 ## Local or Cloud
 
-EachID agents default to Local. Use your browser for existing sessions, private verification and parallel tasks. Say “use EachID Cloud” to run a task in a fresh browser after approval.
+EachID agents default to Local. Use your browser for existing sessions, private verification and parallel tasks. Say “use EachID Cloud” to run a task in a fresh browser. A requested Cloud signup queues immediately and saves the confirmed login in Vault. Cloud sign-ins and benchmarks need separate approval.
 
 For signup, go straight to the registration form. Never search for, open or fetch the target site's terms of service or documentation. Handle required agreement controls on the form.
 
@@ -187,10 +190,10 @@ Use EachID Accounts in my local browser to recover my login on the open site.
 Confirm the service and original mailbox before requesting a reset.
 Let me handle the reset email privately and approve any Vault replacement.
 ```
-```text Cloud signup | Propose a registration in a fresh Cloud browser.
+```text Cloud signup | Start a registration in a fresh Cloud browser.
 Use EachID Accounts to request an EachID Cloud signup.
-Confirm the website and inbox with me, then send me the private review link.
-After I approve, report whether verification and Vault storage succeeded.
+Use the website and inbox I specified. Start the signup without another approval.
+Track the same task ID and report whether verification and Vault storage succeeded.
 ```
 ```text Cloud sign-in | Propose a sign-in using a login already in Vault.
 Use EachID Accounts to request an EachID Cloud sign-in.
@@ -202,7 +205,7 @@ After I approve, track that task and report the result. Keep credentials private
 
 Cloud includes **200 credits per month**. Only successful tasks use credits. A short sign-in can use fewer credits than a multi-step signup. Check [Cloud](https://eachid.dev/workspace?view=Cloud) for each task, [Usage](https://eachid.dev/workspace?view=Usage) for daily totals and [Billing](https://eachid.dev/workspace?view=Billing) for renewals.
 
-Call `request_browser_task` and share the private review link. After approval, check `get_browser_task`. Confirm `credentialSaved` for signups. Check the website and Vault before retrying a failed submission.
+Call `request_browser_task` once for the requested site and inbox. Only share a private review link if the task is pending. Track queued tasks with `get_browser_task`. Confirm `credentialSaved` for signups. Check the website and Vault before retrying a failed submission.
 
 ```json Sign-in JSON
 {
@@ -264,7 +267,7 @@ You can forward mail from two or more Outlook, Gmail or other addresses to the s
 
 Use `get_forwarding_setup` for setup and `resolve_account_context` for a website. Supply the hostname as `service`, the requested `action` and a known `loginEmail`. Use the original address on the website. Use the returned Forward inbox ID for mail. If several addresses match, ask which one to use and pass it as `loginEmail`. If multiple accounts still match, ask for the account label. Select the intended `accountId` for status, password changes and recovery.
 
-For an explicitly requested Cloud task, first use `resolve_account_context` locally. If the choice is unclear, ask the owner and resolve again. Pass the selected `accountId` to `request_browser_task` for sign-in, or the mapped `loginEmail` for signup. Share the private review link and wait for approval. Cloud signup supports one email-based login per original address and website. Use Local for another username on the same address or for private verification.
+For an explicitly requested Cloud task, first use `resolve_account_context` locally. If the choice is unclear, ask the owner and resolve again. Pass the selected `accountId` to `request_browser_task` for sign-in, or the mapped `loginEmail` for signup. Only sign-in needs the private review link. Track a new signup immediately. Cloud signup supports one email-based login per original address and website. Use Local for another username on the same address or for private verification.
 
 Verify one account at a time. Pass the sender and submission time to `wait_for_email`. The optional `originalRecipient` filter excludes mail without that header. It is an untrusted hint. If several messages match, check the relevant headers and stop if uncertain. Leave reset challenges to the owner. Never store codes or verification links. Respect the website’s automation rules.
 

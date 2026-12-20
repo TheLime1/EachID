@@ -335,8 +335,10 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         resource: "https://api.eachid.dev/mcp",
         issuer: "https://clerk.example.test",
         verify: async (token) => ({
-          userId: token,
-          scopes: ["inboxes:write", "inboxes:read"],
+          userId: token === "full" ? owner : token,
+          scopes: token === "full"
+            ? ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+            : ["inboxes:write", "inboxes:read"],
           clientId: "test-client",
           id: "test-id",
         }),
@@ -524,6 +526,53 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         .where(eq(schema.vaultEntries.workspaceId, workspaceId));
     }
   }, 30000);
+  test("MCP verifies the full grant and queues only new authorized Cloud signups", async () => {
+    const inbox = await allocate();
+    const invoke = (name: string, args: object, token = "full") =>
+      app.request("/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          Accept: "application/json, text/event-stream",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args },
+        }),
+      });
+    const call = async (name: string, args: object, token?: string) => {
+      const response = await invoke(name, args, token);
+      expect(response.status).toBe(200);
+      const { result } = await response.json();
+      expect(result.isError).not.toBe(true);
+      return JSON.parse(result.content[0].text);
+    };
+    const { total } = await call("list_identities", { page: 1 }, owner);
+    expect(total).toBeGreaterThan(0);
+    expect(await call("list_identities", { verifySetup: true })).toEqual({ total });
+    const args = {
+      task: "signup", mode: "cloud", website: "https://signup.example.test/",
+      identityId: inbox.id, idempotencyKey: uuid(),
+    };
+    const tool = "request_browser_task";
+    expect((await invoke(tool, args, owner)).status).toBe(403);
+    const run = await call(tool, args);
+    expect(run.status).toBe("queued");
+    expect(run.url).toBeUndefined();
+    expect((await call(tool, args)).id).toBe(run.id);
+    const [record] = await db.select().from(jobs).where(eq(jobs.id, run.id));
+    expect(record.queuedAt).not.toBeNull();
+    await post("browser/" + run.id + "/cancel", {});
+    expect((await call(tool, args)).status).toBe("cancelled");
+    const rest = { ...args, idempotencyKey: uuid() };
+    const proposal = await post("browser", rest);
+    expect(await call(tool, rest)).toMatchObject({ id: proposal.id, status: "pending", url: proposal.url });
+    await post("browser/" + proposal.id + "/cancel", {});
+    const signin = await call(tool, { ...args, task: "signin", idempotencyKey: uuid() });
+    expect(signin.status).toBe("pending");
+    expect(signin.url).toBeTruthy();
+    await post("browser/" + signin.id + "/cancel", {});
+  });
   test("no cross-workspace access or MCP billing authority", async () => {
     const j = await make("cloud");
     expect((await request("browser/" + j.id, undefined, other)).status).toBe(

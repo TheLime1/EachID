@@ -50,9 +50,10 @@ const tools = {
   },
   list_identities: {
     description:
-      "List available mailboxes with agent names, IDs, email addresses, colors, icons and dashboard links. Pass q or a one-based page to receive up to 25 items and a total. Prefer reusing a suitable mailbox across services unless the user wants isolation.",
+      "List available mailboxes with agent names, IDs, email addresses, colors, icons and dashboard links. Pass q or a one-based page to receive up to 25 items and a total. For initial setup pass verifySetup=true to check all five permissions and return only the inbox count. Prefer reusing a suitable mailbox across services unless the user wants isolation.",
     scope: "inboxes:read",
     schema: z.strictObject({
+      verifySetup: z.boolean().optional(),
       q: z.string().trim().max(254).optional(),
       page: z.number().int().min(1).max(1000000).optional(),
     }),
@@ -122,7 +123,7 @@ const tools = {
   },
   request_browser_task: {
     description:
-      "For ordinary Local sites use the user's browser directly. Mode local is only for task benchmark. Use mode cloud only on explicit request for benchmark, signup or signin. Supply a public HTTPS website for signup or signin. Omit website for benchmarks. For Forward first use resolve_account_context locally. Pass accountId on sign-in or a mapped loginEmail for signup. Never guess among matches. Share the returned Cloud review URL privately with the owner for approval. Track queued tasks by ID without resubmitting. Never supply credentials.",
+      "For ordinary Local sites use the user's browser directly. Mode local is only for task benchmark. Use mode cloud only on explicit request for benchmark, signup or signin. Supply a public HTTPS website for signup or signin. Omit website for benchmarks. For Forward first use resolve_account_context locally. Pass accountId on sign-in or a mapped loginEmail for signup. Never guess among matches. A requested Cloud signup requires all five permissions and queues immediately, using included credits on success and saving the login in Vault. Only share a private approval URL for pending tasks. Track queued tasks by ID without resubmitting. Never supply credentials.",
     scope: "inboxes:write",
     schema: browserRequest,
   },
@@ -311,7 +312,7 @@ export const serverCard = {
           name === "update_agent",
         idempotentHint: name !== "verify_domain" && name !== "submit_feedback",
         openWorldHint:
-          tool.scope === "domains:write" || name === "submit_feedback",
+          tool.scope === "domains:write" || name === "submit_feedback" || name === "request_browser_task",
       },
       ...(tool.scope ? { _meta: { "eachid.dev/scope": tool.scope } } : {}),
     };

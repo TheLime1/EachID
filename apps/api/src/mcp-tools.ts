@@ -3,6 +3,7 @@ import { accountService } from "@eachid/contracts";
 import { type BrowserRun } from "@eachid/contracts/browser";
 import { mcpTools, type ToolName } from "@eachid/contracts/mcp";
 import { z } from "zod";
+import { creditsExhausted } from "./cloud-usage";
 import { signupVerification } from "./signup-verification";
 
 export type Dispatch = (userId: string, request: Request, clientId?: string, tool?: string) => Promise<Response>;
@@ -43,6 +44,8 @@ function taskProgress({ status, phase, retries, timings, credits, pendingCredits
 // Only reviewed messages may cross the workspace boundary into an agent's context.
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
+  creditsExhausted,
+  "This mailbox already has a saved login",
   "Select a Forward account by accountId",
   "Select an accountId locally with resolve_account_context before Cloud sign-in",
   "Select a mapped loginEmail with resolve_account_context before Cloud signup",
@@ -321,7 +324,11 @@ export async function callWorkspaceTool(
         return request("password-changes/" + id, "PATCH", { password });
       }
       case "list_identities": {
-        const { q, page } = parse(mcpTools[name].schema, input);
+        const { q, page, verifySetup } = parse(mcpTools[name].schema, input);
+        if (verifySetup) {
+          const { total } = await request<{ total: number }>("identities?page=1");
+          return { total };
+        }
         if (q !== undefined || page !== undefined) {
           const params = new URLSearchParams({ page: String(page ?? 1), q: q ?? "" });
           const response = await request<{ items: { id: string }[]; total: number }>(
@@ -339,7 +346,7 @@ export async function callWorkspaceTool(
           "POST",
           parse(mcpTools[name].schema, input),
         );
-        return { id: run.id, url: run.url, ...taskProgress(run) };
+        return { id: run.id, ...(run.status === "pending" ? { url: run.url } : {}), ...taskProgress(run) };
       }
       case "get_browser_task":
       case "cancel_browser_task": {
