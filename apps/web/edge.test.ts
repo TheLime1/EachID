@@ -38,7 +38,8 @@ test("key management requires the dashboard and forwards only the session and se
   const upstream = spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(Response.json([]))
     .mockResolvedValueOnce(Response.json({ clerk_error: { reason: "reverification-error" } }, {status: 403}))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.redirect("https://example.test/blocked", 307));
   try {
     for (const req of [
       request("GET", { "Sec-Fetch-Site": "cross-site" }),
@@ -57,14 +58,17 @@ test("key management requires the dashboard and forwards only the session and se
     expect(challenge.status).toBe(403);
     expect(await challenge.text()).toContain("reverification-error");
     expect((await worker.fetch(request("DELETE", {}, "/" + crypto.randomUUID()), env)).status).toBe(204);
-    expect(upstream).toHaveBeenCalledTimes(3);
+    const redirected = await worker.fetch(request("GET"), env);
+    expect(redirected.status).toBe(502);
+    expect(redirected.headers.has("Location")).toBe(false);
+    expect(upstream).toHaveBeenCalledTimes(4);
     for (const [url, options] of upstream.mock.calls) {
       expect(String(url)).toStartWith("https://api.eachid.dev" + path);
       const headers = new Headers(options?.headers);
       expect(headers.get("Cookie")).toBeNull();
       expect(headers.get("Authorization")).toBe("Bearer session");
       expect(headers.get("X-EachID-Dashboard") === env.DASHBOARD_SECRET).toBe(true);
-      expect(options?.redirect).toBe("error");
+      expect(options?.redirect).toBe("manual");
       if (options?.method === "POST") expect(await new Response(options.body).text()).toBe("{}");
     }
   } finally {

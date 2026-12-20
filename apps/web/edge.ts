@@ -164,9 +164,11 @@ export default {
           "Content-Type": request.headers.get("Content-Type") ?? "",
         },
         body: request.method === "POST" ? request.body : null,
-        redirect: "error",
+        // Never forward the dashboard credential to a redirect target.
+        redirect: "manual",
       }).catch(() => null);
-      if (!upstream) return new Response(null, { status: 502, headers });
+      if (!upstream || (upstream.status >= 300 && upstream.status < 400))
+        return new Response(null, { status: 502, headers });
       return new Response(upstream.body, {
         status: upstream.status,
         headers: { ...headers, "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" },
