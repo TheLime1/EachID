@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, track accounts and guide owners to private Vault management.
 ---
 
@@ -96,6 +96,8 @@ When using Codex or another local browser agent for an agent-managed account, au
 Default to Local for website tasks. Use the user's browser directly. Cloud signups and sign-ins are unavailable with end-to-end encrypted Vault credentials. Only benchmarks use `request_browser_task`. Ask before changing modes. Use Cloud benchmarks only on explicit request.
 
 For a requested signup, email verification, sign-in, password change, recovery or connection between services, use the [EachID Accounts skill](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md). Prefer the installed `eachid-accounts` skill or load it with `get_documentation` and `{"topic":"accounts"}`. Never repeat a possibly submitted form automatically.
+
+For a new signup, follow the Accounts skill’s password and birth-date rules. Read the form’s constraints, generate a unique password privately and adapt to explicit validation errors. For a permitted fictional birth date, choose a valid random date from 1990 through 2005 inclusive and retain it across retries. Leave real age, identity and eligibility checks to the owner.
 
 ## Save a login
 

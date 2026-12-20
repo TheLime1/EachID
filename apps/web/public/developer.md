@@ -166,7 +166,7 @@ Choose a task and copy the prompt into your assistant.
 
 ```text Create | Register on the open site in your browser.
 Use EachID Accounts in my local browser to create an account on the open site.
-Use my EachID inbox and verify the email. Let me enter and save the password privately.
+Use my EachID inbox and verify the email. Use my password manager to generate and save a unique password that fits the form’s rules. Follow the Accounts skill for birth dates.
 ```
 ```text Resume | Continue in the tab where you started.
 Use EachID Accounts to finish my signup in this local tab.

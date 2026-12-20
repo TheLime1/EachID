@@ -1,12 +1,13 @@
 {
-  "version": "2.0.0",
-  "summary": "Keep Vault credentials client-side. MCP handles account metadata and Cloud supports disposable benchmarks.",
+  "version": "2.1.0",
+  "summary": "Generate unique signup passwords using form constraints, adjust to validation errors and choose valid random birth dates from 1990 through 2005 for permitted fictional profiles.",
   "skills": [
     {
       "name": "eachid",
       "topic": "skill",
-      "digest": "sha256:6c8a04d0916ca37bfe5a4509d6d8b1116fcaa8697ee90f43e5c9dab5ed7746bd",
+      "digest": "sha256:e1e3e24e12825f496a42d4df53265b0806c57d2c59a5abeeaa8ba29a0ab6b6cf",
       "previous": [
+        "sha256:6c8a04d0916ca37bfe5a4509d6d8b1116fcaa8697ee90f43e5c9dab5ed7746bd",
         "sha256:78577e0b8d8a95b6489581c3a1f1671c335dc9db0f830c2433fcfd5584b7ec78",
         "sha256:012a798e85bc06d5f99a36de9d2aaf50536c54eabf4caf727044e9024ea6ff14",
         "sha256:d5c800667254d81b4fa777127f4d27292d530da65d76781ab88933b5796f2cf3",
@@ -31,8 +32,9 @@
     {
       "name": "eachid-accounts",
       "topic": "accounts",
-      "digest": "sha256:1464da910ec7593b016dbafa929876adddb7aa0e0316e1d876391db7cfbefa01",
+      "digest": "sha256:cfde9e50fb5fb2cd2f958f6e70bd76c2c38da482a7278f3c812c6df0f491b7fa",
       "previous": [
+        "sha256:1464da910ec7593b016dbafa929876adddb7aa0e0316e1d876391db7cfbefa01",
         "sha256:e25d6c418f81bfa67543f98a91f5720f55d56d41fee6081cf99269c0c385d3ee",
         "sha256:f5fcae589cd208803616b76a6b7427320f471402df0a6f8040c9b66d842fd2b0",
         "sha256:872b36f7680965b832f3aeb00b96e2e059b148d8d692983d0e09840710bfaa9e",

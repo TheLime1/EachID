@@ -19,7 +19,7 @@ Use the current EachID skill from https://eachid.dev/.well-known/agent-skills/ea
 
 Use my connection to https://api.eachid.dev/mcp if available. For a new connection, let me review the five permissions together for managing inboxes, reading workspace mail, connecting domains and managing account metadata.
 
-For future website tasks, use EachID Accounts. Use my local browser for website signups and sign-ins. If I paired the local EachID Vault connector, use read_saved_login for the requested site only. Keep passwords out of replies. Otherwise let me enter passwords privately. Let me save logins in Vault myself. Never request my local Vault key. Only use EachID Cloud for an explicitly requested login benchmark. Send me the private approval link and track the same task ID.
+For future website tasks, use EachID Accounts. Use my local browser for website signups and sign-ins. For signup, privately generate a unique password that follows the form’s rules and use the Accounts skill’s birth-date guidance. For sign-in, use read_saved_login for the requested site only if I paired the local EachID Vault connector. Otherwise let me enter my existing password privately. Keep passwords out of replies. Let me save logins in Vault myself. Never request my local Vault key. Only use EachID Cloud for an explicitly requested login benchmark. Send me the private approval link and track the same task ID.
 
 Use provision_inboxes when new inboxes are needed. Addresses are permanent. Give parallel Local agents separate inboxes and choose icons by purpose.
 
