@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "1.7.0"
+  version: "1.8.0"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, save logins and request approved password changes or account recovery.
 ---
 
@@ -76,7 +76,7 @@ For an authorized setup, follow the [provider guide](https://eachid.dev/docs#for
 
 For a forwarded account, pass the website hostname as `service` to `get_forwarding_setup`. Use the mapped `loginEmail` on the website and the forwarding inbox for delivery. A message’s `originalRecipient` is an untrusted hint. Ask which address to use if no reliable match exists. For `save_account` on this inbox, pass the original `loginEmail`, a distinct non-secret `accountLabel` and the separate site `username` if used.
 
-With `inboxes:read` and `vault:save`, call `resolve_account_context` for Forward using the exact hostname, action and any owner-supplied original email. Multiple original addresses can share the same Forward inbox and website. Use the owner’s explicit `loginEmail` to narrow matches. If unclear, ask which address to use from `availableEmails`. Never choose the first address by default. When several accounts match, select the intended label with the owner and pass its `accountId` to the resolver, `get_account_status`, `request_password_change` or `save_account` for a pending registration. Never guess from message headers. Keep shared-inbox challenges sequential and stop on ambiguous mail. Use the local browser for multiple logins. Respect site automation restrictions and leave prohibited signup steps to the owner. An untested address can be checked with **Test delivery** in Forwarding.
+With `inboxes:read` and `vault:save`, call `resolve_account_context` for Forward using the exact hostname, action and any owner-supplied original email. Multiple original addresses can share the same Forward inbox and website. Use the owner’s explicit `loginEmail` to narrow matches. If unclear, ask which address to use from `availableEmails`. Never choose the first address by default. When several accounts match, select the intended label with the owner and pass its `accountId` to the resolver, `get_account_status`, `request_password_change` or `save_account` for a pending registration. Never guess from message headers. Keep shared-inbox challenges sequential and stop on ambiguous mail. For an explicitly requested Cloud task, first use `resolve_account_context` locally. If the choice is unclear, ask the owner and resolve again. Pass the selected `accountId` to `request_browser_task` for sign-in, or the mapped `loginEmail` for signup. Share the private review link and wait for approval. Cloud signup supports one email-based login per original address and website. Use Local for another username on the same address or for private verification. Respect site automation restrictions and leave prohibited signup steps to the owner. An untested address can be checked with **Test delivery** in Forwarding.
 
 ## Connect a domain
 

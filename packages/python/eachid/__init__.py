@@ -342,10 +342,12 @@ class EachID:
 
     def request_browser_task(self, identity_id: str, *, task: Literal["benchmark", "signup", "signin"],
                              mode: Literal["local", "cloud"], idempotency_key: str,
-                             website: str | None = None) -> Record:
+                             website: str | None = None, account_id: str | None = None,
+                             login_email: str | None = None) -> Record:
         """Request a proposal. The workspace owner reviews Cloud tasks in the dashboard."""
         return self._request("browser", "POST", _fields(
             task=task, mode=mode, identityId=_uuid(identity_id), website=website,
+            accountId=_uuid(account_id) if account_id is not None else None, loginEmail=login_email,
             idempotencyKey=_uuid(idempotency_key),
         ))
 

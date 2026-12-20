@@ -1,23 +1,16 @@
 import { readJson as read } from "./request";
 import { accountService, sharedDomain } from "@eachid/contracts";
-import { and, eq, lt, gt, or, gte, isNull, sql } from "drizzle-orm";
+import { and, eq, or, gte, isNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { finishOutlook, outlookDigest, startOutlook, type OutlookConfig } from "./outlook";
-import { forwardingSources as sources, outlookStates as states, inboxPrefixes,inventory,identities,messages } from "./schema";
+import { forwardingSources as sources, inboxPrefixes,inventory,identities,messages } from "./schema";
 import type { AppEnv, Database } from "./types";
 
 const email = z.email().max(254).toLowerCase().refine(value => !value.endsWith("@" + sharedDomain));
 const source = z.strictObject({ email, services: z.array(z.string().max(2048)).max(100) });
-const start = z.strictObject({ disconnect: email.optional() });
-const finish = z.strictObject({
-  state: z.string().regex(/^eachid-outlook-[\w-]{43}$/),
-  code: z.string().min(1).max(8192),
-});
-
 export function forwardingRoutes<E extends AppEnv & { Bindings: { mcp?: boolean } }>(
-  db: Database, prefix: (c: Context<E>) => Promise<string | null>, outlook?: OutlookConfig,
+  db: Database, prefix: (c: Context<E>) => Promise<string | null>,
 ) {
   const app = new Hono<E>();
   async function destination(c: Context<E>) {
@@ -63,7 +56,6 @@ export function forwardingRoutes<E extends AppEnv & { Bindings: { mcp?: boolean 
       accounts.length === 1 && login && z.email().safeParse(login).success ? login : undefined;
     return c.json({
       destination: target,
-      outlookEnabled: Boolean(outlook),
       sources: rows,
       vaultLogin,
       multipleAccounts: accounts.length > 1 || undefined,
@@ -140,50 +132,10 @@ export function forwardingRoutes<E extends AppEnv & { Bindings: { mcp?: boolean 
   app.delete("/sources", async c => {
     await destination(c);
     const input = await read(c.req.raw, z.strictObject({ email }));
-    const [removed] = await db.delete(sources).where(and(
-      owned(c.get("workspaceId"), input.email), eq(sources.provider, "manual"),
-    )).returning();
-    if (!removed) throw new HTTPException(409, { message: "Only manual addresses can be removed here" });
+    const [removed] = await db.delete(sources).where(owned(c.get("workspaceId"), input.email)).returning();
+    if (!removed) throw new HTTPException(404, { message: "Address not found" });
     return c.body(null, 204);
   });
 
-  app.post("/outlook/start", async c => {
-    const target = await destination(c);
-    if (!outlook) throw new HTTPException(503, { message: "Outlook forwarding is unavailable" });
-    const workspaceId = c.get("workspaceId");
-    const { disconnect } = await read(c.req.raw, start);
-    if (disconnect) {
-      const [linked] = await db.select().from(sources).where(owned(workspaceId, disconnect));
-      if (linked?.provider !== "outlook") throw new HTTPException(404, { message: "Outlook connection not found" });
-    }
-    const { url, digest, expiresAt } = startOutlook(outlook, { workspaceId, destination: target, disconnect });
-    await db.transaction(async tx => {
-      await tx.select().from(inboxPrefixes).where(eq(inboxPrefixes.workspaceId, workspaceId)).for("update");
-      await tx.delete(states).where(or(eq(states.workspaceId, workspaceId), lt(states.expiresAt, new Date())));
-      await tx.insert(states).values({ workspaceId, digest, expiresAt, disconnect });
-    });
-    return c.json({ url });
-  });
-
-  app.post("/outlook/finish", async c => {
-    const target = await destination(c);
-    if (!outlook) throw new HTTPException(503, { message: "Outlook forwarding is unavailable" });
-    const workspaceId = c.get("workspaceId");
-    const input = await read(c.req.raw, finish);
-    // Consume once, before contacting Microsoft, even if token exchange fails.
-    const [pending] = await db.delete(states).where(and(eq(states.workspaceId, workspaceId),
-      eq(states.digest, outlookDigest(input.state)), gt(states.expiresAt, new Date()))).returning();
-    if (!pending) throw new HTTPException(400, { message: "Invalid or expired Outlook request. Start again." });
-    const result = await finishOutlook(outlook, {
-      workspaceId, destination: target, disconnect: pending.disconnect ?? undefined,
-    }, input);
-    if (result.connected) {
-      await db.insert(sources).values({ workspaceId, email: result.email, provider: "outlook" })
-        .onConflictDoUpdate({ target: [sources.workspaceId, sources.email], set: { provider: "outlook" } });
-    } else {
-      await db.delete(sources).where(and(owned(workspaceId, result.email), eq(sources.provider, "outlook")));
-    }
-    return c.json(result);
-  });
   return app;
 }

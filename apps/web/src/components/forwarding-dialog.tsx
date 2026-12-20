@@ -1,16 +1,15 @@
 import { workspaceRequest } from "@eachid/sdk";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Copy, LockKeyhole, MailPlus, Forward, X } from "lucide-react";
+import { ArrowUpRight, Copy, LockKeyhole, Forward, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { forwardingPrompt, forwardingProviders, type ForwardingProvider } from "../lib/forwarding";
-import { openOutlook, takeOutlookReturn } from "../lib/outlook-return";
 import type { Connection } from "./collections";
 
 type Source = { email: string; provider: "manual" | "outlook"; services: string[]; testedAt?: string };
-type Settings = { destination: string; outlookEnabled: boolean; sources: Source[] };
+type Settings = { destination: string; sources: Source[] };
 const path = "/v1/forwarding";
 
 export function ForwardingLink({ compact = false }: { compact?: boolean }) {
@@ -78,10 +77,8 @@ export function ForwardingDialog({
     setError("");
     try {
       const success = await action();
-      if (!success) return; // Leaving the page for Microsoft's consent screen.
       toast.success(success);
       setRemoving(undefined);
-      // A slow first read can overlap Microsoft's return and list stale sources.
       await client.cancelQueries({ queryKey: ["forwarding", assigned] });
       await client.invalidateQueries({ queryKey: ["forwarding", "vault"] });
       await settings.refetch();
@@ -90,28 +87,6 @@ export function ForwardingDialog({
     } finally {
       setBusy("");
     }
-  }
-
-  useEffect(() => {
-    if (!assigned) return;
-    const result = takeOutlookReturn();
-    if (!result) return;
-    if ("error" in result) return setError(result.error);
-    void run("Checking your Outlook rule…", async () => {
-      const { email, connected } = await request<{ email: string; connected: boolean }>(
-        "/outlook/finish",
-        result,
-      );
-      return email + (connected ? " connected" : " disconnected");
-    });
-  }, [assigned]);
-
-  function microsoft(disconnect?: string) {
-    void run("Opening Microsoft…", async () => {
-      const { url } = await request<{ url: string }>("/outlook/start", disconnect ? { disconnect } : {});
-      openOutlook(url);
-      return "";
-    });
   }
 
   const failure = prefix.error ?? settings.error;
@@ -175,20 +150,6 @@ export function ForwardingDialog({
                   <Copy size={15} />
                 </button>
               </div>
-              {data.outlookEnabled && (
-                <section>
-                  <h3>Outlook &amp; Hotmail</h3>
-                  <p>
-                    Approve profile access and mailbox settings in Microsoft to add an inbox redirect
-                    rule. EachID discards the token after setup.
-                  </p>
-                  <div className="forward-controls">
-                    <button className="primary" onClick={() => microsoft()}>
-                      <MailPlus size={16} /> Connect Outlook
-                    </button>
-                  </div>
-                </section>
-              )}
               <section>
                 <div className="forward-controls">
                   <h3>Set up with your agent</h3>
@@ -293,7 +254,7 @@ export function ForwardingDialog({
                       </button>
                     </div>
                   </form>
-                ) : removing?.provider === "manual" ? (
+                ) : removing ? (
                   <div>
                     <strong>{removing.email}</strong>
                     <p>
@@ -324,35 +285,12 @@ export function ForwardingDialog({
                       </button>
                     </div>
                   </div>
-                ) : removing ? (
-                  <div>
-                    <strong>{removing.email}</strong>
-                    <p>
-                      Sign in to Microsoft again to remove the EachID forwarding rule. Disconnecting also
-                      removes the saved address and its website links.
-                    </p>
-                    <div className="forward-controls">
-                      <button className="secondary dns-danger" onClick={() => microsoft(removing.email)}>
-                        Continue to Microsoft
-                      </button>
-                      <button
-                        className="secondary"
-                        onClick={() => {
-                          setRemoving(undefined);
-                          setError("");
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
                 ) : (
                   data.sources.map((source) => (
                     <div className="forward-source" key={source.email}>
                       <div>
                         <strong>{source.email}</strong>
                         <small>
-                          {source.provider === "outlook" ? "Outlook" : "Manual"} ·{" "}
                           {source.testedAt
                             ? "Test received " + new Date(source.testedAt).toLocaleDateString()
                             : "Delivery untested"}
@@ -393,7 +331,7 @@ export function ForwardingDialog({
                           setError("");
                         }}
                       >
-                        {source.provider === "outlook" ? "Disconnect" : "Remove"}
+                        Remove
                       </button>
                     </div>
                   ))

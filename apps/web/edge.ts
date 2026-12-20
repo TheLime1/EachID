@@ -142,8 +142,36 @@ async function search(request: Request) {
     : Response.json({ results }, { headers: searchHeaders });
 }
 export default {
-  async fetch(request: Request, env: { ASSETS: Assets }) {
+  async fetch(request: Request, env: { ASSETS: Assets; DASHBOARD_SECRET?: string }) {
     const url = new URL(request.url);
+    if (url.pathname === "/workspace/keys" || url.pathname.startsWith("/workspace/keys/")) {
+      const headers = { "Cache-Control": "private, no-store", "Content-Signal": privatePolicy };
+      const auth = request.headers.get("Authorization") ?? "";
+      const allowed = url.pathname === "/workspace/keys"
+        ? ["GET", "POST"].includes(request.method)
+        : request.method === "DELETE" && /^\/workspace\/keys\/[a-f0-9-]{36}$/i.test(url.pathname);
+      if (!allowed || url.search || request.headers.get("Sec-Fetch-Site") !== "same-origin" ||
+          (request.method !== "GET" && request.headers.get("Origin") !== url.origin) ||
+          !/^Bearer \S+$/i.test(auth) || auth.slice(7).startsWith("eid_vlt_"))
+        return new Response(null, { status: 403, headers });
+      if (!env.DASHBOARD_SECRET || env.DASHBOARD_SECRET.length < 32)
+        return new Response(null, { status: 503, headers });
+      const upstream = await fetch(issuer + url.pathname, {
+        method: request.method,
+        headers: {
+          Authorization: auth,
+          "X-EachID-Dashboard": env.DASHBOARD_SECRET,
+          "Content-Type": request.headers.get("Content-Type") ?? "",
+        },
+        body: request.method === "POST" ? request.body : null,
+        redirect: "error",
+      }).catch(() => null);
+      if (!upstream) return new Response(null, { status: 502, headers });
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: { ...headers, "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" },
+      });
+    }
     if (url.pathname === "/workspace/cloudflare") {
       // Consume the callback before loading the app, analytics or third-party
       // scripts. Only a transaction started in this tab may receive the code.

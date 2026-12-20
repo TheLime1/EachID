@@ -23,11 +23,7 @@ Open [forwarding settings](https://eachid.dev/workspace?view=Agents&forwarding=s
 
 For a forwarded login, call `get_forwarding_setup` with the website hostname as `service`. The saved `loginEmail` identifies the website account. Use the forwarding inbox for message delivery. The optional `originalRecipient` comes from untrusted mail headers and cannot establish ownership. Only the SMTP envelope selects the inbox.
 
-### Optional Microsoft connection
-
-1. [Register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) for personal Microsoft accounts. Configure a **Web** redirect URI matching `FRONTEND_ORIGIN` plus `/workspace`, for example `https://eachid.dev/workspace`.
-2. Configure delegated Microsoft Graph permissions `User.Read`, [`MailboxSettings.Read`](https://learn.microsoft.com/en-us/graph/api/mailfolder-list-messagerules?view=graph-rest-1.0) and [`MailboxSettings.ReadWrite`](https://learn.microsoft.com/en-us/graph/api/mailfolder-post-messagerules?view=graph-rest-1.0). Set `OUTLOOK_CLIENT_ID`, `OUTLOOK_CLIENT_SECRET` and `FRONTEND_ORIGIN` on the API server. Keep the client secret out of the web build and MCP inputs.
-3. Test **Connect Outlook** with a dedicated personal account. Confirm the Inbox redirect points to the assigned destination and verify delivery with a new message. Use **Disconnect** to remove the rule. EachID retains no Microsoft tokens. Manual forwarding remains available without these app credentials.
+For Outlook and Hotmail use the provider’s forwarding settings in the local browser. Check for existing rules first, then test delivery in EachID.
 
 ## Use your own inbox domain
 
@@ -47,6 +43,7 @@ Set the following in ignored `.env.local` files in the respective app directorie
 | Target | Variables |
 | --- | --- |
 | `apps/web` | `VITE_CLERK_PUBLISHABLE_KEY` from the development Clerk instance and `VITE_EACHID_API_URL=http://127.0.0.1:3100`. Both are public build settings. |
+| `apps/web` and `apps/api` | For dashboard key management, set the same server-only `DASHBOARD_SECRET` in both apps. Generate a separate random value of at least 32 bytes. The local Vite proxy only forwards it to a loopback API. In production set it on the Railway API and as the GitHub Actions secret of the same name before deploying the frontend Worker. Never prefix this secret with `VITE_`. |
 | `apps/api` | `DATABASE_URL` for the development database, `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from the same instance, and `CLERK_AUTHORIZED_PARTIES=http://localhost:3000`. The authorized parties are a comma-separated list of exact frontend origins. |
 | `apps/api` | `VAULT_KEK_BASE64` containing 32 cryptographically random bytes encoded as standard base64 and `EMAIL_INGEST_SECRET` containing a separate random bearer credential of at least 32 characters. |
 | `apps/api` (optional) | `PORT` defaults to 3100. Set `FRONTEND_ORIGIN` to an origin in `CLERK_AUTHORIZED_PARTIES` to redirect requests for the three frontend paths. |

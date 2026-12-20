@@ -10,7 +10,7 @@ export default defineConfig({
         "/.well-known/*", "/*.md", "/llms.txt", "/llms-full.txt", "/openapi.json", "/v1/agent-profile",
       ],
     },
-    env: { ASSETS: bindings.assets() },
+    env: { ASSETS: bindings.assets(), DASHBOARD_SECRET: bindings.secret() },
     compatibilityDate: "2026-12-01",
     workersDev: true,
     previewUrls: false,

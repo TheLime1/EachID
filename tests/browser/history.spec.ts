@@ -22,6 +22,7 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   ];
   for (let index=0;index<7;index++) events.push({...events[1], id:"event-"+index,action:"wait_for_email"});
   const keySecret = "fixture-key-value";
+  let firstCreation = true;
   let hasKey = false;
   const hooks: Array<{ id: string; host: string; identityId?: string; email: string | null; last: null }> = [];
   const tests: string[] = [];
@@ -40,6 +41,7 @@ test("rename keeps the address, History finds MCP events and webhooks can target
         '<style>' + css + '</style><div id="root"></div><script type="module" src="/fixture.js"></script>',
     });
     if (path === "/fixture.js") return route.fulfill({ contentType: "text/javascript", body: bundle });
+    if (/^\/assets\/[\w.-]+\.woff2$/.test(path)) return route.fulfill({ path: "apps/web/dist/client" + path });
     if (path === "/v1/inbox-prefix") return json({ prefix: "research" });
     if (path === "/v1/browser/notifications") return json({ items: [] });
     if (path === "/v1/domains") return json([]);
@@ -57,15 +59,20 @@ test("rename keeps the address, History finds MCP events and webhooks can target
       const start = (Number(url.searchParams.get("page")) - 1) * size;
       return json({ items:items.slice(start,start+size), total:items.length });
     }
-    if (path === "/v1/vault-keys") {
+    if (path === "/workspace/keys") {
+      expect(req.headers()["x-eachid-dashboard"]).toBeUndefined();
       if (req.method() === "POST") {
         expect(req.postDataJSON()).toEqual({ name:"QA host", days:7, reveal:true, save:false });
+        if (firstCreation) {
+          firstCreation = false;
+          return route.fulfill({status:409, json:{error:"Too many keys"}});
+        }
         hasKey = true;
         return json({token:keySecret});
       }
       return json(hasKey ? [{id:"qa",name:"QA host",suffix:"1234",reveal:true,save:false,expiresAt:"2027-01-01T00:00:00Z"}] : []);
     }
-    if (path === "/v1/vault-keys/qa" && req.method() === "DELETE") {
+    if (path === "/workspace/keys/qa" && req.method() === "DELETE") {
       hasKey = false;
       return route.fulfill({status:204});
     }
@@ -143,36 +150,65 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await expect(page.getByRole("button", { name: "Webhooks" })).toHaveCount(0);
   await page.getByRole("link", { name: "API & Webhooks" }).click();
   await expect(page.getByRole("heading", {name:"Vault API keys"})).toBeVisible();
+  await expect(page.getByText("No API keys yet")).toBeVisible();
+  await expect(page.getByText("No webhooks yet")).toBeVisible();
+  const preview = async (name: string) => {
+    if (process.env.EACHID_UI_PREVIEWS) await page.screenshot({path:process.env.EACHID_UI_PREVIEWS+"/"+name+".png",fullPage:!["keys","hook"].includes(name)});
+  };
+  await preview("empty-mobile");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  for (const [width, height] of [[320, 640], [768, 1024], [812, 375]]) {
+    await page.setViewportSize({width, height});
+    await fits();
+  }
+  await page.setViewportSize({width:1366,height:840});
+  await preview("empty");
+  await page.setViewportSize({width:375,height:812});
   await page.getByRole("button", {name:"New key"}).click();
+  await expect(page.getByLabel(/Read passwords/)).not.toBeChecked();
+  await expect(page.getByLabel("Save new logins")).not.toBeChecked();
   await page.getByLabel("Key name").fill("QA host");
   await page.getByLabel("Expires in").selectOption("7");
   await page.getByLabel(/Read passwords/).check();
-  if (process.env.EACHID_UI_PREVIEWS) await page.screenshot({path:process.env.EACHID_UI_PREVIEWS+"/keys.png"});
+  await preview("keys");
   await fits();
   await page.getByRole("button", {name:"Create key"}).click();
-  await expect(page.getByText(keySecret)).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Revoke an active key");
+  await expect(page.getByLabel("Key name")).toHaveValue("QA host");
+  await page.getByRole("button", {name:"Create key"}).click();
+  await expect(page.getByRole("dialog").getByRole("code")).toHaveText(keySecret);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog").getByRole("code")).toHaveText(keySecret);
   await page.getByRole("button", {name:"I saved it"}).click();
   await expect(page.getByText(keySecret)).toHaveCount(0);
-  await expect(page.getByText(/QA host ·/)).toBeVisible();
-  await page.getByRole("button", {name:"Revoke"}).click();
-  await page.getByRole("button", {name:"Confirm revoke"}).click();
-  await expect(page.getByText(/QA host ·/)).toHaveCount(0);
+  await expect(page.getByText("QA host")).toBeVisible();
+  await expect(page.getByText("List logins · Read passwords")).toBeVisible();
+  await page.getByRole("button", {name:"New webhook"}).click();
   const endpoint = page.getByLabel("Endpoint");
   const url = "https://notify.example.test/mail";
   await endpoint.fill(url);
   await page.getByRole("button", { name: "Webhook mailbox" }).click();
   await page.getByRole("button", { name: /Research lab.*research\.workspace/ }).click();
+  await preview("hook");
   await page.getByRole("button", { name: "Add webhook" }).click();
-  await expect(page.getByText(secret)).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("code")).toHaveText(secret);
   await fits();
   expect(creates).toEqual([{ url, identityId: id }]);
   await page.getByRole("button", { name: "I saved it" }).click();
   await expect(page.getByText(secret)).toHaveCount(0);
-  const destination = page.locator("div.history-line").filter({ hasText: "notify.example.test" });
+  const destination = page.getByRole("article").filter({ hasText: "notify.example.test" });
   await expect(destination).toContainText(email);
   await destination.getByRole("button", { name: "Send test" }).click();
   await expect(destination.getByRole("status")).toContainText("Test delivered");
   await expect(destination).toContainText("Waiting for mail");
+  await preview("rows-mobile");
+  await page.setViewportSize({width:1366,height:840});
+  await preview("rows");
+  await page.setViewportSize({width:375,height:812});
+  await page.getByRole("button", {name:"Revoke"}).click();
+  await expect(page.getByRole("alertdialog")).toContainText("QA host");
+  await page.getByRole("button", {name:"Confirm revoke"}).click();
+  await expect(page.getByText("QA host")).toHaveCount(0);
   await fits();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -182,13 +218,15 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await page.getByRole("button", { name: "Confirm removal" }).click();
   await expect(page.getByText("notify.example.test")).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 860 });
+  await page.getByRole("button", {name:"New webhook"}).click();
   await expect(page.getByRole("button", { name: "Webhook mailbox" })).toContainText("All mailboxes");
   await endpoint.fill(url);
   await page.getByRole("button", { name: "Add webhook" }).click();
-  await expect(page.getByText(secret)).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("code")).toHaveText(secret);
   expect(creates).toEqual([{ url, identityId: id }, { url }]);
   await page.getByRole("button", { name: "I saved it" }).click();
-  await expect(page.getByText("All mailboxes · Waiting for mail")).toBeVisible();
+  await expect(destination).toContainText("All mailboxes");
+  await expect(destination).toContainText("Waiting for mail");
   await destination.getByRole("button", { name: "Send test" }).click();
   await expect(destination.getByRole("alert")).toContainText("Wait 15 seconds");
   await expect(destination.getByRole("status")).toHaveCount(0);

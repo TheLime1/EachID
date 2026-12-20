@@ -951,6 +951,19 @@
           "creditsWaived": {
             "type": "boolean",
             "description": "True for failed or cancelled Cloud tasks and other waived charges."
+          },
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "accountLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4184,6 +4197,16 @@
                     "type": "string",
                     "description": "Required for Cloud signup and signin. Use a public HTTPS URL without credentials, query or fragment. Omit for benchmark.",
                     "format": "uri"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Select the exact Forward account for Cloud sign-in using resolve_account_context locally."
+                  },
+                  "loginEmail": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "Original address for Forward, required for signup when multiple sources match."
                   }
                 },
                 "required": [
@@ -4898,7 +4921,6 @@
                   "additionalProperties": false,
                   "required": [
                     "destination",
-                    "outlookEnabled",
                     "sources"
                   ],
                   "properties": {
@@ -4906,9 +4928,6 @@
                       "type": "string",
                       "format": "email",
                       "maxLength": 254
-                    },
-                    "outlookEnabled": {
-                      "type": "boolean"
                     },
                     "sources": {
                       "type": "array",
@@ -5040,135 +5059,6 @@
         "responses": {
           "204": {
             "description": "Success"
-          },
-          "default": {
-            "description": "The request was rejected.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/forwarding/outlook/start": {
-      "post": {
-        "summary": "Begin personal Outlook authorization",
-        "description": "For interactive dashboard use. Omit disconnect to connect. The server fixes the destination and issues a short-lived private authorization URL.",
-        "tags": [
-          "Agents"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [],
-                "properties": {
-                  "disconnect": {
-                    "type": "string",
-                    "format": "email",
-                    "maxLength": 254
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "url"
-                  ],
-                  "properties": {
-                    "url": {
-                      "type": "string",
-                      "format": "uri"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "The request was rejected.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/forwarding/outlook/finish": {
-      "post": {
-        "summary": "Complete mailbox consent",
-        "description": "Use only the current tab’s matching authorization callback. Never log or share callback values. The server consumes state once and discards the access tokens.",
-        "tags": [
-          "Agents"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "state",
-                  "code"
-                ],
-                "properties": {
-                  "state": {
-                    "type": "string"
-                  },
-                  "code": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "email",
-                    "connected"
-                  ],
-                  "properties": {
-                    "email": {
-                      "type": "string",
-                      "format": "email",
-                      "maxLength": 254
-                    },
-                    "connected": {
-                      "type": "boolean"
-                    }
-                  }
-                }
-              }
-            }
           },
           "default": {
             "description": "The request was rejected.",
@@ -5708,191 +5598,6 @@
             }
           }
         }
-      }
-    },
-    "/v1/vault-keys": {
-      "get": {
-        "operationId": "listVaultKeys",
-        "tags": [
-          "Vault"
-        ],
-        "summary": "List Vault API keys",
-        "description": "Personal workspace session only. Keys are never returned again.",
-        "responses": {
-          "200": {
-            "description": "Key metadata",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 60
-                      },
-                      "suffix": {
-                        "type": "string"
-                      },
-                      "save": {
-                        "type": "boolean"
-                      },
-                      "reveal": {
-                        "type": "boolean"
-                      },
-                      "createdAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "expiresAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "lastUsedAt": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "format": "date-time"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/InvalidSession"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        }
-      },
-      "post": {
-        "operationId": "createVaultKey",
-        "tags": [
-          "Vault"
-        ],
-        "summary": "Create a Vault API key",
-        "description": "Requires a recently verified personal session. Up to 20 active keys. Save the token securely on creation.",
-        "responses": {
-          "201": {
-            "description": "One-time key",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "token": {
-                      "type": "string",
-                      "format": "password"
-                    },
-                    "expiresAt": {
-                      "type": "string",
-                      "format": "date-time"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/InvalidSession"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "description": "Active key limit reached"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "name",
-                  "days"
-                ],
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60
-                  },
-                  "days": {
-                    "type": "integer",
-                    "enum": [
-                      1,
-                      7,
-                      30,
-                      90
-                    ]
-                  },
-                  "reveal": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Allow reading saved passwords by ID and filtered batches."
-                  },
-                  "save": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Allow new logins."
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/vault-keys/{id}": {
-      "delete": {
-        "operationId": "revokeVaultKey",
-        "tags": [
-          "Vault"
-        ],
-        "summary": "Revoke a Vault API key",
-        "description": "Revoke a personal key immediately using a workspace session.",
-        "responses": {
-          "204": {
-            "description": "Key revoked"
-          },
-          "401": {
-            "$ref": "#/components/responses/InvalidSession"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "description": "Unknown key"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ]
       }
     },
     "/v1/forwarding/test": {

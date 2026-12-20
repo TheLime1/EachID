@@ -262,6 +262,8 @@ You can forward mail from two or more Outlook, Gmail or other addresses to the s
 
 Use `get_forwarding_setup` for setup and `resolve_account_context` for a website. Supply the hostname as `service`, the requested `action` and a known `loginEmail`. Use the original address on the website. Use the returned Forward inbox ID for mail. If several addresses match, ask which one to use and pass it as `loginEmail`. If multiple accounts still match, ask for the account label. Select the intended `accountId` for status, password changes and recovery.
 
+For an explicitly requested Cloud task, first use `resolve_account_context` locally. If the choice is unclear, ask the owner and resolve again. Pass the selected `accountId` to `request_browser_task` for sign-in, or the mapped `loginEmail` for signup. Share the private review link and wait for approval. Cloud signup supports one email-based login per original address and website. Use Local for another username on the same address or for private verification.
+
 Verify one account at a time. Pass the sender and submission time to `wait_for_email`. The optional `originalRecipient` filter excludes mail without that header. It is an untrusted hint. If several messages match, check the relevant headers and stop if uncertain. Leave reset challenges to the owner. Never store codes or verification links. Respect the website’s automation rules.
 
 ### Verify a domain
@@ -292,7 +294,7 @@ Verify the raw body with an SDK, deduplicate the event ID and respond with a 2xx
 
 ### Vault API keys
 
-Create an expiring key in [API & Webhooks](https://eachid.dev/workspace?view=API). Save the key once and send it as an `Authorization: Bearer` token from your server. Keys list Vault metadata by default. Enable **Read passwords** for individual and filtered reads or **Save new logins** for `POST /v1/vault`. Keys cannot export, delete, change passwords or access other workspace features.
+Only the signed-in dashboard can list, create or revoke keys. Open [API & Webhooks](https://eachid.dev/workspace?view=API), choose **New key** and save the key when it appears. Send it as an `Authorization: Bearer` token from your server. Keys list Vault metadata by default. Enable **Read passwords** for individual and filtered reads or **Save new logins** for `POST /v1/vault`. Keys cannot export, delete, change passwords or access other workspace features.
 
 ### Find logins for QA
 

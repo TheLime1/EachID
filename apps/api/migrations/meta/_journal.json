@@ -148,6 +148,13 @@
       "when": 1797456172310,
       "tag": "0020_forward_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797784746109,
+      "tag": "0021_cloud_account_selection",
+      "breakpoints": true
     }
   ]
 }

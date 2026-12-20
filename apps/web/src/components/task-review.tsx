@@ -246,6 +246,9 @@ export function TaskReview({ id }: { id: string }) {
         <p>
           {j.email || "Deleted mailbox"} · {j.id.slice(0, 8)}
         </p>
+        {j.accountId && (
+          <p>Vault account <bdi>{j.accountLabel || "Unlabelled"}</bdi> · {j.accountId}</p>
+        )}
         {j.target && (
           <p>
             <bdi>{j.target}</bdi>

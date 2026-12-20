@@ -122,7 +122,7 @@ const tools = {
   },
   request_browser_task: {
     description:
-      "For ordinary Local sites use the user's browser directly. Mode local is only for task benchmark. Use mode cloud only on explicit request for benchmark, signup or signin. Supply a public HTTPS website for signup or signin. Omit website for benchmarks. Share the returned Cloud review URL privately with the owner for approval. Track queued tasks by ID without resubmitting. Never supply credentials.",
+      "For ordinary Local sites use the user's browser directly. Mode local is only for task benchmark. Use mode cloud only on explicit request for benchmark, signup or signin. Supply a public HTTPS website for signup or signin. Omit website for benchmarks. For Forward first use resolve_account_context locally. Pass accountId on sign-in or a mapped loginEmail for signup. Never guess among matches. Share the returned Cloud review URL privately with the owner for approval. Track queued tasks by ID without resubmitting. Never supply credentials.",
     scope: "inboxes:write",
     schema: browserRequest,
   },

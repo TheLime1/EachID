@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import worker from "./edge";
 import config from "./cloudflare.config";
 import { botDirectory } from "./bot-directory";
@@ -17,6 +17,59 @@ const assets = {
 };
 test("nested documentation reaches the Worker before static HTML redirects", () => {
   expect(config.worker.assets.runWorkerFirst).toContain("/docs/*");
+});
+
+test("key management requires the dashboard and forwards only the session and server credential", async () => {
+  const origin = "https://eachid.dev";
+  const path = "/workspace/keys";
+  const env = { ...assets, DASHBOARD_SECRET: crypto.randomUUID() };
+  function request(method: string, extra = {}, suffix = "") {
+    return new Request(origin + path + suffix, {
+      method,
+      headers: {
+        Origin: origin, "Sec-Fetch-Site": "same-origin",
+        Authorization: "Bearer session", "Content-Type": "application/json",
+        Cookie: "unrelated=yes", "X-EachID-Dashboard": "untrusted",
+        ...extra,
+      },
+      body: method === "POST" ? "{}" : undefined,
+    });
+  }
+  const upstream = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json([]))
+    .mockResolvedValueOnce(Response.json({ clerk_error: { reason: "reverification-error" } }, {status: 403}))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  try {
+    for (const req of [
+      request("GET", { "Sec-Fetch-Site": "cross-site" }),
+      request("POST", { Origin: "https://example.test" }),
+      request("GET", { Authorization: "Bearer eid_vlt_example" }),
+      request("GET", { Authorization: "" }), request("DELETE"), request("PATCH"),
+      request("GET", {}, "?anything"), request("DELETE", {}, "/invalid"),
+    ]) expect((await worker.fetch(req, env)).status).toBe(403);
+    expect((await worker.fetch(request("GET"), assets)).status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
+    const list = await worker.fetch(request("GET"), env);
+    expect(list.status).toBe(200);
+    expect(list.headers.get("Cache-Control")).toContain("no-store");
+    expect(list.headers.has("X-EachID-Dashboard")).toBe(false);
+    const challenge = await worker.fetch(request("POST"), env);
+    expect(challenge.status).toBe(403);
+    expect(await challenge.text()).toContain("reverification-error");
+    expect((await worker.fetch(request("DELETE", {}, "/" + crypto.randomUUID()), env)).status).toBe(204);
+    expect(upstream).toHaveBeenCalledTimes(3);
+    for (const [url, options] of upstream.mock.calls) {
+      expect(String(url)).toStartWith("https://api.eachid.dev" + path);
+      const headers = new Headers(options?.headers);
+      expect(headers.get("Cookie")).toBeNull();
+      expect(headers.get("Authorization")).toBe("Bearer session");
+      expect(headers.get("X-EachID-Dashboard") === env.DASHBOARD_SECRET).toBe(true);
+      expect(options?.redirect).toBe("error");
+      if (options?.method === "POST") expect(await new Response(options.body).text()).toBe("{}");
+    }
+  } finally {
+    upstream.mockRestore();
+  }
 });
 
 test("app entry points deny framing and preserve existing asset policies", async () => {

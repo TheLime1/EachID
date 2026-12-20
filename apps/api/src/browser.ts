@@ -17,6 +17,7 @@ import {
 } from "./schema";
 import type { Database, AppEnv } from "./types";
 import { linkSubscription, linkedUser, type Billing } from "./whop";
+import { accountLink } from "./directory";
 import { encryptValue } from "./crypto";
 
 export type Job = typeof jobs.$inferSelect;
@@ -63,6 +64,8 @@ export function visible(j: Job) {
     task,
     mode,
     target: email ? target : "",
+    accountId: j.accountId,
+    accountLabel: j.accountLabel,
     credits: status === "success" ? credits(meter) : 0,
     // A historical signup predating outcome tracking may have a saved
     // credential even though it has no recorded Vault binding.
@@ -128,47 +131,71 @@ export async function activeInbox(
 
 // A forwarded inbox receives mail for many accounts. Resolve the exact website
 // before showing the owner an approval, then check the same address at execution.
-export async function browserLoginEmail(
+async function browserLogin(
   db: Database,
   inbox: typeof identities.$inferSelect,
   target: string,
   task: Job["task"],
+  selection: { accountId?: string; loginEmail?: string },
 ) {
-  if (!inbox.isForwarding || task === "benchmark") return inbox.email;
+  const { accountId, loginEmail } = selection;
+  const empty = { accountId: null, accountLabel: null, vaultId: null };
+  if (!inbox.isForwarding || task === "benchmark") {
+    if (accountId || loginEmail) return deny("Only Forward website tasks accept a selection", 422);
+    return { ...empty, email: inbox.email };
+  }
   const key = accountService(target)!.key;
-  const accounts = await db
-    .select({ login: inventory.loginEmail })
-    .from(inventory)
-    .where(
-      and(
-        eq(inventory.workspaceId, inbox.workspaceId),
-        eq(inventory.identityId, inbox.id),
-        eq(inventory.serviceKey, key),
-      ),
-    )
-    .limit(2)
-    .for("share");
-  if (accounts.length > 1) return deny("Use your local agent for this site", 409);
-  const [account] = accounts;
-
-  const matches = await db
+  const scope = and(
+    eq(inventory.workspaceId, inbox.workspaceId),
+    eq(inventory.identityId, inbox.id),
+    eq(inventory.serviceKey, key),
+  );
+  const sources = await db
     .select({ email: forwardingSources.email })
     .from(forwardingSources)
-    .where(
-      and(
-        eq(forwardingSources.workspaceId, inbox.workspaceId),
-        sql`${key} = any(${forwardingSources.services})`,
-      ),
-    )
-    .limit(2)
-    .for("share");
-  if (matches.length > 1) return deny("Use your local agent for this site", 409);
-  if (account?.login && z.email().safeParse(account.login).success) {
-    if (matches.some((m) => m.email !== account.login)) return deny("Check the forwarding address", 409);
-    return account.login.toLowerCase();
+    .where(and(
+      eq(forwardingSources.workspaceId, inbox.workspaceId),
+      sql`${key} = any(${forwardingSources.services})`,
+    )).for("share");
+  const mapped = sources.length === 1 ? sources[0].email : null;
+  if (task === "signup") {
+    if (accountId) return deny("An existing account cannot be used for signup", 422);
+    const email = loginEmail ?? mapped;
+    if (!email || !sources.some(s => s.email === email))
+      return deny("Select a mapped loginEmail with resolve_account_context before Cloud signup", sources.length ? 409 : 422);
+    const [existing] = await db.select({ id: inventory.id }).from(inventory)
+      .where(and(scope, sql`(${inventory.loginEmail} is null or lower(${inventory.loginEmail}) = ${email})`))
+      .limit(1).for("share");
+    if (existing) return deny("This login is already registered. Use Local for a separate website username.", 409);
+    return { ...empty, email };
   }
-  if (matches.length !== 1) return deny("Save a login address for this website in Vault first", 422);
-  return matches[0].email;
+  const accounts = await db
+    .select({ accountId: inventory.id, accountLabel: inventory.accountLabel,
+      email: inventory.loginEmail, status: inventory.status, vaultId: vaultEntries.id })
+    .from(inventory)
+    .leftJoin(vaultEntries, accountLink)
+    .where(and(scope, accountId ? eq(inventory.id, accountId) : undefined))
+    .limit(2).for("share", { of: inventory });
+  if (accounts.length > 1 || (!accountId && sources.length > 1))
+    return deny("Select an accountId locally with resolve_account_context before Cloud sign-in", 409);
+  const account = accounts[0];
+  if (!account?.vaultId || account.status !== "active")
+    return deny("Select an active Vault account for this website and mailbox", 409);
+  const email = account.email ?? mapped;
+  if (!email || !z.email().safeParse(email).success || (loginEmail && loginEmail !== email) ||
+      (sources.length && !sources.some(s => s.email === email)))
+    return deny("Check the forwarding address for this account", 409);
+  return { accountId: account.accountId, accountLabel: account.accountLabel, vaultId: account.vaultId, email };
+}
+
+export async function checkBrowserLogin(db: Database, inbox: typeof identities.$inferSelect, job: Job) {
+  const current = await browserLogin(db, inbox, job.target, job.task, {
+    accountId: job.accountId ?? undefined,
+    loginEmail: inbox.isForwarding && job.task !== "benchmark" ? job.email : undefined,
+  });
+  if (current.email !== job.email || current.accountId !== job.accountId ||
+      current.accountLabel !== job.accountLabel || (job.accountId && current.vaultId !== job.vaultId))
+    return deny("The selected login changed. Review a new task", 409);
 }
 
 export async function expireJobs(db: Database) {
@@ -207,6 +234,8 @@ export async function redactMailboxJobs(
       ...clearSecrets,
       email: "",
       vaultId: null,
+      accountId: null,
+      accountLabel: null,
       target: sql`case when ${jobs.leaseUntil} is null then ''
       else substring(${jobs.target} from '^https?://[^/]+') end`,
       status: sql`case when ${active} then 'cancelled' else ${jobs.status} end`,
@@ -414,12 +443,22 @@ export function browserRoutes(
       );
     const row = await db.transaction(async (tx) => {
       const inbox = await activeInbox(tx, w, identityId);
+      // An accepted signup can already have created the inventory row.
+      // A retry must return that task without attempting a second signup.
+      const sameKey = and(eq(jobs.workspaceId, w), eq(jobs.requestKey, requestKey));
+      if (task === "signup" && inbox.isForwarding && !input.accountId) {
+        const [prior] = await tx.select().from(jobs).where(sameKey);
+        if (prior && prior.identityId === identityId && prior.mode === mode &&
+            prior.task === task && prior.target === target &&
+            (!input.loginEmail || input.loginEmail === prior.email)) return prior;
+      }
+      const login = await browserLogin(tx, inbox, target, task, input);
       const [created] = await tx
         .insert(jobs)
         .values({
           workspaceId: w,
           identityId,
-          email: await browserLoginEmail(tx, inbox, target, task),
+          ...login,
           mode,
           task,
           target,
@@ -434,11 +473,14 @@ export function browserRoutes(
       const [old] = await tx
         .select()
         .from(jobs)
-        .where(and(eq(jobs.workspaceId, w), eq(jobs.requestKey, requestKey)));
+        .where(sameKey);
       if (
         old.identityId !== identityId ||
         old.mode !== mode ||
         old.task !== task ||
+        old.email !== login.email ||
+        old.accountId !== login.accountId ||
+        (login.accountId && old.vaultId !== login.vaultId) ||
         old.target !== target
       )
         return deny(
@@ -529,10 +571,9 @@ export function browserRoutes(
             return deny("Task already processed", 409);
           if (!allowed.has(c.env.session.userId) && await depleted(tx, w))
             return deny(creditsExhausted, 409);
-          let vaultId = null;
-          if (task !== "benchmark") {
-            if (job.email !== await browserLoginEmail(tx, inbox, job.target, task))
-              return deny("The forwarding address changed. Review a new task", 409);
+          let vaultId = job.vaultId;
+          if (task !== "benchmark") await checkBrowserLogin(tx, inbox, job);
+          if (task !== "benchmark" && !inbox.isForwarding) {
             const key = accountService(job.target)!.key;
             const [match] = await tx
               .select({ id: vaultEntries.id })

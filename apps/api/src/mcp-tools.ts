@@ -44,6 +44,13 @@ function taskProgress({ status, phase, retries, timings, credits, pendingCredits
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
   "Select a Forward account by accountId",
+  "Select an accountId locally with resolve_account_context before Cloud sign-in",
+  "Select a mapped loginEmail with resolve_account_context before Cloud signup",
+  "Check the forwarding address for this account",
+  "Select an active Vault account for this website and mailbox",
+  "An existing account cannot be used for signup",
+  "This login is already registered. Use Local for a separate website username.",
+  "Only Forward website tasks accept a selection",
   "Choose a different Forward account label",
   "Original email and account label require Forward",
   "This Forward login is already saved",
@@ -135,7 +142,6 @@ export async function callWorkspaceTool(
           destination: string;
           vaultLogin?: string;
           multipleAccounts?: boolean;
-          outlookEnabled: boolean;
           sources: { email: string; services: string[]; provider: string; testedAt?: string }[];
         }>("forwarding" + (key ? "?service=" + encodeURIComponent(key) : ""));
         const matches = setup.sources.filter((row) => key && row.services.includes(key));

@@ -8,11 +8,8 @@ export const forwardingProviders = [
 ] as const;
 export type ForwardingProvider = (typeof forwardingProviders)[number];
 
-const microsoftSteps = [
-  "Use only one forwarding method. Check existing connections and rules first. If EachID offers Connect Outlook (outlookEnabled is true), use it for my personal Microsoft account. Let me choose the account and review User.Read, MailboxSettings.Read and MailboxSettings.ReadWrite for the inbox redirect rule. Never request my API key or copy OAuth parameters. Stop on unexpected access, cancellation or failure.",
-  "After Microsoft returns to EachID, verify the connected address and destination and explain how to disconnect. Do not also enable manual forwarding.",
-  "Only if Connect Outlook is unavailable before setup, use my https://outlook.live.com tab → Settings → Mail → Forwarding and IMAP (or Forwarding). Check Rules for an existing redirect first. Enable forwarding to the destination, keep a copy of forwarded messages and save.",
-].join("\n\n");
+const microsoftSteps =
+  "Use my https://outlook.live.com tab → Settings → Mail → Forwarding and IMAP (or Forwarding). Check Rules and existing forwarding first. Avoid duplicate redirects. Enable forwarding to the destination, keep a copy of forwarded messages and save.";
 
 const steps: Record<ForwardingProvider, string> = {
   Gmail:

@@ -176,6 +176,23 @@ test("a remote MCP client discovers and reads every published document without a
   }
 });
 
+test("MCP passes the selected account and returns actionable ambiguity errors", async () => {
+  const identityId = crypto.randomUUID(), accountId = crypto.randomUUID();
+  const message = "Select an accountId locally with resolve_account_context before Cloud sign-in";
+  const input = { identityId, task: "signin", mode: "cloud", website: "https://example.test",
+    idempotencyKey: crypto.randomUUID() };
+  const dispatch: Dispatch = async (_, req) => {
+    const body = await req.json();
+    if (!body.accountId) return Response.json({ error: message }, { status: 409 });
+    expect(body.accountId).toBe(accountId);
+    return Response.json({ status: "pending", accountLabel: "private", accountId });
+  };
+  const failed = await callWorkspaceTool(dispatch, "user", "request_browser_task", input);
+  expect(failed.content[0].text).toBe(message);
+  const selected = await callWorkspaceTool(dispatch, "user", "request_browser_task", { ...input, accountId });
+  expect(JSON.parse(selected.content[0].text)).toEqual({ status: "pending", reason: null });
+});
+
 test("MCP limits browser results to progress and credits, with a launch link only on request", async () => {
   const id = crypto.randomUUID();
   const identityId = crypto.randomUUID();

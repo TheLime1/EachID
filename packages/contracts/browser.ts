@@ -18,6 +18,8 @@ export const browserRequest = z.strictObject({
   mode: z.enum(["local", "cloud"]),
   task: z.enum(["benchmark", "signup", "signin"]),
   website: z.string().trim().max(512).optional(),
+  accountId: z.uuid().optional(),
+  loginEmail: z.email().max(254).toLowerCase().optional(),
   idempotencyKey: z.uuid(),
 });
 export type BrowserTask = z.infer<typeof browserRequest>["task"];
@@ -59,6 +61,8 @@ export type BrowserRun = {
   id: string;
   identityId: string;
   email: string;
+  accountId?: string | null;
+  accountLabel?: string | null;
   task: BrowserTask;
   mode: "local" | "cloud";
   target: string;

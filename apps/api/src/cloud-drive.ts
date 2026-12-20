@@ -4,8 +4,8 @@ import { randomBytes } from "node:crypto";
 import { accountService } from "@eachid/contracts";
 import type { Phase } from "@eachid/contracts/browser";
 import type { Database } from "./types";
-import { browserJobs as jobs, vaultEntries, messages, inventory } from "./schema";
-import { activeInbox, browserLoginEmail, digest, newGrant, type Job } from "./browser";
+import { browserJobs as jobs, vaultEntries, messages, inventory, identities } from "./schema";
+import { activeInbox, checkBrowserLogin, digest, newGrant, type Job } from "./browser";
 import { encryptValue, decryptValue } from "./crypto";
 import { signupVerification } from "./signup-verification";
 import { ProviderError, type providers } from "./cloud-provider";
@@ -151,8 +151,10 @@ export async function drive(
   let password = randomBytes(24).toString("base64url") + "aA1!",
     username = job.email;
   const inbox = await activeInbox(db, workspaceId, identityId);
-  if (job.email !== await browserLoginEmail(db, inbox, target, task))
-    throw new TaskFailed("Forwarding address changed");
+  await checkBrowserLogin(db, inbox, job);
+  // A Forward signup gets its own slot. The inventory trigger activates that
+  // exact pending registration when the encrypted entry is inserted.
+  const slot = inbox.isForwarding && task === "signup" ? job.id : "";
   if (task === "signin") {
     const [record] = await db
       .select()
@@ -352,6 +354,7 @@ export async function drive(
                       id,
                       workspaceId,
                       identityId,
+                      slot,
                       label: service.label,
                       serviceKey: service.key,
                       ...envelope,
@@ -446,15 +449,27 @@ export async function drive(
                 .count())
             )
               submitted.add(phase);
+            const registration = {
+              workspaceId, identityId, serviceKey: service.key, service: service.label,
+              slot, loginEmail: slot ? job.email : null,
+              method: "password", status: "pending",
+            };
+            if (matchingForm && slot) {
+              // Lock the same mailbox as Vault saves. Two approved jobs must
+              // never submit the same address before either records a login.
+              await db.transaction(async tx => {
+                await tx.select({ id: identities.id }).from(identities)
+                  .where(and(eq(identities.workspaceId, workspaceId), eq(identities.id, identityId)))
+                  .for("update");
+                await checkBrowserLogin(tx, inbox, job);
+                await tx.insert(inventory).values(registration);
+              });
+              await d.check();
+            }
             await control.click();
             if (matchingForm) {
               submittedPassword = true;
-              // A submission can outlive the browser. Keep it pending until a
-              // confirmed login is saved, even if the website stops responding.
-              await db.insert(inventory).values({
-                workspaceId, identityId, serviceKey: service.key, service: service.label,
-                method: "password", status: "pending",
-              }).onConflictDoNothing();
+              if (!slot) await db.insert(inventory).values(registration).onConflictDoNothing();
             }
           }
         }

@@ -85,12 +85,16 @@ test("billing displays only the last four digits of a matching payment", async (
       const params = new URL(url).searchParams;
       if (
         params.get("membership_id") !== "mem_test" ||
+        params.get("order") !== "paid_at" ||
+        params.get("direction") !== "desc" ||
+        params.get("user_id") !== buyer ||
         params.get("status") !== "paid"
       )
         throw Error();
       return Response.json({
         data: [
           {
+            account_id: "biz_UdLFzGa6Wnoeyp",
             user: { id: owner },
             membership_id: "mem_test",
             status: "paid",

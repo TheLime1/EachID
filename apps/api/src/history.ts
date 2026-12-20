@@ -9,7 +9,6 @@ const actions: Record<string, string> = {
   "POST forwarding/test": "test_forwarding",
   "POST forwarding/sources": "connect_forwarding",
   "DELETE forwarding/sources": "disconnect_forwarding",
-  "POST forwarding/outlook/finish": "update_outlook_forwarding",
   "POST agents": "create_agent",
   "POST identities": "create_agent",
   "PATCH identities/:id": "update_agent",
@@ -31,8 +30,8 @@ const actions: Record<string, string> = {
   "POST domains": "prepare_domain",
   "POST domains/:id/verify": "verify_domain",
   "DELETE domains/:id": "remove_domain",
-  "POST vault-keys": "create_vault_key",
-  "DELETE vault-keys/:id": "revoke_vault_key",
+  "POST /workspace/keys": "create_vault_key",
+  "DELETE /workspace/keys/:id": "revoke_vault_key",
   "POST webhooks": "create_webhook",
   "DELETE webhooks/:id": "remove_webhook",
   "POST browser/:id/start": "approve_browser_task",
@@ -44,7 +43,7 @@ export async function recordActivity<E extends AppEnv>(
   clientId?: string,
   tool?: string,
 ) {
-  const path = c.req.path.slice(4).replace(/[a-f0-9-]{36}/gi, ":id");
+  const path = c.req.path.replace(/^\/v1\//, "").replace(/[a-f0-9-]{36}/gi, ":id");
   const action = tool ?? actions[c.req.method + " " + path];
   if (
     !action ||

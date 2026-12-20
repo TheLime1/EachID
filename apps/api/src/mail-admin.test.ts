@@ -18,6 +18,7 @@ describe.skipIf(!url)("Dashboard controls", () => {
     const owner = uuid(),
       other = uuid(),
       inbox = uuid(),
+      dashboardSecret = uuid(),
       secret = uuid();
     const email = owner + ".test@eachid.email";
     const service = "example.test";
@@ -41,6 +42,7 @@ describe.skipIf(!url)("Dashboard controls", () => {
       });
       const app = createApp({
         db,
+        dashboardSecret,
         ingestSecret: secret,
         ownerId: owner,
         cloudUsers: [owner, other],
@@ -78,10 +80,12 @@ describe.skipIf(!url)("Dashboard controls", () => {
         method = "GET",
         data?: object,
         token = "owner",
+        dashboard = false,
       ) =>
         app.request(path, {
           method,
           headers: {
+            ...(dashboard ? { "X-EachID-Dashboard": dashboardSecret } : {}),
             Authorization: "Bearer " + token,
             "Content-Type": "application/json",
             Accept: "application/json, text/event-stream",
@@ -239,15 +243,28 @@ describe.skipIf(!url)("Dashboard controls", () => {
       const money = await (await api("admin/report?view=money")).json();
       expect(money.browser).toBeGreaterThanOrEqual(0.012);
       expect(money.paying).toBeNull();
-      const keys = "/v1/vault-keys";
+      const keys = "/workspace/keys";
+      const manage = (method: string, data?: object, token?: string, suffix = "") =>
+        rest(keys + suffix, method, data, token, true);
       const options = { name: "QA", days: 7, save: true, reveal: true };
-      expect((await rest(keys, "POST", options, "stale")).status).toBe(403);
+      const wrongProof = await app.request(keys, {
+        headers: { Authorization: "Bearer owner", "X-EachID-Dashboard": secret },
+      });
+      expect(wrongProof.status).toBe(404);
+      for (const path of ["/v1/vault-keys", keys]) {
+        expect((await rest(path)).status).toBe(404);
+        expect((await rest(path, "POST", options)).status).toBe(404);
+        expect((await rest(path + "/" + uuid(), "DELETE")).status).toBe(404);
+      }
+      expect((await manage("POST", options, "stale")).status).toBe(403);
       const limited = await (
-        await rest(keys, "POST", { name: "list", days: 1 })
+        await manage("POST", { name: "list", days: 1 })
       ).json();
-      const issued = await (await rest(keys, "POST", options)).json();
+      const issued = await (await manage("POST", options)).json();
       expect(issued.token).toMatch(/^eid_vlt_/);
-      const listing = await (await api("vault-keys")).text();
+      expect((await manage("GET", undefined, issued.token)).status).toBe(401);
+      const listing = await (await manage("GET")).text();
+      expect(listing).toContain(issued.id);
       expect(listing).not.toContain(issued.token);
       expect(listing).not.toContain("digest");
       expect((await api("vault", limited.token)).status).toBe(200);
@@ -296,10 +313,14 @@ describe.skipIf(!url)("Dashboard controls", () => {
       expect(audit).toContain("vault-key:" + issued.id);
       expect(audit).not.toContain(issued.token);
       expect(
-        (await rest(keys + "/" + issued.id, "DELETE", undefined, "other"))
+        (await manage("DELETE", undefined, "other", "/" + issued.id))
           .status,
       ).toBe(404);
-      expect((await rest(keys + "/" + issued.id, "DELETE")).status).toBe(204);
+      expect((await manage("DELETE", undefined, "owner", "/" + issued.id)).status).toBe(204);
+      const keyHistory = await (await api("history?q=vault_key")).text();
+      expect(keyHistory).toContain("create_vault_key");
+      expect(keyHistory).toContain("revoke_vault_key");
+      expect(keyHistory).not.toContain(issued.token);
       expect((await api("vault", issued.token)).status).toBe(401);
       await db
         .update(schema.vaultKeys)

@@ -47,7 +47,6 @@ export type Session = {
   orgRole: string | null | undefined;
 };
 type Dependencies = {
-  outlook?: { clientId: string; clientSecret: string };
   ownerId?: string;
   userEmails?:Directory;
   cloudUsers?: string[];
@@ -60,6 +59,7 @@ type Dependencies = {
   frontendOrigin?: string;
   kek: CryptoKey;
   ingestSecret: string;
+  dashboardSecret?: string;
   entri?: { applicationId: string; secret: string };
 };
 
@@ -125,7 +125,6 @@ const messageMetadata = {
 };
 
 export function createApp({
-  outlook,
   db,
   authenticate,
   cloudUsers, ownerId, userEmails,
@@ -136,11 +135,14 @@ export function createApp({
   frontendOrigin,
   kek,
   ingestSecret,
+  dashboardSecret,
   entri,
 }: Dependencies) {
   if (ingestSecret.length < 32)
     throw new Error("EMAIL_INGEST_SECRET must contain at least 32 characters");
   const ingestDigest = digest(ingestSecret);
+  const dashboardDigest = dashboardSecret && dashboardSecret.length >= 32
+    ? digest(dashboardSecret) : null;
   const app = new Hono<AppEnv>();
   if (frontendOrigin && !origins.includes(frontendOrigin)) {
     throw new Error("FRONTEND_ORIGIN must be one of CLERK_AUTHORIZED_PARTIES");
@@ -157,7 +159,7 @@ export function createApp({
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
     await next();
-    if (/^\/(v1|oauth|mcp)(\/|$)/.test(c.req.path)) {
+    if (/^\/(v1|oauth|mcp|workspace)(\/|$)/.test(c.req.path)) {
       c.header("Content-Signal", "search=no, ai-train=no");
       c.header("X-Robots-Tag", "noindex, noarchive");
       c.header("X-Content-Type-Options", "nosniff");
@@ -189,7 +191,7 @@ export function createApp({
   app.use("*", (c, next) => c.req.path === "/internal/email" ? next() : normalLimit(c, next));
   // The internal workspace router accepts a verified session through Hono's
   // in-process bindings. No request header can supply that binding.
-  type WorkspaceEnv = AppEnv & { Bindings: { session: Session; mcp?: boolean; clientId?: string; tool?: string } };
+  type WorkspaceEnv = AppEnv & { Bindings: { session: Session; dashboard?: boolean; mcp?: boolean; clientId?: string; tool?: string } };
   const workspaceApi = new Hono<WorkspaceEnv>();
   workspaceApi.onError(handleError);
   app.route("/", mcpRoutes(origins, async (userId, request, clientId, tool) => {
@@ -211,6 +213,19 @@ export function createApp({
       c.req.header("Authorization"), await readJson(c.req.raw, z.unknown()))),
   );
   const keyApi = vaultKeyAccess(db, kek, handleError);
+  // The dashboard Worker authenticates separately from the personal Clerk session.
+  // An API client with a session alone cannot enter the management router.
+  app.all("/workspace/keys/*", async (c) => {
+    const proof = c.req.header("X-EachID-Dashboard");
+    if (!dashboardDigest || !proof || !timingSafeEqual(digest(proof), dashboardDigest))
+      return c.notFound();
+    const bearer = c.req.header("Authorization") ?? "";
+    if (!/^Bearer \S+$/i.test(bearer) || bearer.slice(7).startsWith("eid_vlt_"))
+      return c.json({ error: "Sign in to your EachID account." }, 401);
+    const session = await authenticate(c.req.raw);
+    if (!session?.userId) return c.json({ error: "Invalid session" }, 401);
+    return workspaceApi.fetch(c.req.raw, { session, dashboard: true });
+  });
   app.all("/v1/*", async (c) => {
     if (!/^Bearer \S+$/i.test(c.req.header("Authorization") ?? ""))
       return c.json({ error: "Session bearer token required" }, 401);
@@ -220,7 +235,7 @@ export function createApp({
     if (!session?.userId) return c.json({ error: "Invalid session" }, 401);
     return workspaceApi.fetch(c.req.raw, { session });
   });
-  workspaceApi.use("/v1/*", async (c, next) => {
+  workspaceApi.use("*", async (c, next) => {
     const { session } = c.env;
     const mode = c.req.header("X-EachID-Workspace") ?? "personal";
     if (mode !== "organization" && mode !== "personal")
@@ -256,7 +271,7 @@ export function createApp({
     await next();
     await recordActivity(db, c, c.env.clientId, c.env.tool).catch(() => console.error("Activity recording failed"));
   });
-  workspaceApi.route("/v1/vault-keys", vaultKeyManagement(db));
+  workspaceApi.route("/workspace/keys", vaultKeyManagement(db));
   workspaceApi.route("/v1/history", historyRoutes(db));
   workspaceApi.route("/v1/admin", adminRoutes(db,ownerId,billing,userEmails));
   workspaceApi.route("/v1/inventory", inventoryRoutes(db));
@@ -286,8 +301,7 @@ export function createApp({
   }
 
   workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c), ...(ownerId && c.get("isPersonal") && !c.env.mcp && c.env.session.userId===ownerId ? {owner:true}: {}) }));
-  workspaceApi.route("/v1/forwarding", forwardingRoutes<WorkspaceEnv>(db, inboxPrefix,
-    outlook && frontendOrigin ? { ...outlook, frontendOrigin } : undefined));
+  workspaceApi.route("/v1/forwarding", forwardingRoutes<WorkspaceEnv>(db, inboxPrefix));
 
   workspaceApi.use("/v1/inboxes/*", async (c, next) => {
     if (!c.get("isPersonal"))

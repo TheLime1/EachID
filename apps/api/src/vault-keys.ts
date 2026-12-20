@@ -12,7 +12,7 @@ import { vaultRoutes } from "./vault";
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 type Management = AppEnv & {
-  Bindings: { session: { recentlyVerified?: boolean }; mcp?: boolean };
+  Bindings: { session: { recentlyVerified?: boolean }; dashboard?: boolean; mcp?: boolean };
 };
 const definition = z.strictObject({
   name: z.string().trim().min(1).max(60),
@@ -24,6 +24,7 @@ const definition = z.strictObject({
 export function vaultKeyManagement(db: Database) {
   const api = new Hono<Management>();
   api.use("*", async (c, next) => {
+    if (!c.env.dashboard) return c.notFound();
     if (c.env.mcp || !c.get("isPersonal") || !c.get("isAdmin"))
       return c.json({ error: "Personal workspace session required" }, 403);
     c.header("Cache-Control", "private, no-store");

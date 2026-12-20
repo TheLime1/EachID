@@ -148,7 +148,7 @@ test("Forward keeps provider setup separate from website logins", async ({ page 
   const sources = [{ email: "original@example.test", provider: "manual", services: ["site.test"] }];
   await page.route(origin + "/v1/forwarding**", (route) => {
     expect(route.request().method()).toBe("GET");
-    return route.fulfill({ json: { destination, sources, outlookEnabled: false } });
+    return route.fulfill({ json: { destination, sources } });
   });
   await page.goto("/workspace?view=Agents");
   await expect(page.getByLabel("Change color for Forward")).toBeVisible();
@@ -169,62 +169,29 @@ test("Forwarding settings fit a mobile screen with multiple long addresses", asy
   await page.setViewportSize({width: 375, height: 760});
   const destination = "user".repeat(9) + ".forward@eachid.email";
   const sources = Array.from({length: 10}, (_, i) => ({
-    email: "original".repeat(6) + i + "@example.test", provider: "outlook", services: ["demo.example.test"],
+    email: "original".repeat(6) + i + "@example.test", provider: "manual", services: ["demo.example.test"],
   }));
   await page.route(origin + "/v1/forwarding", route =>
-    route.fulfill({ json: {destination, sources, outlookEnabled: true} }));
+    route.fulfill({ json: {destination, sources} }));
   await page.goto("/workspace?view=Agents&forwarding=setup");
   for (const name of readdirSync("apps/web/dist/client/assets").filter(n => /^(styles|workspace|collections)-.+\.css$/.test(n)))
     await page.addStyleTag({path: "apps/web/dist/client/assets/" + name});
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("button", { name: "Connect Outlook" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Connect Outlook" })).toHaveCount(0);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await dialog.getByLabel("Mail provider").selectOption("Hotmail");
   await expect(dialog.getByRole("button", { name: /copy .*prompt/i })).toHaveCount(1);
   await dialog.getByRole("button", { name: "Copy forwarding prompt" }).click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toContain(destination);
-  expect(prompt).toContain("Connect Outlook");
+  expect(prompt).toContain("https://outlook.live.com");
   await expect(dialog.locator(".forward-source")).toHaveCount(10);
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   if (process.env.EACHID_UI_PREVIEWS)
     await page.screenshot({ path: process.env.EACHID_UI_PREVIEWS + "/forwarding.png" });
-  await dialog.getByRole("button", { name: "Disconnect" }).last().click();
+  await dialog.getByRole("button", { name: "Remove" }).last().click();
   await expect(dialog).toContainText(sources[9].email);
-  await expect(dialog.getByRole("button", { name: "Continue to Microsoft" })).toBeVisible();
-});
-
-test("Outlook returns require same-tab state and remove the fragment before the app opens", async ({ page }) => {
-  const state = "eachid-outlook-" + "a".repeat(43);
-  const params = new URLSearchParams({ state, response_mode: "fragment", redirect_uri: origin + "/workspace" });
-  const url = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?" + params;
-  const callback = origin + "/workspace#code=fixture&state=" + state;
-  let finishes = 0;
-  await page.route(origin + "/v1/forwarding**", (route) => {
-    const req = route.request();
-    if (req.url().endsWith("/start")) {
-      expect(req.postDataJSON()).toEqual({});
-      return route.fulfill({ json: { url } });
-    }
-    if (req.url().endsWith("/finish")) {
-      expect(req.postDataJSON()).toEqual({ state, code: "fixture" });
-      finishes++;
-      return route.fulfill({ json: { email: "demo@outlook.com", connected: true } });
-    }
-    return route.fulfill({ json: { destination: "demo.forward@eachid.email", sources: [], outlookEnabled: true } });
-  });
-  // A new page navigation re-enters the workspace fixture instead of following
-  // an HTTP redirect to the real preview server outside Playwright's route.
-  await page.route("https://login.microsoftonline.com/**", (route) =>
-    route.fulfill({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(callback)})</script>` }),
-  );
-  await page.goto(callback);
-  await expect(page.getByRole("alert")).toContainText("no matching Microsoft request");
-  expect(finishes).toBe(0);
-  await page.getByRole("button", { name: "Connect Outlook" }).click();
-  await expect.poll(() => finishes).toBe(1);
-  await expect(page).toHaveURL(origin + "/workspace?view=Agents&forwarding=setup");
-  expect(await page.evaluate(() => sessionStorage.getItem("eachid.outlook.state"))).toBeNull();
+  await expect(dialog.getByRole("button", { name: "Remove address" })).toBeVisible();
 });
 
 test("unread reader keeps both neighbors through read receipts, then closes on deletion", async ({

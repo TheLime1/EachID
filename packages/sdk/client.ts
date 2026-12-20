@@ -136,6 +136,8 @@ type Task = {
   task: "signup" | "signin" | "benchmark";
   mode: "cloud" | "local";
   website?: string;
+  accountId?: string;
+  loginEmail?: string;
   idempotencyKey: string;
 };
 type Run = Pick<Task, "identityId" | "mode" | "task"> & {
@@ -211,7 +213,6 @@ export class EachID {
   forwarding() {
     return this.call<{
       destination: string;
-      outlookEnabled: boolean;
       sources: ForwardingSource[];
     }>("forwarding");
   }

@@ -1,5 +1,5 @@
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -346,6 +346,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
   afterAll(async () => {
     const owned = inArray(workspaces.clerkUserId, [owner, other]);
     const ids = db.select({ id: workspaces.id }).from(workspaces).where(owned);
+    await db.delete(schema.vaultEntries).where(inArray(schema.vaultEntries.workspaceId, ids));
     await db.delete(identities).where(inArray(identities.workspaceId, ids));
     await db
       .delete(inboxPrefixes)
@@ -757,6 +758,44 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       await db.delete(jobs).where(inArray(jobs.id, rows.map(r => r.id)));
     }
   });
+  test("Local selects a Forward account before Cloud review, approval and execution", async () => {
+    await post("inbox-prefix");
+    const [inbox] = (await post("identities?q=forward&page=1")).items;
+    const service = "selection.example.test", loginEmail = "shared@example.test";
+    for (const email of [loginEmail, "another@example.test"])
+      await post("forwarding/sources", { email, services: [service] });
+    const save = async (username: string) => {
+      const response = await request("vault", {
+        identityId: inbox.id, service, loginEmail, username, accountLabel: username,
+        password: "test-only-password",
+      });
+      expect(response.status).toBe(201);
+      return response.json();
+    };
+    const first = await save("One");
+    const second = await save("Two");
+    const input = { mode: "cloud", identityId: inbox.id, task: "signin",
+      website: "https://" + service, idempotencyKey: uuid() };
+    expect((await request("browser", input)).status).toBe(409);
+    expect((await request("browser", { ...input, accountId: uuid() })).status).toBe(409);
+    expect((await request("browser", { ...input, accountId: first.accountId, loginEmail: "another@example.test" })).status).toBe(409);
+    const proposal = await post("browser", { ...input, accountId: second.accountId, loginEmail });
+    expect(proposal).toMatchObject({ accountId: second.accountId, accountLabel: "Two", email: loginEmail });
+    expect((await request("browser", { ...input, accountId: first.accountId })).status).toBe(409);
+    await start(proposal);
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, proposal.id));
+    expect(job.vaultId).toBe(second.id);
+    await post("browser/" + proposal.id + "/cancel", {});
+    const stale = await post("browser", { ...input, accountId: first.accountId, idempotencyKey: uuid() });
+    await db.update(schema.inventory).set({ status: "closed" }).where(eq(schema.inventory.id, first.accountId));
+    expect((await request("browser/" + stale.id + "/start", {
+      target: stale.target, identityId: inbox.id, task: "signin", approveVault: true,
+    })).status).toBe(409);
+    const signup = { ...input, task: "signup", idempotencyKey: uuid() };
+    expect((await request("browser", signup)).status).toBe(409);
+    expect((await request("browser", { ...signup, loginEmail })).status).toBe(409);
+    expect((await post("browser", { ...signup, loginEmail: "another@example.test" })).email).toBe("another@example.test");
+  });
   test("Forward signups bind the mapped address before review and reject later changes", async () => {
     await post("inbox-prefix");
     const [inbox] = await post("identities?q=forward&page=1").then(page => page.items);
@@ -778,8 +817,16 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     "Cloud signup requires a confirmed saved password and immediately closes on external verification",
     async () => {
       for (const flow of ["passwordless", "edited", "code", "password"]) {
-        const inbox = await allocate();
+        const forward = flow === "password";
+        const inbox = forward
+          ? (await post("identities?q=forward&page=1")).items[0]
+          : await allocate();
+        if (forward) {
+          for (const email of ["new@example.test", "second@example.test"])
+            await post("forwarding/sources", { email, services: ["fixture.invalid"] });
+        }
         const proposal = await post("browser", {
+          ...(forward ? { loginEmail: "second@example.test" } : {}),
           identityId: inbox.id,
           task: "signup",
           mode: "cloud",
@@ -888,13 +935,24 @@ describe.skipIf(!url)("isolated browser jobs", () => {
           const entries = await db
             .select()
             .from(schema.vaultEntries)
-            .where(eq(schema.vaultEntries.identityId, inbox.id));
+            .where(and(eq(schema.vaultEntries.identityId, inbox.id),
+              eq(schema.vaultEntries.serviceKey, "fixture.invalid")));
+          if (forward) {
+            expect(entries[0].slot).toBe(job.id);
+            const retry = await post("browser", {
+              mode: job.mode, task: job.task, website: job.target, identityId: inbox.id,
+              loginEmail: job.email, idempotencyKey: job.requestKey,
+            });
+            expect(retry.id).toBe(job.id);
+            const [saved] = await db.select().from(schema.inventory).where(eq(schema.inventory.slot, job.id));
+            expect(saved).toMatchObject({ status: "active", loginEmail: "second@example.test" });
+          }
           expect(entries.length).toBe(flow === "password" ? 1 : 0);
         } finally {
           await browser.close();
-          await db
-            .delete(schema.vaultEntries)
-            .where(eq(schema.vaultEntries.identityId, inbox.id));
+          await db.delete(schema.vaultEntries).where(and(
+            eq(schema.vaultEntries.identityId, inbox.id), eq(schema.vaultEntries.serviceKey, "fixture.invalid"),
+          ));
           await db.delete(jobs).where(eq(jobs.id, job.id));
         }
       }

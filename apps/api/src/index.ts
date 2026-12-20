@@ -76,12 +76,10 @@ const app = createApp({
     telemetry: { secretKey: required("CLERK_SECRET_KEY") },
   },
   origins,
-  outlook: process.env.OUTLOOK_CLIENT_ID && process.env.OUTLOOK_CLIENT_SECRET ? {
-    clientId: process.env.OUTLOOK_CLIENT_ID, clientSecret: process.env.OUTLOOK_CLIENT_SECRET,
-  } : undefined,
   frontendOrigin: process.env.FRONTEND_ORIGIN?.replace(/\/$/, ""),
   kek,
   ingestSecret: required("EMAIL_INGEST_SECRET"),
+  dashboardSecret: process.env.DASHBOARD_SECRET,
   entri:
     process.env.ENTRI_APPLICATION_ID && process.env.ENTRI_SECRET
       ? {

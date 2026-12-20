@@ -1,6 +1,6 @@
 import { posts, articlePath } from "./blog-posts.ts";
 import tailwind from "@tailwindcss/vite";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
@@ -16,6 +16,21 @@ const config = defineConfig({
   resolve: { tsconfigPaths: true },
   ssr: { noExternal: ["zod"] },
   plugins: [
+    {
+      name: "eachid-local-dashboard",
+      apply: "serve",
+      config(_, { mode }) {
+        const env = loadEnv(mode, import.meta.dirname, ["DASHBOARD_SECRET", "VITE_EACHID_API_URL"]);
+        const target = env.VITE_EACHID_API_URL;
+        if (!env.DASHBOARD_SECRET || !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(target)) return;
+        return { server: { proxy: {
+          "^/workspace/keys(?:/[a-f0-9-]{36})?$": {
+            target,
+            headers: { "X-EachID-Dashboard": env.DASHBOARD_SECRET },
+          },
+        } } };
+      },
+    },
     {
       name: "eachid-guide",
       resolveId: (id) => (id === "virtual:eachid-guide" ? "\0" + id : null),

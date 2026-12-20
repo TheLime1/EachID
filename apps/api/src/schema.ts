@@ -302,6 +302,8 @@ export const browserJobs = pgTable(
     codeHash: text("code_hash"),
     codeUntil: date("code_until"),
     vaultId: uuid("vault_id"),
+    accountId: uuid("account_id"),
+    accountLabel: text("account_label"),
     sessions: jsonb().$type<string[]>().notNull().default([]),
   },
   (t) => [

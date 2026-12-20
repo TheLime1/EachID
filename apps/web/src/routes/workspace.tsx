@@ -1,7 +1,8 @@
 import {useCollectionLayout} from "../components/collections";
 import { CloudNav, CloudDashboard, BillingDashboard, UsageDashboard } from "../components/cloud-dashboard";
 import { PasswordReview } from "../components/password-review";
-import { ActivityHistory, RenameInbox, Integrations } from "../components/history";
+import { ActivityHistory, RenameInbox } from "../components/history";
+import { Integrations } from "../components/integrations";
 import { AccountInventory } from "../components/inventory";
 import { Toaster, toast } from "sonner";
 import { TaskReview, InboxSettings } from "../components/task-review";

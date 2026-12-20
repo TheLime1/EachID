@@ -111,9 +111,7 @@ test("forwarding prompts use the assigned destination for all six providers", as
     await controls.getByRole("button", { name: "Copy forwarding prompt" }).click();
     const prompt = await clipboard();
     if (name === "Outlook" || name === "Hotmail") {
-      expect(prompt).toContain("MailboxSettings.ReadWrite");
-      expect(prompt).toContain("Only if Connect Outlook is unavailable");
-      expect(prompt).toContain("Do not also enable manual forwarding");
+      expect(prompt).not.toContain("Connect Outlook");
       expect(prompt).toContain("https://outlook.live.com");
     } else {
       expect(prompt).not.toContain("Connect Outlook");

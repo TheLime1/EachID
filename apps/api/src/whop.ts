@@ -125,6 +125,8 @@ export function whopBilling(
       membership_id: membership,
       user_id: buyer,
       status: "paid",
+      order: "paid_at",
+      direction: "desc",
       first: "1",
     });
     const res = await send("https://api.whop.com/api/v1/payments?" + params, {
@@ -136,6 +138,7 @@ export function whopBilling(
     const row = (await res.json()).data?.[0];
     if (
       row?.membership_id !== membership ||
+      row.account_id !== "biz_UdLFzGa6Wnoeyp" ||
       row.user?.id !== buyer ||
       row.variant_id !== plan ||
       row.status !== "paid"

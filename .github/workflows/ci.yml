@@ -109,4 +109,11 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: bun run --cwd apps/web deploy
+          DASHBOARD_SECRET: ${{ secrets.DASHBOARD_SECRET }}
+        run: |
+          set -eu
+          umask 077
+          bindings=$(mktemp)
+          trap 'rm -f "$bindings"' EXIT
+          node -e 'const {DASHBOARD_SECRET}=process.env; if(!DASHBOARD_SECRET || DASHBOARD_SECRET.length < 32) process.exit(1); process.stdout.write(JSON.stringify({DASHBOARD_SECRET}))' > "$bindings"
+          bun run --cwd apps/web deploy --secrets-file "$bindings"

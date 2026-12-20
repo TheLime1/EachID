@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { loadBotKey, createBotIdentity } from "./web-bot-auth";
 import { createApp } from "./app";
 import { classifyLegacyMail } from "./mail-filter";
-import { outlookDigest } from "./outlook";
 import { Hono } from "hono";
 import type { AppEnv } from "./types";
 import { checkDueDomains, domainRoutes, routeValue } from "./domains";
@@ -62,7 +61,6 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       githubUsername: async userId => github.get(userId) ?? null,
       origins: ["https://eachid.example"],
       frontendOrigin: "https://eachid.example",
-      outlook: { clientId: "test-app", clientSecret: "test-only" },
       kek: vaultKey,
       ingestSecret,
       mcpAuth: {
@@ -235,7 +233,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       request(path, user, method, body, {});
     const recipient = "lime1.forward@eachid.email";
     expect((await request(settings, "lime")).status).toBe(403);
-    expect(await (await personal(settings)).json()).toEqual({ destination: recipient, outlookEnabled: true, sources: [] });
+    expect(await (await personal(settings)).json()).toEqual({ destination: recipient, sources: [] });
     const email = "alice@example.test";
     const services = ["https://www.Store.Example.test/path"];
     const other = { email: "bob@example.test", services: [] };
@@ -459,54 +457,6 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         (i: { id: string }) => i.id === identityId,
       ),
     ).toHaveLength(1);
-  });
-
-  test("Outlook state is scoped, private, expiring and single use", async () => {
-    github.set("lime-" + suffix, "lime1");
-    github.set("alex-" + suffix, "alex");
-    const start = (body: object) => request("/v1/forwarding/outlook/start", "lime", "POST", body, {});
-    const finish = (user: string, state: string) =>
-      request("/v1/forwarding/outlook/finish", user, "POST", {state,code:"fixture"}, {});
-    expect((await start({destination:"attacker@example.test"})).status).toBe(400);
-    expect((await start({disconnect:"unknown@example.test"})).status).toBe(404);
-    const state = new URL((await (await start({})).json()).url).searchParams.get("state")!;
-    expect((await finish("alex",state)).status).toBe(400);
-    const [row] = await db.select().from(schema.outlookStates).where(eq(schema.outlookStates.digest, outlookDigest(state)));
-    expect(row.digest).not.toEqual(state);
-    await db.update(schema.outlookStates).set({expiresAt:new Date(0)}).where(eq(schema.outlookStates.digest,row.digest));
-    expect((await finish("lime",state)).status).toBe(400);
-    const next = new URL((await (await start({})).json()).url).searchParams.get("state")!;
-    const originalFetch = globalThis.fetch;
-    try {
-      globalThis.fetch = (async () => Response.json({}, { status:400 })) as unknown as typeof fetch;
-      expect((await finish("lime",next)).status).toBe(502);
-      expect((await finish("lime",next)).status).toBe(400);
-      const email = "primary@outlook.com";
-      const settings = async () => (await request("/v1/forwarding", "lime", "GET", undefined, {})).json();
-      let rule: { id: string; actions: { redirectTo: { emailAddress: { address: string } }[] } } | undefined;
-      globalThis.fetch = (async (url: string, init: RequestInit) => {
-        if (url.endsWith("/token")) return Response.json({access_token:"test"});
-        if (url.endsWith("?$select=mail")) return Response.json({mail: email});
-        if (init.method === "GET") return Response.json({value:rule ? [rule] : []});
-        if (init.method === "DELETE") {
-          rule = undefined;
-          return new Response(null, {status:204});
-        }
-        rule = { ...JSON.parse(String(init.body)), id:"test-rule" };
-        return Response.json(rule, {status:201});
-      }) as unknown as typeof fetch;
-      const connect = async (input: object) => {
-        const params = new URL((await (await start(input)).json()).url).searchParams;
-        return (await finish("lime",params.get("state")!)).json();
-      };
-      expect(await connect({})).toEqual({email,connected:true});
-      expect(rule?.actions.redirectTo[0].emailAddress.address).toBe("lime1.forward@eachid.email");
-      expect((await settings()).sources).toContainEqual({email, provider:"outlook", services:[]});
-      expect((await request("/v1/forwarding/sources", "lime", "DELETE", {email}, {})).status).toBe(409);
-      expect(await connect({disconnect:email})).toEqual({email,connected:false});
-      expect(rule).toBeUndefined();
-      expect((await settings()).sources.some((s: {email: string}) => s.email === email)).toBe(false);
-    } finally { globalThis.fetch = originalFetch; }
   });
 
   test("concurrent API replicas recover one persistent encrypted site signing key", async () => {
