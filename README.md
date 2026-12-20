@@ -49,6 +49,8 @@ Set the following in ignored `.env.local` files in the respective app directorie
 | `apps/api` (optional) | `PORT` defaults to 3100. Set `FRONTEND_ORIGIN` to an origin in `CLERK_AUTHORIZED_PARTIES` to redirect requests for the three frontend paths. |
 | `apps/email` on Cloudflare | Bind `EMAIL_API_ORIGIN` to the trusted HTTPS API origin and `EMAIL_INGEST_SECRET` to the same delivery credential configured on the API. |
 
+**Database reset warning.** Migration `0022_client_vault` deletes all existing Vault credentials, standalone secrets and Vault API keys. It is intended for prelaunch databases with disposable records. Confirm the target database and stop the old API and Cloud workers before applying it or deploying the API.
+
 From the root, run the migration once, then start the API and frontend in separate terminals.
 
 ```sh
@@ -72,7 +74,7 @@ Agents can register a standalone profile without browser sign-in. The [authentic
 
 Choose **Copy agent setup** on [EachID](https://eachid.dev/) and paste the prompt into your assistant. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) connects the client to `https://api.eachid.dev/mcp` over Streamable HTTP. Public documentation is available through `get_documentation`.
 
-Use [EachID Accounts](skills/eachid-accounts/SKILL.md) for website signup, email verification, sign-in and linking accounts. Install it as `eachid-accounts` or call `get_documentation` with topic `accounts`. The assistant uses the browser for website actions and EachID for authorized mailbox and Vault operations. See [example prompts](https://eachid.dev/docs#website-accounts).
+Use [EachID Accounts](skills/eachid-accounts/SKILL.md) for website signup, email verification, sign-in and linking accounts. Install it as `eachid-accounts` or call `get_documentation` with topic `accounts`. The assistant can use your local browser, check authorized mail and manage account metadata. Enter passwords privately and save them in the dashboard. See [example prompts](https://eachid.dev/docs#website-accounts).
 
 For manual configuration, follow [Codex setup](https://eachid.dev/docs#codex-setup) or the [client guide](https://eachid.dev/docs#harness-setup). Review the five workspace permissions in the browser and verify access with `list_identities`. Each tool checks its own scope. The [server card](https://api.eachid.dev/.well-known/mcp/server-card.json) publishes the schemas.
 
@@ -81,10 +83,11 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 | Scope | Tools |
 | --- | --- |
 | `inboxes:read` | list_identities, get_forwarding_setup, get_browser_task |
-| `mail:read` | list_messages, search_messages, read_message, get_otp, get_verification_link, find_recovery_email |
+| `mail:read` | list_messages, wait_for_email, search_messages, read_message, get_otp, get_verification_link |
 | `inboxes:write` | create_agent, update_agent, provision_inboxes, request_browser_task, cancel_browser_task |
 | `domains:write` | prepare_domain, verify_domain |
-| `vault:save` | check_account_mailboxes, get_account_status, record_account, save_account, request_password_change, get_password_change, update_password |
+| `vault:save` | list_vault_accounts, check_account_mailboxes, get_account_status, record_account |
+| `inboxes:read` and `vault:save` | resolve_account_context |
 
 The MCP handler reports authenticated activity and authorization failures to Clerk MCP Analytics. Tool arguments and results are excluded. Signed-in clients can call `submit_feedback` to send a report to the EachID instance under Agents → Feedback. The report includes the submitted fields and verified user and client IDs. Keep mail, credentials, and personal details out of reports. Anonymous GET probes receive the OAuth challenge with the five scopes. Public documentation and discovery remain available over POST.
 
@@ -108,11 +111,9 @@ The documentation agent fetches the public blog index using the [IETF draft](htt
 
 ### Website password changes and recovery
 
-Use [EachID Accounts](skills/eachid-accounts/SKILL.md) in the local browser. Confirm the service and login first. For a saved account, `request_password_change` creates a 15-minute review for the owner. After strict session verification, the owner can authorize one replacement by the same OAuth client within the next 15 minutes. They can revoke it until used. `get_password_change` checks its status.
+Confirm the service and login in your local browser. Complete any reset privately on the official site. Once the service accepts the new password, use **Manage password** in Vault or `updatePassword` in the unlocked TypeScript SDK. Keep passwords, reset tokens and the local Vault key out of agent prompts and logs.
 
-For recovery, request the reset on the official site. `find_recovery_email` checks recent headers for a matching sender domain and reset subject. It leaves the body encrypted and unread. The owner verifies the destination and completes the reset privately. Once the service accepts the new password, `update_password` can save it through a protected tool input. Keep passwords and reset tokens out of transcripts and logs.
-
-For private entry, use **Manage password** in Vault. Session clients can read the current `revision` via `GET /v1/vault` and send `PATCH /v1/vault/{id}/password` with `revision`, `reason` (`change` or `recovery`) and `password` using a recently verified administrator session. Replacements preserve the username, cancel queued sign-ins and reject stale revisions or active sign-ins. See [password changes and recovery](https://eachid.dev/docs#password-changes-and-recovery).
+With a recently verified administrator session, the client fetches the encrypted login, decrypts it locally, preserves the username and encrypts the replacement for the next revision. `PATCH /v1/vault/{id}/password` receives the current `revision`, `reason` (`change` or `recovery`) and `sealed` envelope. Refresh the record after a revision conflict. See [password changes and recovery](https://eachid.dev/docs#password-changes-and-recovery).
 
 ## Publishing skill updates
 
@@ -134,7 +135,7 @@ For the $9 monthly Cloud plan, seal `WHOP_API_KEY` on the API service. Subscript
 
 Each personal account gets one active Cloud task across all agents and inboxes. The next eligible task starts when a slot opens. Existing site restrictions still apply. If browser shutdown is uncertain, the slot stays reserved until shutdown is confirmed or the provider timeout passes. Queued tasks have no browser charges or execution timer. Local sub-agents do not use the Cloud queue.
 
-MCP setup checks all five scopes with `list_identities({ verifySetup: true })`. A fully authorized MCP Cloud signup queues immediately. Cloud sign-ins, benchmarks and direct REST proposals still require workspace approval. The worker claims jobs across replicas using PostgreSQL locks. The Cloud tab lists proposals, queued tasks, active runs and completed results. A private challenge ends the task immediately and closes the browser. The maximum run time is five minutes. Interrupted jobs fail without replaying submissions. A cleanup sweep reconciles stopped session costs and expired leases. Only the benchmark reads a code automatically, using its job-specific delivery ID. Cloud signup requires a matching password submission and a confirmed Vault save. A failed run may still create a third-party account. Check before resubmitting. Use Local for external email challenges, passwordless registration and persistent sessions.
+MCP setup checks all five scopes with `list_identities({ verifySetup: true })`. Cloud supports the benchmark only and requires workspace approval. Use a local browser for external signups and sign-ins. The worker claims benchmark jobs across replicas using PostgreSQL locks. The Cloud tab lists proposals, queued tasks, active runs and completed results. The maximum run time is five minutes. Interrupted jobs fail without replaying submissions. A cleanup sweep reconciles stopped session costs and expired leases. The benchmark reads a code automatically using its job-specific delivery ID.
 
 The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Mailbox addresses are permanent. Cleanup still redacts historical jobs for mailboxes removed by earlier releases.
 
@@ -146,9 +147,13 @@ Usage is grouped by UTC start date. The owner report includes the whole account 
 
 ## Encryption and recovery
 
-Each vault value and inbound plain-text body has an independent random AES-256-GCM data key. Native Web Crypto encrypts the value and wraps its data key with `VAULT_KEK_BASE64`, using separate random nonces. Authenticated data binds the ciphertext to the workspace, record ID, record type and key purpose. PostgreSQL contains the ciphertext, wrapped key and nonces. Labels, message subjects, address metadata and timestamps remain readable for listings.
+The dashboard generates a random 256-bit Vault key on the user's device. Store a recovery copy in a separate password manager before completing setup. The server stores a SHA-256 key identifier and cannot recover a lost key. Treat anyone holding the key and a copy of the ciphertext as able to read the entire Vault. A Vault API token authorizes selected API calls and must stay separate from the local key.
 
-Set the production wrapping key as a sealed Railway variable and retain a recovery copy in your organization's secret manager. A database restore needs the original wrapping key to decrypt existing rows. Replacing the variable alone makes those rows unreadable. Key rotation requires a manual migration. Pause writes, back up the database and rewrap the data keys offline with both wrapping keys. Verify reads of vault entries and mail bodies with the new key before resuming writes or retiring the old key. Clerk manages user passwords.
+The dashboard and TypeScript SDK encrypt usernames and passwords together with Web Crypto AES-256-GCM. Each write uses a fresh 96-bit nonce and authenticates the workspace, key ID, record ID, revision, mailbox ID and service label. Standalone values use the same protection. Service labels, timestamps, mailbox details, routing addresses, account labels and inventory usernames remain readable. Exports create plaintext files on the user's device. Protect them separately.
+
+Upgrade clients before using the new API. Open [Vault](https://eachid.dev/workspace?view=Vault) to initialize a new key. The prelaunch reset discards previous entries. Older database backups may still contain server-decryptable data. End-to-end encryption depends on a trusted client and device.
+
+Keep `VAULT_KEK_BASE64` as a sealed Railway variable with a separate recovery copy for encrypted mail and other server-managed data. Replacing the variable alone makes those records unreadable. For rotation, pause writes, back up the database, rewrap server-managed data keys offline with both keys and verify reads before retiring the old key. Clerk manages user authentication.
 
 ## Deployment and tests
 
@@ -181,7 +186,9 @@ History shows workspace activity, including the MCP tool, client ID and affected
 
 ## Client packages
 
-Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. Install Python with `python -m pip install ./packages/python` and use `from eachid import EachID`. Both clients cover mail, permanent inboxes, Vault, domains, Cloud, history and webhook verification. Registry publishing is separate.
+Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. After setup in the dashboard, call `await client.unlockVault(secret)` with the same local Vault key before using credential methods. Supply a username or explicit Forward `loginEmail` when saving a login.
+
+Install Python with `python -m pip install ./packages/python` and use `from eachid import EachID`. Both clients cover mail, permanent inboxes, Vault metadata, domains, benchmarks, history and webhook verification. The [Python client](packages/python/README.md) refuses plaintext credential operations locally. Use the dashboard or TypeScript SDK for encrypted credentials. Registry publishing is separate.
 
 ## Public Markdown
 

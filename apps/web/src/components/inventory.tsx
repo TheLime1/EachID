@@ -1,3 +1,5 @@
+import { useVault, VaultLock } from "./vault-lock";
+import { encryptedLogin } from "@eachid/sdk";
 import { useState } from "react";
 import { useAuth } from "@clerk/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +43,7 @@ function Editor({
   close: () => void;
   refresh: () => Promise<unknown>;
 }) {
+  const vault = useVault();
   const { getToken } = useAuth();
   const [mailbox, setMailbox] = useState<Identity>();
   const [service, setService] = useState(entry?.service ?? "");
@@ -96,15 +99,20 @@ function Editor({
         );
         toast.success("Account removed from Vault");
       } else if (password && !entry?.hasPassword) {
-        await workspaceRequest(api, getToken, "/v1/vault", "POST", {
+        const body = await encryptedLogin(vault, {
           identityId,
           service: normalized.label,
           ...routing,
-          username: username || undefined,
+          username:
+            username ||
+            (forwarding
+              ? routing.loginEmail
+              : (entry?.email ?? mailbox?.email)),
           accountId: entry?.id,
-          password,
-          status,
+          password: String(password),
+          status: String(status),
         });
+        await workspaceRequest(api, getToken, "/v1/vault", "POST", body);
         toast.success("Login saved to Vault");
       } else if (entry) {
         await workspaceRequest(
@@ -426,6 +434,15 @@ function Editor({
 }
 
 export function AccountInventory() {
+  return (
+    <VaultLock api={api}>
+      <UnlockedInventory />
+    </VaultLock>
+  );
+}
+
+function UnlockedInventory() {
+  const { lock } = useVault();
   const { getToken } = useAuth();
   const client = useQueryClient();
   const { layout, changeLayout } = useCollectionLayout("Vault");
@@ -463,6 +480,9 @@ export function AccountInventory() {
       <header className="ws-page-heading">
         <h1>Vault</h1>
         <div className="ws-heading-actions">
+          <button className="secondary" onClick={lock}>
+            Lock Vault
+          </button>
           <VaultExport
             api={api}
             disabled={

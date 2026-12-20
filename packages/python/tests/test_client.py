@@ -7,7 +7,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -145,39 +145,47 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(self.client.delete_inventory_entry(KEY), {"id": KEY})
         self.assert_request("DELETE", "inventory/" + KEY)
 
-    def test_vault_selection(self):
+    def test_vault_metadata_and_deletion(self):
         self.client.list_vault(inbox=ID, account_id=KEY)
         self.assert_request("GET", "vault", inbox=ID, accountId=KEY, page="1", size="25")
-        self.client.reveal_accounts(confirm_plaintext=True, credential_ids=[KEY, ID])
-        self.assert_request("POST", "vault/reveal", {"confirmPlaintext": True, "credentialIds": [KEY, ID]})
-        self.client.reveal_accounts(confirm_plaintext=True, service="qa.test", inbox="qa@example.test", after=KEY)
-        self.assert_request("POST", "vault/reveal", {
-            "confirmPlaintext": True, "service": "qa.test", "inbox": "qa@example.test", "after": KEY,
-        })
-        with self.assertRaises(ValueError):
-            self.client.reveal_accounts(confirm_plaintext=True)
-
-    def test_password_revision_and_reverification(self):
         self.client.list_vault(service="example.org")
         self.assert_request("GET", "vault", service="example.org", page="1", size="25")
         self.client.list_vault(standalone=True)
         self.assert_request("GET", "vault", standalone="1", page="1", size="25")
-        self.client.save_account(ID, "example.org", password="fixture", status="pending")
-        self.assert_request("POST", "vault", {
-            "identityId": ID, "service": "example.org", "password": "fixture", "status": "pending",
-        })
+        self.server.result = 204, None
+        self.client.delete_account(KEY)
+        self.assert_request("DELETE", "vault/" + KEY)
+
+    def test_plaintext_operations_fail_before_auth_or_transport(self):
+        token = Mock(return_value="fixture")
+        client = EachID(token, base_url=self.base)
+        operations = {
+            "save": lambda: client.save_account(ID, "example.org", password="private", username="sensitive"),
+            "update": lambda: client.update_password(ID, revision=3, reason="recovery", password="private"),
+            "read": lambda: client.reveal_account(ID),
+            "batch": lambda: client.reveal_accounts(confirm_plaintext=True, credential_ids=[KEY, ID]),
+            "filter": lambda: client.reveal_accounts(confirm_plaintext=True, service="example.org"),
+            "status": lambda: client.password_change(ID),
+            "review": lambda: client.review_password_change(ID, approve=True),
+        }
+        for name, operation in operations.items():
+            with self.subTest(operation=name):
+                with self.assertRaisesRegex(NotImplementedError, "dashboard.*TypeScript SDK") as error:
+                    operation()
+                self.assertNotIn("private", str(error.exception))
+                self.assertNotIn("sensitive", str(error.exception))
+                token.assert_not_called()
+                self.assertFalse(self.server.calls)
+
+    def test_reverification(self):
         self.server.result = 403, {"clerk_error": {"reason": "reverification-error"}, "error": "private"}
         with self.assertRaises(EachIDError) as error:
-            self.client.update_password(ID, revision=3, reason="recovery", password="fixture")
-        self.assert_request("PATCH", f"vault/{ID}/password",
-                            {"revision": 3, "reason": "recovery", "password": "fixture"})
+            self.client.remove_domain(ID, confirm_domain="example.org")
+        self.assert_request("DELETE", "domains/" + ID, {"confirmDomain": "example.org"})
         self.assertEqual(error.exception.status, 403)
         self.assertTrue(error.exception.reverification_required)
         self.assertNotIn("private", str(error.exception))
         self.assertNotIn("fixture", str(error.exception))
-        self.server.result = 200, {"status": "declined"}
-        self.client.review_password_change(ID, approve=False)
-        self.assert_request("POST", f"password-changes/{ID}/review", {"approve": False})
 
     def test_domains_and_hooks(self):
         self.client.add_domain("example.org")
@@ -203,6 +211,10 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(len(self.server.calls), 2)
 
     def test_cloud(self):
+        for task in ("signup", "signin"):
+            with self.assertRaisesRegex(NotImplementedError, "end-to-end"):
+                self.client.request_browser_task(ID, mode="cloud", task=task, idempotency_key=KEY)
+        self.assertFalse(self.server.calls)
         self.client.request_browser_task(ID, mode="cloud", task="benchmark", idempotency_key=KEY)
         self.assert_request("POST", "browser", {
             "mode": "cloud", "task": "benchmark", "identityId": ID, "idempotencyKey": KEY,

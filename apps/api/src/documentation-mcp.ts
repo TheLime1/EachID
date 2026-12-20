@@ -188,8 +188,14 @@ export function mcpRoutes(
     const scope = isTool(name) ? mcpTools[name].scope : null;
     const args = body?.params?.arguments;
     const setup = name === "list_identities" && args?.verifySetup === true;
-    const signup = name === "request_browser_task" && args?.mode === "cloud" && args?.task === "signup";
-    const requiredScopes: Scope[] = signInOnConnect || setup || signup
+    // Retired clients may still try to send plaintext. Reject before the
+    // telemetry wrapper or internal workspace router sees these calls.
+    if (name === "save_account" || name === "update_password")
+      return c.json({
+        jsonrpc: "2.0", id: body.id ?? null,
+        error: { code: ErrorCode.InvalidParams, message: "Use the end-to-end encrypted Vault on your own device." },
+      });
+    const requiredScopes: Scope[] = signInOnConnect || setup
       ? [...scopes]
       : name === "resolve_account_context" ? ["inboxes:read", "vault:save"]
       : scope ? [scope] : [];

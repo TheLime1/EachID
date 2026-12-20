@@ -1,6 +1,5 @@
 import {useCollectionLayout} from "../components/collections";
 import { CloudNav, CloudDashboard, BillingDashboard, UsageDashboard } from "../components/cloud-dashboard";
-import { PasswordReview } from "../components/password-review";
 import { ActivityHistory, RenameInbox } from "../components/history";
 import { Integrations } from "../components/integrations";
 import { AccountInventory } from "../components/inventory";
@@ -90,7 +89,6 @@ type WorkspaceSearch = {
   inbox?: string;
   domain?: string;
   task?: string;
-  passwordChange?: string;
   plan?: "cloud";
   create?: string;
   forwarding?: "setup";
@@ -139,8 +137,6 @@ export const Route = createFileRoute("/workspace")({
       /^[0-9a-f-]{36}$/i.test(s.task)
     )
       search.task = s.task;
-    if (s.view === "Vault" && typeof s.passwordChange === "string" && /^[0-9a-f-]{36}$/i.test(s.passwordChange))
-      search.passwordChange = s.passwordChange;
     return search;
   },
   component: Workspace,
@@ -296,7 +292,7 @@ function WorkspaceLayout() {
     }
   }
   const [shortcutMessage, setShortcutMessage] = useState<Message>();
-  const { view, inbox, domain, task, tab, forwarding, passwordChange } = Route.useSearch();
+  const { view, inbox, domain, task, tab, forwarding } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { user } = useUser();
   const prefix = useQuery({
@@ -385,7 +381,6 @@ function WorkspaceLayout() {
             }}
           />
         </header>
-        {passwordChange && <PasswordReview key={passwordChange} id={passwordChange} />}
         {task && <TaskReview key={task} id={task} />}
         {view === "Billing" ? <BillingDashboard/> : view === "Usage" ? <UsageDashboard/> : view === "Admin" ? (prefix.data?.owner ? <Admin money={tab==="Money"}/> : <main className="ws-panel">{prefix.isPending ? "Loading…" : "Access unavailable."}</main>) : view === "Vault" ? (
           <AccountInventory />

@@ -48,17 +48,33 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/messages/wait":"post",
     "/v1/messages/{id}": "delete get",
     "/v1/vault": "get post",
+    "/v1/vault/config": "get",
+    "/v1/vault/unlock": "post",
     "/v1/vault/reveal": "post",
     "/v1/vault/export": "post",
     "/v1/vault/{id}": "delete get",
     "/v1/vault/{id}/password": "patch",
-    "/v1/password-changes/{id}": "get",
-    "/v1/password-changes/{id}/review": "post",
   });
   for (const [, ref] of JSON.stringify(spec).matchAll(/"\$ref":"([^"]+)"/g)) {
     expect(ref).toStartWith("#/components/");
     expect(spec).toHaveProperty(ref.slice(2).split("/"));
   }
+});
+
+test("OpenAPI credential operations require encrypted envelopes", () => {
+  const { NewAccount, VaultLogin, VaultValue } = spec.components.schemas;
+  const patch = spec.paths["/v1/vault/{id}/password"].patch.requestBody.content["application/json"].schema;
+  for (const schema of [NewAccount, VaultLogin, VaultValue, patch]) {
+    expect(schema.additionalProperties).toBe(false);
+    expect(schema.required).toContain("sealed");
+    expect(schema.properties.sealed.$ref).toBe("#/components/schemas/SealedCredential");
+    for (const field of ["password", "username", "value"])
+      expect(schema.properties).not.toHaveProperty(field);
+  }
+  expect(spec.paths["/v1/vault/unlock"].post.requestBody.content["application/json"].schema)
+    .toMatchObject({ additionalProperties: false, required: ["keyId"] });
+  expect(spec.paths["/v1/vault/export"].post.responses[200].content["application/json"].schema)
+    .toEqual({ type: "array", items: { $ref: "#/components/schemas/VaultValue" } });
 });
 
 test("OpenAPI protects permanent inboxes and documents the signed webhook envelope", () => {

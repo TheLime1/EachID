@@ -30,7 +30,7 @@ test("the official A2A client discovers the card and receives a direct documenta
     ["How do I connect my existing account?", "name: eachid-accounts"],
     ["How do I verify a signup?", "get_verification_link"],
     ["Should Codex use Local or Cloud?", "Default to Local"],
-    ["How do I request a Cloud sign-in?", "private `url`"],
+    ["How do I request a Cloud sign-in?", "Cloud signups and sign-ins are unavailable"],
     ["Overview", "# EachID developer guide"],
     ["How do I create an agent with an inbox?", "POST /v1/agents"],
     ["What is the weather?", "Available EachID documentation topics"],

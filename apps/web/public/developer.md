@@ -129,7 +129,7 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 
 ### Agent permissions
 
-Review all five permissions together on first connection. Setup verification and Cloud signup require all five. Limited connections can still use individual tools. Mail access covers the entire workspace. Agents cannot retrieve stored passwords.
+Review the five permissions at first connection. The full setup check requires all five. Limited connections can still use individual tools. Mail access covers the entire workspace, including reset messages. Hosted MCP tools handle account metadata only in Vault. Keep passwords and your local Vault key private.
 
 | Permission | Tools |
 | --- | --- |
@@ -137,8 +137,8 @@ Review all five permissions together on first connection. Setup verification and
 | `inboxes:write` | `create_agent`, `update_agent`, `provision_inboxes`, `request_browser_task`, `cancel_browser_task` |
 | `domains:write` | `prepare_domain`, `verify_domain` |
 | `inboxes:read` and `vault:save` | `resolve_account_context` |
-| `vault:save` | `list_vault_accounts`, `check_account_mailboxes`, `get_account_status`, `record_account`, `save_account`, `request_password_change`, `get_password_change`, `update_password` |
-| `mail:read` | `list_messages`, `wait_for_email`, `search_messages`, `read_message`, `get_otp`, `get_verification_link`, `find_recovery_email` |
+| `vault:save` | `list_vault_accounts`, `check_account_mailboxes`, `get_account_status`, `record_account` |
+| `mail:read` | `list_messages`, `wait_for_email`, `search_messages`, `read_message`, `get_otp`, `get_verification_link` |
 
 ### Sign-in help
 
@@ -154,7 +154,7 @@ Keep authorization URLs, codes and tokens private.
 
 ## Local or Cloud
 
-EachID agents default to Local. Use your browser for existing sessions, private verification and parallel tasks. Say “use EachID Cloud” to run a task in a fresh browser. A requested Cloud signup queues immediately and saves the confirmed login in Vault. Cloud sign-ins and benchmarks need separate approval.
+Use your local browser for website signups, sign-ins and password changes. Enter credentials privately and save them in the Vault dashboard. Cloud supports the login benchmark only and requires separate approval.
 
 For signup, go straight to the registration form. Never search for, open or fetch the target site's terms of service or documentation. Handle required agreement controls on the form.
 
@@ -166,7 +166,7 @@ Choose a task and copy the prompt into your assistant.
 
 ```text Create | Register on the open site in your browser.
 Use EachID Accounts in my local browser to create an account on the open site.
-Use my EachID inbox, verify the email and save the new login in Vault.
+Use my EachID inbox and verify the email. Let me enter and save the password privately.
 ```
 ```text Resume | Continue in the tab where you started.
 Use EachID Accounts to finish my signup in this local tab.
@@ -181,46 +181,23 @@ Use EachID Accounts in my local browser to link my work calendar to the open app
 Let me review access and confirm which account the app connected.
 ```
 ```text Change password | Update a known password in your local browser.
-Use EachID Accounts to change my password for the account on the open site.
-Confirm the service and mailbox with me. Let me approve the Vault replacement.
-Update Vault only after the site accepts the new password. Keep all passwords private.
+Use EachID Accounts to help me find the password settings on the open site.
+Confirm the service and mailbox with me. Let me change my password and update Vault privately.
 ```
 ```text Recover login | Reset a forgotten password privately.
 Use EachID Accounts in my local browser to recover my login on the open site.
 Confirm the service and original mailbox before requesting a reset.
-Let me handle the reset email privately and approve any Vault replacement.
-```
-```text Cloud signup | Start a registration in a fresh Cloud browser.
-Use EachID Accounts to request an EachID Cloud signup.
-Use the website and inbox I specified. Start the signup without another approval.
-Track the same task ID and report whether verification and Vault storage succeeded.
-```
-```text Cloud sign-in | Propose a sign-in using a login already in Vault.
-Use EachID Accounts to request an EachID Cloud sign-in.
-Confirm the website and mailbox with me, then send me the private review link.
-After I approve, track that task and report the result. Keep credentials private.
+Let me handle the reset email and update Vault privately.
 ```
 
 ### Cloud requests
 
-Cloud includes **200 credits per month**. Only successful tasks use credits. A short sign-in can use fewer credits than a multi-step signup. Check [Cloud](https://eachid.dev/workspace?view=Cloud) for each task, [Usage](https://eachid.dev/workspace?view=Usage) for daily totals and [Billing](https://eachid.dev/workspace?view=Billing) for renewals.
+Call `request_browser_task` with the benchmark and inbox ID. Share the private approval link with the owner. Track the task with `get_browser_task`. Cloud includes **200 credits per month**. Only successful tasks use credits. Check [Cloud](https://eachid.dev/workspace?view=Cloud) for each task, [Usage](https://eachid.dev/workspace?view=Usage) for daily totals and [Billing](https://eachid.dev/workspace?view=Billing) for renewals.
 
-Call `request_browser_task` once for the requested site and inbox. Only share a private review link if the task is pending. Track queued tasks with `get_browser_task`. Confirm `credentialSaved` for signups. Check the website and Vault before retrying a failed submission.
-
-```json Sign-in JSON
+```json Benchmark JSON
 {
   "mode": "cloud",
-  "task": "signin",
-  "website": "https://example.com/login",
-  "identityId": "<mailbox UUID>",
-  "idempotencyKey": "<new request UUID>"
-}
-```
-```json Signup JSON
-{
-  "mode": "cloud",
-  "task": "signup",
-  "website": "https://example.com/signup",
+  "task": "benchmark",
   "identityId": "<mailbox UUID>",
   "idempotencyKey": "<new request UUID>"
 }
@@ -265,9 +242,9 @@ You can forward mail from two or more Outlook, Gmail or other addresses to the s
 
 **Agent workflow**
 
-Use `get_forwarding_setup` for setup and `resolve_account_context` for a website. Supply the hostname as `service`, the requested `action` and a known `loginEmail`. Use the original address on the website. Use the returned Forward inbox ID for mail. If several addresses match, ask which one to use and pass it as `loginEmail`. If multiple accounts still match, ask for the account label. Select the intended `accountId` for status, password changes and recovery.
+Use `get_forwarding_setup` for setup and `resolve_account_context` for a website. Supply the hostname as `service`, the requested `action` and a known `loginEmail`. Use the original address on the website. Use the returned Forward inbox ID for mail. If several addresses match, ask which one to use and pass it as `loginEmail`. If multiple accounts still match, ask for the account label. Select the intended `accountId` to check status.
 
-For an explicitly requested Cloud task, first use `resolve_account_context` locally. If the choice is unclear, ask the owner and resolve again. Pass the selected `accountId` to `request_browser_task` for sign-in, or the mapped `loginEmail` for signup. Only sign-in needs the private review link. Track a new signup immediately. Cloud signup supports one email-based login per original address and website. Use Local for another username on the same address or for private verification.
+Use your local browser for all Forward signups and sign-ins. Save passwords privately in the dashboard.
 
 Verify one account at a time. Pass the sender and submission time to `wait_for_email`. The optional `originalRecipient` filter excludes mail without that header. It is an untrusted hint. If several messages match, check the relevant headers and stop if uncertain. Leave reset challenges to the owner. Never store codes or verification links. Respect the website’s automation rules.
 
@@ -295,11 +272,21 @@ Verify the raw body with an SDK, deduplicate the event ID and respond with a 2xx
 
 ## Vault
 
-[Vault](https://eachid.dev/workspace?view=Vault) tracks one account per website on ordinary mailboxes. Forward supports multiple distinct logins per website. Use **Add account** for a password, passwordless or single sign-on login. Agents use `record_account` for registrations, `save_account` for logins and `get_account_status` to check one account.
+[Vault](https://eachid.dev/workspace?view=Vault) tracks one account per website on ordinary mailboxes. Forward supports several logins per website. Agents can use `record_account` for registration metadata and `get_account_status` to check an account. Use **Add account** in the dashboard to save a password.
+
+### Set up encryption
+
+1. Open Vault on a trusted device. Generate a local key and save it in a separate password manager. **Losing the key means losing access to your encrypted credentials.** Signing in again cannot recover the key.
+2. Verify your identity and follow the dashboard steps to complete setup.
+3. Use the same local key when unlocking Vault on another trusted device. Keep it out of chat, logs, API headers and source control.
+
+The dashboard and updated TypeScript SDK encrypt usernames and passwords together on your device. They also encrypt standalone secrets. Mailbox addresses, service names, account labels, forwarding addresses, timestamps and usernames entered as inventory metadata remain readable. Keep private values out of these fields. Use a trusted browser with trusted extensions.
 
 ### Vault API keys
 
-Only the signed-in dashboard can list, create or revoke keys. Open [API & Webhooks](https://eachid.dev/workspace?view=API), choose **New key** and save the key when it appears. Send it as an `Authorization: Bearer` token from your server. Keys list Vault metadata by default. Enable **Read passwords** for individual and filtered reads or **Save new logins** for `POST /v1/vault`. Keys cannot export, delete, change passwords or access other workspace features.
+Only the signed-in dashboard can list, create or revoke API keys. Open [API & Webhooks](https://eachid.dev/workspace?view=API), choose **New key** and save the API key when it appears. Send the API key as a bearer token. Keys list metadata by default. Grant read access for encrypted records or save access for new encrypted logins. Keys cannot export, delete, change passwords or access other workspace features.
+
+An API key authorizes requests. The separate local Vault key encrypts and decrypts credentials. Sharing that local key gives its holder the ability to decrypt any Vault ciphertext they obtain, including copies kept after API access is revoked.
 
 ### Find logins for QA
 
@@ -307,23 +294,37 @@ Ask your agent to run `list_vault_accounts` with a `service` or mailbox ID (`inb
 
 - `GET /v1/inventory?service=qa.example.com` includes passwordless accounts. Filter by `inbox`, account `id` or credential `vaultId`.
 - `GET /v1/vault?service=qa.example.com&page=1` lists saved login metadata. Add `inbox` to narrow by mailbox ID or email. The credential ID is `id`.
-- `GET /v1/vault/{id}` returns one login by credential ID.
-- `POST /v1/vault/reveal` returns usernames and passwords for a service, mailbox, or up to 100 `credentialIds` or `accountIds`. ID batches succeed or fail together.
+- `GET /v1/vault/{id}` returns one encrypted login or standalone secret.
+- `POST /v1/vault/reveal` returns encrypted logins for a service, mailbox, or up to 100 `credentialIds` or `accountIds`. ID batches succeed or fail together.
 
-For batch reads, use a key with password access or a recently verified administrator session. Keep passwords out of logs and chat.
+For batch reads, use an API key with read permission or a recently verified administrator session. Pass the local key to the TypeScript SDK on your trusted device. The following example assumes your application supplies `getToken` and a private local key reader.
 
-```python Python
-from eachid import EachID
-
-client = EachID(token=get_token)
-batch = client.reveal_accounts(service="qa.example.com", confirm_plaintext=True)
+```ts TypeScript
+const client = new EachID(getToken)
+await client.unlockVault(await readLocalVaultKey())
+const batch = await client.revealAccounts({
+  service: "qa.example.com",
+  confirmPlaintext: true,
+})
 ```
 
-For the next page, pass `nextCursor` as `after` with the same filters. Stop when it’s null.
+The SDK decrypts the batch locally. Keep the result out of logs and chat. For the next page, pass `nextCursor` as `after` with the same filters. Stop when it’s null.
+
+### Save and export credentials
+
+After unlocking, use `client.saveAccount` with a mailbox ID, service, password and username. For Forward, select an existing `accountId` or provide a distinct `accountLabel` and the original `loginEmail`. You may omit the username when it matches that explicit email. The address is visible as routing metadata. To export, confirm the download in the dashboard. The browser downloads encrypted records, decrypts them and creates an unencrypted CSV or TXT file. Protect the file and remove it after use.
 
 ### Password changes and recovery
 
-Use the website’s own recovery flow in your local browser. After the website accepts the change, update Vault. An agent must request your approval with `request_password_change` and use protected inputs for `update_password`.
+Use the website’s own recovery flow in your local browser. After the website accepts the change, use **Manage password** in Vault or call `client.updatePassword` with a recently verified administrator session. Refresh the login first to get its current revision. The SDK retains the username and encrypts the updated login locally.
+
+### Encrypted REST requests
+
+Prefer the updated TypeScript SDK. If you maintain a REST integration, use [the OpenAPI schemas](https://eachid.dev/openapi.json) and the SDK as the reference implementation.
+
+- `GET /v1/vault/config` returns the workspace ID and key identifier. `keyId` is null before setup. `POST /v1/vault/unlock` registers or confirms the identifier with recent administrator verification. Send only the identifier, a lowercase SHA-256 hex digest of the raw 32-byte key.
+- `POST /v1/vault` takes a client-generated UUID, mailbox ID, service and `sealed` envelope. `PATCH /v1/vault/{id}/password` takes the current `revision`, `reason` and a replacement `sealed` envelope encrypted for the next revision. Never send plaintext passwords or the local Vault key.
+- `POST /v1/vault/export` takes `format` and `confirmPlaintext: true`. Deleting a Vault entry also requires a recently verified administrator session. Both export and batch reveal return ciphertext. Confirmation authorizes the client to produce plaintext locally.
 
 ## REST API
 
@@ -340,11 +341,14 @@ const inboxes = await client.listIdentities()
 
 ### Python
 
+Use Python for inboxes and Vault metadata. The updated Python SDK blocks plaintext credential operations before making a request. Upgrade older installations and move credential access to the dashboard or the updated TypeScript SDK.
+
 ```python Python
 from eachid import EachID
 
 client = EachID(token=get_token)
 inboxes = client.list_identities()
+entries = client.list_vault(service="qa.example.com")
 ```
 
 ### Independent OAuth profiles

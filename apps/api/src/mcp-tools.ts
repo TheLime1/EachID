@@ -45,15 +45,7 @@ function taskProgress({ status, phase, retries, timings, credits, pendingCredits
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
   creditsExhausted,
-  "This mailbox already has a saved login",
   "Select a Forward account by accountId",
-  "Select an accountId locally with resolve_account_context before Cloud sign-in",
-  "Select a mapped loginEmail with resolve_account_context before Cloud signup",
-  "Check the forwarding address for this account",
-  "Select an active Vault account for this website and mailbox",
-  "An existing account cannot be used for signup",
-  "This login is already registered. Use Local for a separate website username.",
-  "Only Forward website tasks accept a selection",
   "Choose a different Forward account label",
   "Original email and account label require Forward",
   "This Forward login is already saved",
@@ -68,17 +60,11 @@ const publicErrors = new Set([
   "Cloud subscription required",
   "Choose an active domain",
   "Supply one name or address per inbox",
-  "Use an HTTPS website without credentials, query or fragment",
-  "Use your local agent for this site",
   "Invalid inbox filters",
   "Identity not found",
   "This mailbox already has an account for this service",
   "This account is already in Vault",
   "Invalid service name or website",
-  "No matching Vault login",
-  "Password request unavailable",
-  "Check password request status before continuing",
-  "A sign-in is running. Wait for it to finish or cancel it first.",
   "Choose a verified domain in your workspace",
   "This GitHub prefix is already reserved",
   "Use your assigned GitHub prefix on eachid.email",
@@ -296,32 +282,6 @@ export async function callWorkspaceTool(
               hasPassword: row.hasPassword,
             }
           : { tracked: false };
-      }
-      case "save_account": {
-        const args = parse(mcpTools[name].schema, input);
-        const { id, identityId, label, accountId } = await request<{
-          accountId: string;
-          id: string;
-          identityId: string;
-          label: string;
-        }>("vault", "POST", args);
-        return {
-          id,
-          identityId,
-          service: label,
-          ...(args.loginEmail || args.accountLabel || args.accountId ? { accountId } : {}),
-        };
-      }
-      case "request_password_change":
-        return request("password-changes", "POST", parse(mcpTools[name].schema, input));
-      case "get_password_change":
-      case "find_recovery_email": {
-        const { id } = parse(mcpTools[name].schema, input);
-        return request("password-changes/" + id + (name === "find_recovery_email" ? "/mail" : ""));
-      }
-      case "update_password": {
-        const { id, password } = parse(mcpTools[name].schema, input);
-        return request("password-changes/" + id, "PATCH", { password });
       }
       case "list_identities": {
         const { q, page, verifySetup } = parse(mcpTools[name].schema, input);

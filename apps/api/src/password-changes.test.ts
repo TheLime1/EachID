@@ -6,13 +6,19 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { createApp } from "./app";
 import { importVaultKey } from "./crypto";
+import { sealedLogin, unlockTestVault } from "./vault-test-helpers";
+import {
+  encryptedReplacement,
+  generateVaultSecret,
+  importVaultSecret,
+  openCredential,
+} from "../../../packages/sdk/vault";
 import * as schema from "./schema";
 
 const url = process.env.TEST_DATABASE_URL;
-const { workspaces, identities, vaultEntries, passwordChanges, browserJobs } =
-  schema;
-describe.skipIf(!url)("Owner-approved password lifecycle", () => {
-  test("one write per revision, client isolation and private reset delivery hints", async () => {
+const { workspaces, identities, vaultEntries, passwordChanges, browserJobs } = schema;
+describe.skipIf(!url)("Client-encrypted password lifecycle", () => {
+  test("only a verified owner can pin a key and replace one encrypted revision at a time", async () => {
     const pool = postgres(url!, { max: 3 });
     const db = drizzle(pool, { schema });
     const uuid = () => crypto.randomUUID();
@@ -67,10 +73,7 @@ describe.skipIf(!url)("Owner-approved password lifecycle", () => {
             userId: owner,
             clientId: token,
             id: "grant",
-            scopes:
-              token === "limited"
-                ? ["vault:save"]
-                : ["vault:save", "mail:read"],
+            scopes: ["vault:save", "mail:read"],
           }),
         },
       });
@@ -89,7 +92,7 @@ describe.skipIf(!url)("Owner-approved password lifecycle", () => {
           },
           body: data && JSON.stringify(data),
         });
-      const call = (name: string, args: object, token = "client") =>
+      const call = (name: string, args: object) =>
         rest(
           "/mcp",
           "POST",
@@ -99,115 +102,80 @@ describe.skipIf(!url)("Owner-approved password lifecycle", () => {
             method: "tools/call",
             params: { name, arguments: args },
           },
-          token,
+          "client",
         );
-      const tool = async (
-        name: string,
-        args: object,
-        client = "client",
-        fails = false,
-      ) => {
-        const response = await call(name, args, client);
-        expect(response.status).toBe(200);
-        const result = (await response.json()).result;
-        expect(!!result.isError).toBe(fails);
-        const output = result.content[0].text;
-        expect(output).not.toMatch(
-          /test-secret|private-login|reset-token|987654/,
-        );
-        return fails ? output : JSON.parse(output);
-      };
+      const base = "/v1/vault";
+      const config = async () => (await rest(base + "/config")).json();
+      expect(await config()).toEqual({ workspaceId, keyId: null });
+      const secretKey = generateVaultSecret();
+      const { keyId } = await importVaultSecret(secretKey);
+      const unlock = (keyId: string, token = "owner") =>
+        rest(base + "/unlock", "POST", { keyId }, token);
+      expect((await unlock(keyId, "stale")).status).toBe(403);
+      expect((await config()).keyId).toBeNull();
+      const local = await unlockTestVault(rest, secretKey);
+      expect((await unlock(keyId)).ok).toBe(true);
+      const wrong = await importVaultSecret(generateVaultSecret());
+      expect((await unlock(wrong.keyId)).status).toBe(409);
+      expect(await config()).toEqual({ workspaceId, keyId });
       const input = {
         identityId: inbox,
         service,
         username: "private-login",
         password: "test-secret-old",
       };
-      const saved = await (await rest("/v1/vault", "POST", input)).json();
+      expect((await rest(base, "POST", input)).status).toBe(400);
+      const sealed = await sealedLogin(local, input);
+      for (const invalid of [
+        { ...sealed, username: input.username },
+        { ...sealed, password: input.password },
+        { ...sealed, sealed: { ...sealed.sealed, version: 1 } },
+        { ...sealed, sealed: { ...sealed.sealed, iv: "" } },
+        { ...sealed, sealed: { ...sealed.sealed, ciphertext: "" } },
+      ]) {
+        expect((await rest(base, "POST", invalid)).status).toBe(400);
+      }
+      const foreign = await sealedLogin({ ...wrong, workspaceId }, input);
+      expect((await rest(base, "POST", foreign)).status).toBe(409);
+      const saved = await (await rest(base, "POST", sealed)).json();
       expect(saved.revision).toBe(1);
       const vault = "/v1/vault/" + saved.id;
+      expect((await rest(vault, "DELETE", undefined, "stale")).status).toBe(403);
       const request = {
         identityId: inbox,
         service,
         reason: "recovery",
         idempotencyKey: uuid(),
       };
-      const proposal = await tool("request_password_change", request);
-      expect(proposal).toMatchObject({
-        status: "pending",
-        service,
-        identityId: inbox,
-      });
-      expect(proposal.clientId).toBeUndefined();
-      expect(proposal.mailbox).toBeUndefined();
-      expect(await tool("request_password_change", request)).toEqual(proposal);
-      await tool(
-        "request_password_change",
-        { ...request, reason: "change" },
-        "client",
-        true,
-      );
-      const id = proposal.id;
-      const path = "/v1/password-changes/" + id;
-      const approve = { approve: true };
-      const entry = { id, password: "test-secret-next" };
-      expect((await rest(path, "GET", undefined, "other")).status).toBe(404);
-      expect(
-        (await rest(path + "/review", "POST", approve, "stale")).status,
-      ).toBe(403);
-      expect(
-        (await rest(path, "PATCH", { password: entry.password })).status,
-      ).toBe(404);
-      await tool("update_password", entry, "client", true);
-      await tool("find_recovery_email", { id }, "client", true);
-      const review = await (
-        await rest(path + "/review", "POST", approve)
-      ).json();
-      expect(review).toMatchObject({
-        clientId: "client",
-        mailbox: email,
-        status: "approved",
-      });
-      expect((await rest(path + "/review", "POST", approve)).status).toBe(409);
-      await tool("get_password_change", { id }, "different", true);
-      await tool("update_password", entry, "different", true);
-      expect(
-        (await call("find_recovery_email", { id }, "limited")).status,
-      ).toBe(403);
-      const deliver = (key: string, sender: string, date: Date) =>
-        rest(
-          "/internal/email",
-          "POST",
-          {
-            recipient: email,
-            deliveryId: key.repeat(64),
-            subject: "Reset password 987654",
-            receivedAt: date.toISOString(),
-            text: "reset-token",
-            sender,
-            truncated: false,
-          },
-          secret,
-        );
-      await deliver("a", "sender@example.test", new Date(Date.now() - 60_000));
-      await deliver("b", "sender@example.test.invalid", new Date());
-      expect((await tool("find_recovery_email", { id })).status).toBe(
-        "waiting",
-      );
-      expect(
-        (await deliver("c", "sender@mail.example.test", new Date())).status,
-      ).toBe(201);
-      expect(await tool("find_recovery_email", { id })).toEqual({
-        status: "candidate",
-        inboxUrl: proposal.inboxUrl,
-      });
-      await deliver("d", "sender@example.test", new Date());
-      expect((await tool("find_recovery_email", { id })).status).toBe(
-        "ambiguous",
-      );
-      expect(
-        (await (await rest("/v1/messages?page=1&unread=true")).json()).total,
-      ).toBe(4);
+      for (const [name, args] of [
+        ["request_password_change", request],
+        ["update_password", { id: uuid(), password: "test-secret-next" }],
+        ["get_password_change", { id: uuid() }],
+        ["find_recovery_email", { id: uuid() }],
+      ] as const) {
+        const error = await (await call(name, args)).json();
+        expect(error.error.code).toBe(-32602);
+        expect(JSON.stringify(error)).not.toMatch(/test-secret|private-login/);
+      }
+      expect(await db.select().from(passwordChanges)
+        .where(eq(passwordChanges.workspaceId, workspaceId))).toHaveLength(0);
+      const fetchEncrypted = async () => {
+        const encrypted = await (await rest(vault)).json();
+        expect(JSON.stringify(encrypted)).not.toMatch(/test-secret|private-login/);
+        return encrypted;
+      };
+      const read = async () => openCredential(local, await fetchEncrypted());
+      const replacement = async (
+        revision: number, password: string, reason: "recovery" | "change",
+      ) => encryptedReplacement(local, await fetchEncrypted(), { revision, password, reason });
+      const replace = (body: object, token = "owner") =>
+        rest(vault + "/password", "PATCH", body, token);
+      const first = await replacement(1, "test-secret-next", "recovery");
+      expect((await replace({ ...first, password: input.password })).status).toBe(400);
+      expect((await replace(first, "stale")).status).toBe(403);
+      expect((await replace(first, "other")).status).toBe(404);
+      expect((await replace({ ...first, sealed: foreign.sealed })).status).toBe(409);
+      expect(await read()).toEqual({ username: input.username, password: input.password });
       const [job] = await db
         .insert(browserJobs)
         .values({
@@ -224,78 +192,27 @@ describe.skipIf(!url)("Owner-approved password lifecycle", () => {
           meter: { version: "fixture", sessions: [], calls: [] },
         })
         .returning();
-      await tool("update_password", entry, "client", true);
+      expect((await replace(first)).status).toBe(409);
       await db
         .update(browserJobs)
         .set({ status: "queued" })
         .where(eq(browserJobs.id, job.id));
-      const raced = await Promise.all([
-        call("update_password", entry),
-        call("update_password", entry),
-      ]);
-      const outcomes = await Promise.all(
-        raced.map(async (res) => !!(await res.json()).result.isError),
-      );
-      expect(outcomes.sort()).toEqual([false, true]);
-      expect((await tool("get_password_change", { id })).status).toBe(
-        "completed",
-      );
+      const raced = await Promise.all([replace(first), replace(first)]);
+      expect(raced.map((r) => r.status).sort()).toEqual([200, 409]);
       expect(
         (
           await db.select().from(browserJobs).where(eq(browserJobs.id, job.id))
         )[0].status,
       ).toBe("cancelled");
-      expect(await (await rest(vault)).json()).toMatchObject({
-        username: input.username,
-        password: entry.password,
-      });
-      await tool("update_password", entry, "client", true);
-      const propose = () =>
-        tool("request_password_change", {
-          ...request,
-          reason: "change",
-          idempotencyKey: uuid(),
-        });
-      const next = await propose();
-      const approveNext = "/v1/password-changes/" + next.id + "/review";
-      expect((await rest(approveNext, "POST", approve)).status).toBe(200);
-      expect((await rest(approveNext, "POST", { approve: false })).status).toBe(
-        200,
-      );
-      await tool("update_password", { ...entry, id: next.id }, "client", true);
-      const expired = await propose();
-      await db
-        .update(passwordChanges)
-        .set({ expiresAt: new Date(0) })
-        .where(eq(passwordChanges.id, expired.id));
-      expect(
-        (await tool("get_password_change", { id: expired.id })).status,
-      ).toBe("expired");
-      const old = await propose();
-      await rest("/v1/password-changes/" + old.id + "/review", "POST", approve);
-      const body = {
-        revision: 2,
-        reason: "change",
-        password: "test-secret-direct",
-      };
-      const replace = (token: string) =>
-        rest(vault + "/password", "PATCH", body, token);
-      expect((await replace("stale")).status).toBe(403);
-      expect((await replace("other")).status).toBe(404);
-      expect(await (await replace("owner")).json()).toEqual({
+      expect(await read()).toEqual({ username: input.username, password: "test-secret-next" });
+      const second = await replacement(2, "test-secret-direct", "change");
+      expect(await (await replace(second)).json()).toEqual({
         id: saved.id,
         identityId: inbox,
         revision: 3,
       });
-      expect((await replace("owner")).status).toBe(409);
-      expect((await tool("get_password_change", { id: old.id })).status).toBe(
-        "superseded",
-      );
-      await tool("update_password", { ...entry, id: old.id }, "client", true);
-      expect(await (await rest(vault)).json()).toMatchObject({
-        username: input.username,
-        password: body.password,
-      });
+      expect((await replace(second)).status).toBe(409);
+      expect(await read()).toEqual({ username: input.username, password: "test-secret-direct" });
       expect(
         JSON.stringify(await (await rest("/v1/history")).json()),
       ).not.toContain("test-secret");

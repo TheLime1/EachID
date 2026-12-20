@@ -268,7 +268,7 @@ export function CloudDashboard() {
         >
           <RefreshCw size={14} /> Refresh
         </button>
-        <p>Review tasks from your agent. One browser runs at a time.</p>
+        <p>Review benchmark requests from your agent. One browser runs at a time.</p>
       </div>
       <div className="bm-stats">
         <div>
@@ -310,7 +310,7 @@ export function CloudDashboard() {
             {status === "all" ? (
               <>
                 <p>
-                  Ask your agent to run a Cloud signup, sign-in or benchmark.
+                  Ask your agent to run the Cloud login benchmark.
                   Review its request here before a browser starts.
                 </p>
                 <a className="ws-link" href="/docs#local-or-cloud">
@@ -332,11 +332,7 @@ export function CloudDashboard() {
               </div>
               <div>
                 <span className="cloud-status">{statusLabel[job.status]}</span>
-                <small>
-                  {job.credentialSaved
-                    ? "Login saved"
-                    : (job.reason ?? dateTime(job.createdAt))}
-                </small>
+                <small>{job.reason ?? dateTime(job.createdAt)}</small>
               </div>
               <div className="cloud-credits">
                 {job.startedAt ? creditLabel(job.credits) : "—"}
@@ -370,8 +366,8 @@ export function CloudDashboard() {
         )}
       </section>
       <p className="bm-note">
-        Tasks stop if a site needs your input. Check the result before
-        requesting another run.
+        Cloud runs the login benchmark only. Use your local browser for
+        website signups and sign-ins.
       </p>
     </main>
   );
@@ -452,7 +448,7 @@ export function BillingDashboard() {
               <div className="billing-price">
                 <strong>$9</strong> / month
               </div>
-              <p>EachID Cloud includes {monthlyCloudCredits} credits per UTC calendar month.</p>
+              <p>EachID Cloud includes {monthlyCloudCredits} credits per UTC calendar month for the login benchmark only.</p>
               {data.plan === "unlinked" ? (
                 <p>
                   Use your verified EachID email at checkout. Check your

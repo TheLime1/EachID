@@ -325,7 +325,9 @@ export default {
     // Append a separate policy so upstream script and resource rules stay intact.
     if (!markdown && (page || /^\/(?:workspace|benchmark\/run)(?:\/|$)/.test(path) ||
         headers.get("Content-Type")?.startsWith("text/html"))) {
-      headers.append("Content-Security-Policy", "frame-ancestors 'none'");
+      headers.append("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
+      headers.set("Referrer-Policy", "no-referrer");
+      headers.set("X-Content-Type-Options", "nosniff");
       headers.set("X-Frame-Options", "DENY");
     }
     if ((/^\/benchmark\/?$/.test(path) && url.searchParams.has("id")) || /^\/(?:workspace|benchmark\/run)(?:\/|$)/.test(path)) {

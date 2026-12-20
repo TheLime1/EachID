@@ -7,7 +7,7 @@ import os
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, Literal
+from typing import Any, Literal, NoReturn
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -24,6 +24,10 @@ class _Unset:
 
 
 _UNSET = _Unset()
+_VAULT_CLIENT_REQUIRED = (
+    "Vault credentials require end-to-end encryption. Use the EachID dashboard "
+    "or the updated TypeScript SDK with your local Vault key."
+)
 
 
 class EachIDError(Exception):
@@ -243,50 +247,45 @@ class EachID:
     def list_vault(self, *, service: str | None = None, inbox: str | None = None,
                    account_id: str | None = None, credential_id: str | None = None, page: int = 1,
                    size: int = 25, q: str | None = None, standalone: bool = False) -> Record:
+        """List Vault metadata. Keep credentials and Vault key material out of filters."""
         return self._request("vault", service=service, page=page, size=size, q=q,
                              inbox=inbox, accountId=account_id, id=credential_id,
                              standalone=1 if standalone else None)
 
+    # Keep the legacy signatures so callers receive a migration message even
+    # against an older API. Never serialize credentials or request a token here.
     def save_account(self, identity_id: str, service: str, *, password: str,
                      username: str | None = None, status: InventoryStatus | None = None,
                      login_email: str | None = None, account_label: str | None = None,
-                     account_id: str | None = None) -> Record:
-        return self._request("vault", "POST", _fields(identityId=_uuid(identity_id), service=service,
-                                                       username=username, password=password, status=status,
-                                                       loginEmail=login_email, accountLabel=account_label,
-                                                       accountId=_uuid(account_id) if account_id else None))
+                     account_id: str | None = None) -> NoReturn:
+        """Retired. Save credentials in the dashboard or encrypted TypeScript SDK."""
+        raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def reveal_accounts(
         self, *, confirm_plaintext: Literal[True], service: str | None = None,
         inbox: str | None = None, credential_ids: Sequence[str] | None = None,
         account_ids: Sequence[str] | None = None, size: int | None = None,
         after: str | None = None,
-    ) -> Record:
-        """Requires a recently verified admin session. Keep returned credentials in memory."""
-        if confirm_plaintext is not True or not (service or inbox or credential_ids or account_ids):
-            raise ValueError("Select Vault logins and confirm plaintext access.")
-        return self._request("vault/reveal", "POST", _fields(
-            confirmPlaintext=True, service=service, inbox=inbox, size=size, after=after,
-            credentialIds=None if credential_ids is None else [_uuid(v) for v in credential_ids],
-            accountIds=None if account_ids is None else [_uuid(v) for v in account_ids],
-        ))
+    ) -> NoReturn:
+        """Retired. Decrypt credentials in the dashboard or encrypted TypeScript SDK."""
+        raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
-    def reveal_account(self, entry_id: str) -> Record:
-        """Return a decrypted login. Never log the result."""
-        return self._request("vault/" + _uuid(entry_id))
+    def reveal_account(self, entry_id: str) -> NoReturn:
+        """Retired. Decrypt a login in the dashboard or encrypted TypeScript SDK."""
+        raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def update_password(self, entry_id: str, *, revision: int, password: str,
-                        reason: Literal["change", "recovery"]) -> Record:
-        """Update Vault only after the external site has accepted the new password."""
-        return self._request(f"vault/{_uuid(entry_id)}/password", "PATCH",
-                             {"revision": revision, "password": password, "reason": reason})
+                        reason: Literal["change", "recovery"]) -> NoReturn:
+        """Retired. Update a login in the dashboard or encrypted TypeScript SDK."""
+        raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
-    def password_change(self, request_id: str) -> Record:
-        return self._request("password-changes/" + _uuid(request_id))
+    def password_change(self, request_id: str) -> NoReturn:
+        """Retired. Password changes now run on a trusted client."""
+        raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
-    def review_password_change(self, request_id: str, *, approve: bool) -> Record:
-        """Record the workspace owner's decision on an MCP password change request."""
-        return self._request(f"password-changes/{_uuid(request_id)}/review", "POST", {"approve": approve})
+    def review_password_change(self, request_id: str, *, approve: bool) -> NoReturn:
+        """Retired. Hosted agents cannot request password replacement."""
+        raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def delete_account(self, entry_id: str) -> None:
         """Remove only the saved Vault login."""
@@ -344,7 +343,11 @@ class EachID:
                              mode: Literal["local", "cloud"], idempotency_key: str,
                              website: str | None = None, account_id: str | None = None,
                              login_email: str | None = None) -> Record:
-        """Request a proposal. The workspace owner reviews Cloud tasks in the dashboard."""
+        """Request a browser task. Cloud supports the benchmark only."""
+        if mode == "cloud" and task != "benchmark":
+            raise NotImplementedError(
+                "Cloud cannot use end-to-end encrypted credentials. Sign up or sign in locally."
+            )
         return self._request("browser", "POST", _fields(
             task=task, mode=mode, identityId=_uuid(identity_id), website=website,
             accountId=_uuid(account_id) if account_id is not None else None, loginEmail=login_email,

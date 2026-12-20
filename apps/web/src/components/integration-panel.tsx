@@ -31,7 +31,7 @@ const panels = {
     empty: "No API keys yet",
     action: "New key",
     submit: "Create key",
-    summary: "Give a script access to saved logins with an expiring key.",
+    summary: "API keys authorize requests. Only a trusted device with the separate Vault key can decrypt logins.",
     guide: "Key permissions",
     anchor: "vault-api-keys",
     secret: "API key",

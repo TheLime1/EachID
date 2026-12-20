@@ -12,7 +12,11 @@ import { vaultRoutes } from "./vault";
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 type Management = AppEnv & {
-  Bindings: { session: { recentlyVerified?: boolean }; dashboard?: boolean; mcp?: boolean };
+  Bindings: {
+    session: { recentlyVerified?: boolean };
+    dashboard?: boolean;
+    mcp?: boolean;
+  };
 };
 const definition = z.strictObject({
   name: z.string().trim().min(1).max(60),
@@ -105,11 +109,7 @@ export function vaultKeyManagement(db: Database) {
 }
 
 // Isolated router. A key never acquires a user session or enters the workspace router.
-export function vaultKeyAccess(
-  db: Database,
-  kek: CryptoKey,
-  onError: ErrorHandler,
-) {
+export function vaultKeyAccess(db: Database, onError: ErrorHandler) {
   const api = new Hono<AppEnv & { Bindings: { vaultReveal?: boolean } }>();
   api.onError(onError);
   api.use("*", async (c, next) => {
@@ -129,7 +129,8 @@ export function vaultKeyAccess(
       );
     if (!key) return c.json({ error: "Invalid Vault key" }, 401);
     const { method, path } = c.req;
-    const list = method === "GET" && path === "/v1/vault";
+    const list =
+      method === "GET" && (path === "/v1/vault" || path === "/v1/vault/config");
     const read =
       (method === "GET" && /^\/v1\/vault\/[a-f0-9-]{36}$/i.test(path)) ||
       (method === "POST" && path === "/v1/vault/reveal");
@@ -159,6 +160,6 @@ export function vaultKeyAccess(
       list ? "list_vault" : undefined,
     ).catch(() => console.error("Vault activity recording failed"));
   });
-  api.route("/v1/vault", vaultRoutes(db, kek));
+  api.route("/v1/vault", vaultRoutes(db));
   return api;
 }

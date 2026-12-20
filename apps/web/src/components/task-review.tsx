@@ -262,16 +262,13 @@ export function TaskReview({ id }: { id: string }) {
             j.startedAt &&
             " · " + seconds(Date.parse(j.endedAt) - Date.parse(j.startedAt))}
         </p>
-        {j.mode === "cloud" && j.task === "signup" && !active && (
+        {j.task !== "benchmark" && (
           <p role="status">
-            {j.credentialSaved === true
-              ? "Login saved to Vault."
-              : j.credentialSaved === false
-                ? "No login was saved. Check the site before trying again. Use Local for recovery if the account already exists."
-                : "This older task has no save record. Check Vault before signing in."}
+            Website signups and sign-ins now require your local browser.
+            Check the site before trying again. Save credentials privately in Vault.
           </p>
         )}
-        {j.mode === "cloud" && j.status === "pending" && (
+        {j.mode === "cloud" && j.task === "benchmark" && j.status === "pending" && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -287,25 +284,12 @@ export function TaskReview({ id }: { id: string }) {
             }}
           >
             <p>
-              EachID enters your{" "}
-              {j.task === "signin"
-                ? "saved Vault username and password"
-                : j.task === "signup"
-                  ? "email and a generated password"
-                  : "email and a disposable password"}{" "}
-              in a temporary Cloud browser. The model receives only the
-              current step and available actions.
+              EachID uses your email and a disposable test password in a
+              temporary Cloud browser. The benchmark has no Vault access.
             </p>
-            {j.task !== "benchmark" && (
-              <p>
-                Cloud automatically accepts the site’s required terms of service,
-                privacy policy and license agreements, including updates.
-              </p>
-            )}
             <p>
-              {j.task === "benchmark"
-                ? "EachID reads this benchmark’s verification email, marks it read and enters the code automatically."
-                : "Cloud won’t read your mail. If the site requires verification or another private step, the task fails and the browser closes. Use Local for sites that need your input."}
+              EachID reads this benchmark’s verification email, marks it read
+              and enters the code automatically.
             </p>
             <p>
               Only successful Cloud tasks use credits. Failed and cancelled tasks cost no credits.
@@ -313,14 +297,8 @@ export function TaskReview({ id }: { id: string }) {
               <a className="bm-link" href="/workspace?view=Usage">View usage</a>
             </p>
             <label>
-              <input type="checkbox" required /> I authorize this site and
-              account, credit use, and{" "}
-              {j.task === "benchmark"
-                ? "a disposable test password"
-                : j.task === "signup"
-                  ? "saving the confirmed login to Vault before marking this signup complete"
-                  : "using the matching Vault login"}
-              .
+              <input type="checkbox" required /> I authorize this benchmark,
+              credit use and a disposable test password.
             </label>
             <button className="bm-btn primary" disabled={busy}>
               Approve and run
@@ -328,7 +306,7 @@ export function TaskReview({ id }: { id: string }) {
           </form>
         )}
         <div className="bm-actions">
-          {j.mode === "local" && active && (
+          {j.mode === "local" && j.task === "benchmark" && active && (
             <a
               className="bm-btn primary"
               href={"/benchmark?id=" + j.id}

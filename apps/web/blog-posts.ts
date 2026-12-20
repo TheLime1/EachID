@@ -446,7 +446,7 @@ export const posts: Post[] = [
       {
         heading: "What you approve at sign-in",
         paragraphs: [
-          "The same grant lets Codex list inboxes, create a mailbox, verify its domain, read a signup message and save a login. Mail access covers the whole workspace even if your prompt names only one inbox. If you prefer a narrower grant, the tools outside it will still require consent.",
+          "The same grant lets Codex list inboxes, create a mailbox, verify its domain, read a signup message and record account metadata. Save the login privately in Vault. Mail access covers the whole workspace even if your prompt names only one inbox. If you prefer a narrower grant, the tools outside it will still require consent.",
         ],
         table: [
           ["Task", "Tool example", "Permission"],
@@ -455,7 +455,7 @@ export const posts: Post[] = [
           ["Search incoming mail", "search_messages", "mail:read"],
           ["Create an inbox", "create_agent", "inboxes:write"],
           ["Verify a domain", "verify_domain", "domains:write"],
-          ["Save a new login", "save_account", "vault:save"],
+          ["Record account metadata", "record_account", "vault:save"],
         ],
       },
       {

@@ -100,7 +100,7 @@ export function VaultKeys() {
             <small>Every key can list saved logins without passwords.</small>
             <label>
               <input name="reveal" type="checkbox" defaultChecked={draft?.has("reveal")} />
-              Read passwords individually or in batches
+              Read encrypted logins individually or in batches
             </label>
             <label>
               <input name="save" type="checkbox" defaultChecked={draft?.has("save")} />
@@ -120,7 +120,7 @@ export function VaultKeys() {
                 <code>••••{key.suffix}</code>
               </h3>
               <p>
-                List logins{key.reveal && " · Read passwords"}
+                List logins{key.reveal && " · Read encrypted logins"}
                 {key.save && " · Save new logins"}
               </p>
             </div>

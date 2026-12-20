@@ -212,7 +212,7 @@ export function createApp({
     c.json(await exercise(db, kek, idParam(c.req.param("id")),
       c.req.header("Authorization"), await readJson(c.req.raw, z.unknown()))),
   );
-  const keyApi = vaultKeyAccess(db, kek, handleError);
+  const keyApi = vaultKeyAccess(db, handleError);
   // The dashboard Worker authenticates separately from the personal Clerk session.
   // An API client with a session alone cannot enter the management router.
   app.all("/workspace/keys/*", async (c) => {
@@ -659,7 +659,7 @@ export function createApp({
       : c.json({ accepted: true }, status);
   });
 
-  workspaceApi.route("/v1", passwordRoutes(db, kek, frontendOrigin ?? origins[0]));
-  workspaceApi.route("/v1/vault",vaultRoutes(db,kek));
+  workspaceApi.route("/v1", passwordRoutes(db));
+  workspaceApi.route("/v1/vault",vaultRoutes(db));
   return app;
 }

@@ -5,7 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "eachid"
 version = "0.1.0"
-description = "Python client for EachID inboxes, domains, Vault, history, webhooks and browser tasks"
+description = "Python client for EachID inboxes, domains, Vault metadata, history, webhooks and browser tasks"
+readme = "README.md"
 requires-python = ">=3.10"
 
 [project.urls]

@@ -33,6 +33,6 @@ export function forwardingPrompt(provider: ForwardingProvider, destination?: str
     "Confirm the source account and destination with me before enabling forwarding. Let me handle sign-in, security checks and provider consent privately. Preserve existing rules, avoid duplicate forwarding and stop on conflicts or paid upgrades. Keep passwords, codes and signed URLs out of chat and logs.",
     steps[provider],
     "If verification is required, use only the fresh confirmation for this request in the assigned EachID inbox. Check the official provider origin before opening any link. Hand off privately if uncertain.",
-    "Check that forwarding is active at the provider. Save site logins only when authorized in Vault. Report any pending steps and how to turn forwarding off.",
+    "Check that forwarding is active at the provider. Let me save any site logins privately in Vault. Report any pending steps and how to turn forwarding off.",
   ].filter(Boolean).join("\n\n");
 }

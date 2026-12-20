@@ -129,7 +129,8 @@ test("one copy action connects agents to the same server advertised by the skill
   const downloaded = await request.get(new URL(download!).pathname);
   expect(await downloaded.text()).toBe(skill);
   expect(prompt).toContain("list_identities with page 1 and verifySetup=true");
-  expect(prompt).toContain("Start requested Cloud signups immediately");
+  expect(prompt).toContain("Never request my local Vault key");
+  expect(prompt).toContain("Only use EachID Cloud for an explicitly requested login benchmark");
   expect(prompt).toContain("Preserve local edits");
   expect(prompt).not.toMatch(/skill_versions|versions\.json|sha-?256/i);
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -262,7 +263,8 @@ test("public pages link to readable content and the workspace opts out of indexi
   expect(guide).not.toMatch(/\$[0-9]|provider costs|remember=true|view=Inventory/i);
   expect(guide.split("```").length%2).toBe(1);
   expect(full).toContain("contact@eachid.dev");
-  expect(full).toContain("request_password_change");
+  expect(full).toContain("client.unlockVault");
+  expect(full).not.toMatch(/request_password_change|client\.reveal_accounts/);
   for (const name of ["pricing","benchmark","index","terms","privacy"]) {
     const md = await (await request.get("/" + name + ".md")).text();
     expect(md, name).not.toMatch(/\]\(https?:\/\/[^)]+\)[A-Za-z]|\[object Object\]|�|<script|\]\(\//);

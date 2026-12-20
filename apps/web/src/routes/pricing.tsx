@@ -53,14 +53,14 @@ const offerings = [
     Icon: Globe2,
     status: "$9",
     description:
-      "Run signups and sign-ins in the cloud, even when your computer is off.",
+      "Run the login benchmark in Cloud. Use your own browser for external signups and sign-ins.",
     features: [
       `${monthlyCloudCredits} Cloud credits per month`,
       "One managed browser per user",
       "Unlimited agents, inboxes and domains",
       "Encrypted Vault",
-      "Stealth browsers and residential proxies",
-      "Auto reCAPTCHA solving",
+      "Disposable benchmark sessions",
+      "Login benchmark reports",
     ],
     link: "/workspace?view=Billing",
     action: "Get Cloud",
@@ -183,8 +183,8 @@ const providers = [
 ];
 const features = [
   ["Unlimited agent inboxes", true, "10 inboxes", "5 agents"],
-  ["Built-in browser for account creation", true, false, false],
-  ["Auto reCAPTCHA solving", true, false, false],
+  ["Hosted login benchmark", true, false, false],
+  ["Login benchmark reports", true, false, false],
   ["Custom domain support", true, true, true],
   ["Unlimited inboxes on the free plan", true, "3 inboxes", "1 agent"],
   ["MCP integration", true, true, true],
@@ -195,7 +195,7 @@ function Comparison() {
     <section className="plan-compare" aria-labelledby="compare-heading">
       <h2 id="compare-heading">How EachID compares</h2>
       <p>
-        EachID Cloud combines unlimited inboxes with a browser for creating accounts.
+        EachID Cloud combines unlimited inboxes with a managed browser for the login benchmark.
       </p>
       <div className="compare-frame">
         <table aria-labelledby="compare-heading">

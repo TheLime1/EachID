@@ -22,27 +22,27 @@ Run your agent in your own browser. Your computer stays on while it works.
 
 $9 / month
 
-Run signups and sign-ins in the cloud, even when your computer is off.
+Run the login benchmark in Cloud. Use your own browser for external signups and sign-ins.
 
 - 200 Cloud credits per month
 - One managed browser per user
 - Unlimited agents, inboxes and domains
 - Encrypted Vault
-- Stealth browsers and residential proxies
-- Auto reCAPTCHA solving
+- Disposable benchmark sessions
+- Login benchmark reports
 
 [Get Cloud](https://eachid.dev/workspace?view=Billing)
 
 ## How EachID compares
 
-EachID Cloud combines unlimited inboxes with a browser for creating accounts.
+EachID Cloud combines unlimited inboxes with a managed browser for the login benchmark.
 
 | Plan | EachID Cloud | AgentMail Developer | Mails.ai Pro |
 | --- | --- | --- | --- |
 | Monthly price | $9 | $20 | $20 |
 | Unlimited agent inboxes | Included | 10 inboxes | 5 agents |
-| Built-in browser for account creation | Included | Not advertised | Not advertised |
-| Auto reCAPTCHA solving | Included | Not advertised | Not advertised |
+| Hosted login benchmark | Included | Not advertised | Not advertised |
+| Login benchmark reports | Included | Not advertised | Not advertised |
 | Custom domain support | Included | Included | Included |
 | Unlimited inboxes on the free plan | Included | 3 inboxes | 1 agent |
 | MCP integration | Included | Included | Included |

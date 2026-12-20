@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { fileURLToPath } from "node:url";
@@ -47,6 +47,12 @@ test.skipIf(!url)(
           reason: "Interrupted worker",
           endedAt: new Date(Date.now() - 60000),
         });
+        const legacy = [job(), job()];
+        await tx.insert(schema.browserJobs).values(legacy.map((row, i) => ({
+          ...row, task: i ? "signin" as const : "signup" as const,
+          status: i ? "queued" as const : "pending" as const, reason: null, endedAt: null,
+          meter: { version: "test", calls: [], sessions: [] },
+        })));
         const missing = Array.from({ length: 21 }, () => ({
           ...job(),
           meter: { version: "test", calls: [], sessions: [], incomplete: true },
@@ -68,7 +74,6 @@ test.skipIf(!url)(
           browserKey: "fake",
           openaiKey: "fake",
           proxyCountry: "us",
-          testOrigins: [],
           concurrency: 1,
         };
         const lookups: string[] = [],
@@ -92,6 +97,14 @@ test.skipIf(!url)(
         );
         const w = worker(tx, key, config, mock);
         await w.recover();
+        const retired = await tx.select().from(schema.browserJobs)
+          .where(inArray(schema.browserJobs.id, legacy.map(row => row.id)));
+        expect(retired).toHaveLength(2);
+        for (const row of retired) {
+          expect(row.status).toBe("cancelled");
+          expect(row.endedAt).not.toBeNull();
+          expect(row.grantHash).toBeNull();
+        }
         expect(lookups).toHaveLength(20);
         expect(stops).toHaveLength(10);
         await w.recover();

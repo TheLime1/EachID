@@ -1,3 +1,5 @@
+import { prepareVault } from "./vault-fixture";
+import { generateVaultSecret, importVaultSecret } from "../../packages/sdk/vault";
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -247,6 +249,54 @@ test("unread reader keeps both neighbors through read receipts, then closes on d
   await expect(rows.last()).toContainText("middle");
 });
 
+test("Vault setup confirms a backup locally and rejects a wrong key before sending anything", async ({ page }) => {
+  const workspaceId = crypto.randomUUID();
+  const fingerprints: string[] = [];
+  let keyId: string | null = null;
+  const empty = { items: [], total: 0 };
+  await page.route(origin + "/v1/inventory**", route => route.fulfill({ json: empty }));
+  await page.route(origin + "/v1/vault**", route => {
+    const req = route.request();
+    if (new URL(req.url()).pathname === "/v1/vault") return route.fulfill({ json: empty });
+    if (req.method() === "POST") {
+      expect(req.url()).toBe(origin + "/v1/vault/unlock");
+      expect(req.postDataJSON()).toEqual({ keyId: expect.stringMatching(/^[0-9a-f]{64}$/) });
+      fingerprints.push(req.postDataJSON().keyId);
+      keyId ??= fingerprints[0];
+    }
+    return route.fulfill({ json: { workspaceId, keyId } });
+  });
+  await page.goto("/workspace?view=Vault");
+  await page.getByRole("button", { name: "Generate Vault key" }).click();
+  const generated = await page.getByLabel("Save this key now").inputValue();
+  const expected = await importVaultSecret(generated);
+  await page.getByRole("button", { name: "I saved my key" }).click();
+  const confirm = page.getByLabel("Re-enter your saved key to confirm");
+  const create = page.getByRole("button", { name: "Create encrypted Vault" });
+  await confirm.fill(generateVaultSecret());
+  await create.click();
+  await expect(page.getByText(/Check the saved Vault key/)).toBeVisible();
+  expect(fingerprints).toEqual([]);
+  await confirm.fill(generated);
+  await create.click();
+  const lock = page.getByRole("button", { name: "Lock Vault", exact: true });
+  await expect(lock).toBeVisible();
+  expect(fingerprints).toEqual([expected.keyId]);
+  await page.reload();
+  const input = page.getByLabel("Vault key", { exact: true });
+  await expect(input).toHaveValue("");
+  await input.fill(generateVaultSecret());
+  const unlock = page.getByRole("button", { name: "Unlock Vault", exact: true });
+  await unlock.click();
+  await expect(page.getByText(/Check the saved Vault key/)).toBeVisible();
+  expect(fingerprints).toEqual([expected.keyId]);
+  await input.fill(generated);
+  await unlock.click();
+  await expect(lock).toBeVisible();
+  expect(fingerprints).toEqual([expected.keyId, expected.keyId]);
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(generated);
+});
+
 test("Vault picker refreshes after both save and removal inside the cache lifetime", async ({
   page,
 }) => {
@@ -272,16 +322,17 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
       total: Number(recorded),
     }}),
   );
-  await page.route(origin + "/v1/vault**", (route) => {
+  await page.route(origin + "/v1/vault**", async (route) => {
     switch (route.request().method()) {
       case "POST":
-        expect(route.request().postDataJSON()).toEqual({
-          service: "Demo", identityId: agent.id, status: "active", password: "fictional-form-test",
-        });
+        login.id = await vault.checkSave(route.request(), {
+          service: "Demo", identityId: agent.id, status: "active",
+        }, agent.email, "fictional-form-test");
         recorded = true;
         linked = true;
         return route.fulfill({ json: login, status: 201 });
       case "DELETE":
+        expect(new URL(route.request().url()).pathname).toBe("/v1/vault/" + login.id);
         linked = false;
         return route.fulfill({ status: 204 });
       default:
@@ -290,7 +341,9 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
         });
     }
   });
+  const vault = await prepareVault(page);
   await page.goto("/workspace?view=Vault");
+  await vault.unlock();
   const open = page.getByRole("button", { name: "Add account", exact: true });
   const choice = page.getByRole("button", { name: /Research/ });
   async function showChoices() {
@@ -320,7 +373,7 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
   await expect(choice).toBeEnabled();
 });
 
-test("Cloud approval describes the hosted browser and the task's verification flow", async ({
+test("Cloud approval is available only for benchmarks and excludes Vault access", async ({
   page,
 }) => {
   for (const task of ["signup", "signin", "benchmark"]) {
@@ -331,22 +384,16 @@ test("Cloud approval describes the hosted browser and the task's verification fl
     );
     await page.goto(review);
     const form = page.locator(".bm-panel form");
-    await expect(form).toContainText("temporary Cloud browser");
-    await expect(form).toContainText(
-      task === "signup"
-        ? "generated password"
-        : task === "signin"
-          ? "saved Vault username"
-          : "disposable password",
-    );
-    await expect(form).toContainText(
-      task === "benchmark"
-        ? "marks it read and enters the code automatically"
-        : "Cloud won’t read your mail",
-    );
-    await expect(form.getByRole("checkbox")).not.toBeChecked();
-    await expect(form).not.toContainText("$");
-    if (task !== "benchmark") {
+    if (task === "benchmark") {
+      await expect(form).toContainText("temporary Cloud browser");
+      await expect(form).toContainText("disposable test password");
+      await expect(form).toContainText("no Vault access");
+      await expect(form).toContainText("marks it read and enters the code automatically");
+      await expect(form.getByRole("checkbox")).not.toBeChecked();
+      await expect(form).not.toContainText("$");
+    } else {
+      await expect(page.locator(".bm-panel")).toContainText("require your local browser");
+      await expect(form).toHaveCount(0);
       await expect(page.locator(".task-heading")).toContainText(
         task === "signup" ? "Sign up for example.test" : "Sign in to example.test",
       );
@@ -449,7 +496,7 @@ test("completed Local exercise links to the report without starting a second run
   expect(starts).toBe(1);
 });
 
-test("Cloud lists tasks and opens approvals from the sidebar", async ({ page }) => {
+test("Cloud lists historical tasks without offering credential approval", async ({ page }) => {
   const now = new Date().toISOString();
   await page.route(origin + "/v1/browser/cloud**", route => {
     const status = new URL(route.request().url()).searchParams.get("status");
@@ -473,9 +520,9 @@ test("Cloud lists tasks and opens approvals from the sidebar", async ({ page }) 
   await expect(site).toHaveAttribute("target", "_blank");
   await expect(page.locator(".cloud-task img")).toHaveCount(0);
   await page.getByRole("link", { name: /Sign up for example.test/ }).click();
-  await expect(page.getByText(/If the site requires verification/)).toBeVisible();
+  await expect(page.getByText(/Website signups and sign-ins now require your local browser/)).toBeVisible();
   await expect(page.getByRole("button", {name: "Resume"})).toHaveCount(0);
-  await expect(page.getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
 });
 
 test("Billing links Cloud, Usage charts current and historical credits without provider costs", async ({page}) => {
@@ -539,7 +586,7 @@ test("Billing links Cloud, Usage charts current and historical credits without p
   await expect(page.getByRole("button", {name: "Next month"})).toBeDisabled();
 });
 
-test("Cloud notices retain a read timestamp and open a saved login result", async ({page}) => {
+test("Cloud notices retain a read timestamp and explain retired website tasks", async ({page}) => {
   const now = new Date().toISOString();
   const finished = {id, target: job.target, task: "signup", status: "success", endedAt: now};
   await page.route(origin + "/v1/browser/notifications", route =>
@@ -553,7 +600,7 @@ test("Cloud notices retain a read timestamp and open a saved login result", asyn
   await expect(page.locator(".cloud-alert-actions button").last()).toHaveText("Mark all as read");
   await page.getByRole("button", {name: "Mark all as read"}).click();
   await page.getByRole("link", {name: /Sign up for example.test · Succeeded/}).click();
-  await expect(page.getByText("Login saved to Vault.")).toBeVisible();
+  await expect(page.getByText(/Website signups and sign-ins now require your local browser/)).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", {name: "Cloud notifications, 0 unread"})).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(id);

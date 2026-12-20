@@ -12,7 +12,7 @@ import {
 import type { Database } from "./types";
 import type { Billing } from "./whop";
 import { browserJobs as jobs, workspaces } from "./schema";
-import { clearSecrets, type Job } from "./browser";
+import { clearSecrets, localOnly, type Job } from "./browser";
 import { creditsExhausted, depleted } from "./cloud-usage";
 import { drive, TaskFailed, type Driver } from "./cloud-drive";
 import {
@@ -51,7 +51,6 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
         ? Math.min(limit, maxBrowsers)
         : maxBrowsers,
     proxyCountry: env.BROWSER_PROXY_COUNTRY ?? "us",
-    testOrigins: (env.AUTHORIZED_TEST_ORIGINS ?? "").split(",").filter(Boolean),
   };
 }
 
@@ -73,8 +72,6 @@ export function worker(
       const active = await tx
         .select({
           workspace: jobs.workspaceId,
-          target: jobs.target,
-          task: jobs.task,
         })
         .from(jobs)
         .where(and(eq(jobs.mode, "cloud"), isNotNull(jobs.leaseUntil)));
@@ -93,6 +90,7 @@ export function worker(
             ),
             eq(jobs.mode, "cloud"),
             eq(jobs.status, "queued"),
+            eq(jobs.task, "benchmark"),
             notInArray(
               jobs.workspaceId,
               active.map((a) => a.workspace),
@@ -100,10 +98,6 @@ export function worker(
           ),
         )
         .orderBy(jobs.workspaceId, jobs.queuedAt, jobs.id);
-      const blocked = active
-        .filter((a) => a.task !== "benchmark")
-        .map((a) => new URL(a.target).origin)
-        .filter((origin) => !config.testOrigins.includes(origin));
       const [job] = await tx
         .select()
         .from(jobs)
@@ -112,9 +106,7 @@ export function worker(
             inArray(jobs.id, heads),
             eq(jobs.mode, "cloud"),
             eq(jobs.status, "queued"),
-            ...blocked.map(
-              (origin) => sql`not starts_with(${jobs.target}, ${origin + "/"})`,
-            ),
+            eq(jobs.task, "benchmark"),
           ),
         )
         .orderBy(jobs.queuedAt, jobs.id)
@@ -177,12 +169,7 @@ export function worker(
       if (job.meter.sessions.some((s) => !s.stopped))
         throw new ProviderError("Previous browser shutdown not confirmed");
       const remote = await provider
-        .start(
-          job.id,
-          phase,
-          job.task === "benchmark" ||
-            config.testOrigins.includes(new URL(job.target).origin),
-        )
+        .start(job.id, phase, true)
         .catch(async (err) => {
           job.meter.incomplete = true;
           await saveMeter();
@@ -206,6 +193,7 @@ export function worker(
     let status: "success" | "failed" = "success",
       reason: string | null = null;
     try {
+      if (job.task !== "benchmark") throw new TaskFailed(localOnly);
       // Recheck after queueing, before allocating any billable resources.
       const [owner] = await db
         .select({ id: workspaces.clerkUserId, whop: workspaces.whopUserId })
@@ -231,10 +219,8 @@ export function worker(
         signal: signal.signal,
       });
       const current = await check();
-      if (job.task === "benchmark" && current.phase !== "complete")
+      if (current.phase !== "complete")
         throw Error("Incomplete");
-      if (job.task === "signup" && !current.vaultId)
-        throw new TaskFailed("Could not confirm that the login was saved in Vault");
     } catch (e) {
       status = "failed";
       // Failed work never consumes the user's credits.
@@ -278,6 +264,13 @@ export function worker(
   const recoveryOrder = (cursor?: string) =>
     cursor ? [sql`${jobs.id} <= ${cursor}::uuid`, jobs.id] : [jobs.id];
   async function recover() {
+    // Retire pre-upgrade requests without allocating sessions or credits.
+    await db.update(jobs).set({
+      ...clearSecrets, status: "cancelled", reason: localOnly, endedAt: new Date(),
+    }).where(and(
+      eq(jobs.mode, "cloud"), inArray(jobs.task, ["signup", "signin"]),
+      inArray(jobs.status, ["pending", "queued"]),
+    ));
     // Never repeat a possibly submitted form. Close orphaned sessions and reconcile costs.
     await db
       .update(jobs)

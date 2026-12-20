@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { createApp } from "./app";
 import { importVaultKey } from "./crypto";
+import { sealedLogin, unlockTestVault } from "./vault-test-helpers";
+import { openCredential } from "../../../packages/sdk/vault";
 import * as schema from "./schema";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -285,30 +287,44 @@ describe.skipIf(!url)("Dashboard controls", () => {
       expect(
         (await rest("/v1/vault/export", "POST", {}, issued.token)).status,
       ).toBe(403);
+      const vault = await unlockTestVault(rest);
+      expect(await (await api("vault/config", limited.token)).json()).toEqual({
+        workspaceId: vault.workspaceId,
+        keyId: vault.keyId,
+      });
+      const denied = await rest(
+        "/v1/vault/unlock", "POST", { keyId: vault.keyId }, issued.token,
+      );
+      expect(denied.status).toBe(403);
+      const login = { identityId: inbox, service, username: email, password: "fixture-test-password" };
       const saved = await rest(
         "/v1/vault",
         "POST",
-        { identityId: inbox, service, password: "fixture-test-password" },
+        await sealedLogin(vault, login),
         issued.token,
       );
       expect(saved.status).toBe(201);
       const entry = await saved.json();
       expect((await api("vault/" + entry.id, limited.token)).status).toBe(403);
-      expect((await api("vault/" + entry.id, issued.token)).status).toBe(200);
+      const detail = await api("vault/" + entry.id, issued.token);
+      expect(detail.status).toBe(200);
+      const encrypted = await detail.json();
+      expect(JSON.stringify(encrypted)).not.toContain(login.password);
+      expect(await openCredential(vault, encrypted)).toEqual({ username: email, password: login.password });
       expect(
         (await rest("/v1/vault/" + entry.id, "DELETE", undefined, issued.token))
           .status,
       ).toBe(403);
-      expect(
-        (
-          await rest(
-            "/v1/vault/reveal",
-            "POST",
-            { service, confirmPlaintext: true },
-            issued.token,
-          )
-        ).status,
-      ).toBe(200);
+      const batch = await rest(
+        "/v1/vault/reveal",
+        "POST",
+        { service, confirmPlaintext: true },
+        issued.token,
+      );
+      expect(batch.status).toBe(200);
+      const payload = await batch.json();
+      expect(JSON.stringify(payload)).not.toContain(login.password);
+      expect(payload.items).toMatchObject([{ id: entry.id, sealed: encrypted.sealed }]);
       const audit = await (await api("history?q=vault-key")).text();
       expect(audit).toContain("vault-key:" + issued.id);
       expect(audit).not.toContain(issued.token);

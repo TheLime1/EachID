@@ -165,11 +165,11 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await preview("empty");
   await page.setViewportSize({width:375,height:812});
   await page.getByRole("button", {name:"New key"}).click();
-  await expect(page.getByLabel(/Read passwords/)).not.toBeChecked();
+  await expect(page.getByLabel(/Read encrypted logins/)).not.toBeChecked();
   await expect(page.getByLabel("Save new logins")).not.toBeChecked();
   await page.getByLabel("Key name").fill("QA host");
   await page.getByLabel("Expires in").selectOption("7");
-  await page.getByLabel(/Read passwords/).check();
+  await page.getByLabel(/Read encrypted logins/).check();
   await preview("keys");
   await fits();
   await page.getByRole("button", {name:"Create key"}).click();
@@ -182,7 +182,7 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await page.getByRole("button", {name:"I saved it"}).click();
   await expect(page.getByText(keySecret)).toHaveCount(0);
   await expect(page.getByText("QA host")).toBeVisible();
-  await expect(page.getByText("List logins · Read passwords")).toBeVisible();
+  await expect(page.getByText("List logins · Read encrypted logins")).toBeVisible();
   await page.getByRole("button", {name:"New webhook"}).click();
   const endpoint = page.getByLabel("Endpoint");
   const url = "https://notify.example.test/mail";

@@ -6,11 +6,11 @@ How EachID handles your account, incoming mail, saved logins and browser tasks.
 
 ## Your workspace
 
-EachID uses your sign-in identifier to keep workspaces separate. We use a verified username to reserve your shared email prefix and a verified primary email to match a paid subscription when you request a check. We store the domains you connect, their verification records, mailbox addresses and display names. Vault stores the service, mailbox, sign-in method, status and timestamps. Account labels, passwordless usernames and forwarded login email addresses are readable for account management and routing. Removing a password leaves the account record until you remove it separately.
+EachID uses your sign-in identifier to keep workspaces separate. We use a verified username to reserve your shared email prefix and a verified primary email to match a paid subscription when you request a check. We store the domains you connect, their verification records, mailbox addresses and display names. Vault stores the service, mailbox, sign-in method, status and timestamps. Account labels, usernames entered as inventory metadata and forwarded login email addresses are readable for account management and routing. Removing a password leaves the account record until you remove it separately.
 
 ## Messages and saved logins
 
-Mail delivery requires the recipient address, sender, subject, timestamps and message content. We encrypt stored message bodies and Vault values. Routing details, subjects, service labels and timestamps remain readable for search and delivery. EachID can decrypt content to fulfill authorized requests. We exclude attachments. A Vault export creates an unencrypted file on your device.
+Mail delivery requires the recipient address, sender, subject, timestamps and message content. EachID encrypts stored message bodies and can decrypt them for authorized requests. We exclude attachments. Routing details, subjects, service labels and timestamps remain readable. The updated dashboard and TypeScript SDK encrypt Vault credentials and standalone secrets on your device. EachID stores ciphertext and a key identifier. You keep the key, and we cannot recover it. Exporting creates an unencrypted file on your device.
 
 ## Forwarded mail
 
@@ -22,7 +22,7 @@ A connected client can act within the permissions you approve. Mail access allow
 
 ## How we process your data
 
-We use outside services for authentication, hosting, storage, mail routing, DNS setup and subscription payments. During a Cloud task, the hosted browser processes pages and credentials you enter or authorize. The AI service receives the current step and available action labels. For Local tasks, you choose the browser and AI tools.
+We use outside services for authentication, hosting, storage, mail routing, DNS setup and subscription payments. During a Cloud benchmark, the hosted browser processes practice pages and disposable test credentials. The AI service receives the current step and available action labels. For Local tasks, you choose the browser and AI tools.
 
 ## Why we use data
 

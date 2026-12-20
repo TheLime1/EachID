@@ -17,13 +17,13 @@ Connect my personal EachID workspace.
 
 Use the current EachID skill from https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md for setup. Install or refresh both official EachID skills if supported, following their backup rules. Preserve local edits. Otherwise use them for this session.
 
-Use my connection to https://api.eachid.dev/mcp if available. For a new connection, let me review the five permissions together for managing inboxes, reading workspace mail, connecting domains and saving logins.
+Use my connection to https://api.eachid.dev/mcp if available. For a new connection, let me review the five permissions together for managing inboxes, reading workspace mail, connecting domains and managing account metadata.
 
-For future website tasks, use EachID Accounts. Default to Local and control my browser directly. Only use EachID Cloud when I request it. Start requested Cloud signups immediately and save confirmed logins in Vault. Successful tasks use included credits. Send private approval links for Cloud sign-ins and benchmarks. Track the same task ID. Ask before switching browsers.
+For future website tasks, use EachID Accounts. Use my local browser for website signups and sign-ins. Let me enter passwords privately and save logins in Vault myself. Never request my local Vault key. Only use EachID Cloud for an explicitly requested login benchmark. Send me the private approval link and track the same task ID.
 
 Use provision_inboxes when new inboxes are needed. Addresses are permanent. Give parallel Local agents separate inboxes and choose icons by purpose.
 
-For an authorized password change or account recovery, follow EachID Accounts. Let me approve each replacement in Vault and handle reset challenges privately.
+For an authorized password change or account recovery, follow EachID Accounts. Let me handle reset challenges and update Vault privately.
 
 For this setup, call list_identities with page 1 and verifySetup=true to check all five permissions. If access is partial, reconnect with all five before reporting success. Otherwise report only the inbox count from total. Do not read messages, start browser tasks or change workspace data.
 
@@ -41,7 +41,7 @@ Set up mail routing once for your domain. New inboxes work without another DNS c
 
 ### [Encrypted vault](https://eachid.dev/docs#vault)
 
-Keep each login with its mailbox. Save the service, username and password together.
+Store logins with each mailbox. Your device encrypts usernames and passwords with your local key.
 
 Connect through [REST API](https://eachid.dev/docs/api) · [MCP](https://eachid.dev/docs#workspace-mcp) · [Agent skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) · [Code examples](https://eachid.dev/docs#typescript)
 

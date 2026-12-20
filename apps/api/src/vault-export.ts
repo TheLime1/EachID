@@ -1,76 +1,78 @@
 import { eq } from "drizzle-orm";
-import { accountService } from "@eachid/contracts";
-import { decryptValue } from "./crypto";
-import { vaultEntries } from "./schema";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { vaultEntries, workspaces } from "./schema";
 import type { Database } from "./types";
 
 type Entry = typeof vaultEntries.$inferSelect;
-export async function openEntry(kek: CryptoKey, row: Entry) {
-  const value = await decryptValue(kek, row, "vault");
-  const { id, label, identityId, serviceKey } = row;
-  if (!identityId) return { id, label, value };
-  const account = JSON.parse(value);
-  if (
-    account.identityId !== identityId ||
-    account.service !== serviceKey ||
-    typeof account.username !== "string" ||
-    typeof account.password !== "string"
-  )
-    throw new Error("Invalid account metadata");
+export const keyId = z.string().regex(/^[a-f0-9]{64}$/);
+export const sealed = z.strictObject({
+  version: z.literal(2),
+  keyId,
+  iv: z
+    .string()
+    .length(16)
+    .regex(/^[a-zA-Z0-9+/]+$/),
+  ciphertext: z
+    .string()
+    .min(24)
+    .max(240000)
+    .base64()
+    .refine((value) => {
+      const bytes = Buffer.from(value, "base64");
+      return bytes.length > 16 && bytes.toString("base64") === value;
+    }),
+});
+
+export function envelope(input: z.infer<typeof sealed>) {
   return {
-    id,
-    label,
-    identityId,
-    username: account.username as string,
-    password: account.password as string,
+    vaultKeyId: input.keyId,
+    dataIv: input.iv,
+    ciphertext: input.ciphertext,
   };
 }
 
-// Password-manager CSV must preserve quotes, line breaks and leading symbols.
-const quote = (field: string) => '"' + field.replaceAll('"', '""') + '"';
-export async function exportVault(
+export async function config(db: Database, workspaceId: string) {
+  const [result] = await db
+    .select({ workspaceId: workspaces.id, keyId: workspaces.vaultKeyId })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
+  return result;
+}
+
+export async function requireKey(
   db: Database,
-  kek: CryptoKey,
   workspaceId: string,
-  format: "csv" | "txt",
+  expected: string,
 ) {
-  const csv = format === "csv";
-  const parts: string[] = csv ? ["website,username,password\r\n"] : [];
-  // One consistent snapshot, independent of the directory search or current page.
-  // Finish authenticating every record before returning any part of the file.
-  const count = await db.transaction(
-    async (tx) => {
-      const batch = 100;
-      for (let offset = 0; ; offset += batch) {
-        const rows = await tx
-          .select()
-          .from(vaultEntries)
-          .where(eq(vaultEntries.workspaceId, workspaceId))
-          .orderBy(vaultEntries.createdAt, vaultEntries.id)
-          .limit(batch)
-          .offset(offset);
-        const lines = await Promise.all(
-          rows.map(async (row) => {
-            const entry = await openEntry(kek, row);
-            const service = accountService(entry.label);
-            const website = service?.key.includes(".")
-              ? "https://" + service.key
-              : entry.label;
-            const username = entry.username ?? "";
-            const password = entry.password ?? entry.value;
-            return csv
-              ? [website, username, password].map(quote).join(",") + "\r\n"
-              : `Website: ${website}\r\nUsername: ${username}\r\nPassword: ${password}\r\n\r\n`;
-          }),
-        );
-        parts.push(lines.join(""));
-        if (rows.length < batch) return offset + rows.length;
-      }
+  if ((await config(db, workspaceId))?.keyId !== expected)
+    throw new HTTPException(409, {
+      message: "Unlock this workspace’s Vault first.",
+    });
+}
+
+function binding({ id, label, identityId, revision }: Entry) {
+  return { id, label, identityId, revision };
+}
+export function encryptedEntry(row: Entry) {
+  return {
+    ...binding(row),
+    sealed: {
+      version: 2,
+      keyId: row.vaultKeyId,
+      iv: row.dataIv,
+      ciphertext: row.ciphertext,
     },
-    { isolationLevel: "repeatable read", accessMode: "read only" },
-  );
-  if (!count) return null;
-  return new Blob(parts, {
-    type: csv ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8",
-  });
+  };
+}
+
+// Single statement snapshot. Plaintext formatting happens only after the client
+// has authenticated every ciphertext, including standalone secrets.
+export async function exportVault(db: Database, workspaceId: string) {
+  const rows = await db
+    .select()
+    .from(vaultEntries)
+    .where(eq(vaultEntries.workspaceId, workspaceId))
+    .orderBy(vaultEntries.createdAt, vaultEntries.id);
+  return rows.map(encryptedEntry);
 }

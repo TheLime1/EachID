@@ -70,9 +70,9 @@ test("mailbox reuse, message waits and read receipts, standalone Vault and month
     await api.markAllAsRead();
     await api.listVault({ standalone: true });
     await api.listVault({ inbox, service:"qa.test" });
-    await api.revealAccounts({ accountIds:[idempotencyKey], confirmPlaintext:true });
+    await expect(api.revealAccounts({ accountIds:[idempotencyKey], confirmPlaintext:true })).rejects.toThrow("Unlock Vault");
     const login = { service: "demo.test", identityId: inbox, password: "fixture", status: "pending" } as const;
-    await api.saveAccount(login);
+    await expect(api.saveAccount(login)).rejects.toThrow("Unlock Vault");
     await api.cloudUsage("2026-12");
     expect(calls).toEqual([
       ["PATCH", "/v1/inboxes/preferences", { automatic: true }],
@@ -82,8 +82,6 @@ test("mailbox reuse, message waits and read receipts, standalone Vault and month
       ["POST", "/v1/messages/read-all", {}],
       ["GET", "/v1/vault?page=1&standalone=1", null],
       ["GET", "/v1/vault?page=1&inbox="+inbox+"&service=qa.test", null],
-      ["POST", "/v1/vault/reveal", {accountIds:[idempotencyKey], confirmPlaintext:true}],
-      ["POST", "/v1/vault", login],
       ["GET", "/v1/browser/usage?month=2026-12", null],
     ]);
     expect(() => api.markAllAsRead("")).toThrow();

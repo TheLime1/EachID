@@ -1,3 +1,4 @@
+import { prepareVault } from "./vault-fixture";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
@@ -52,7 +53,7 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
   const manual = "separate-site-handle";
   const accountLabel = "Personal";
   const password = "local-fixture-only";
-  await page.route("**/*", (route) => {
+  await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
@@ -86,21 +87,19 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
         return json({ items: [], total: 0 });
       }
       expect(req.method()).toBe("POST");
-      expect(req.postDataJSON()).toEqual({
+      const loginId = await vault.checkSave(req, {
         identityId: forward.id,
         service: "forwarded.test",
         status: "pending",
         accountId: "forwarded",
         loginEmail: original,
         accountLabel,
-        username: manual,
-        password,
-      });
+      }, manual, password);
       return json(
         Object.assign(entries[1], {
           hasPassword: true,
           method: "password",
-          vaultId: "forwarded-login",
+          vaultId: loginId,
           revision: 1,
           username: null,
         }),
@@ -167,7 +166,9 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
     }
     return route.abort();
   });
+  const vault = await prepareVault(page);
   await page.goto(origin + "/workspace?view=Inventory");
+  await vault.unlock();
   await expect(
     page.getByRole("heading", { name: "Vault", exact: true }),
   ).toBeVisible();

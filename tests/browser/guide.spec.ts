@@ -140,15 +140,11 @@ test("mobile guide explains browser choice and copies a private connection check
   await nav.getByRole("link", { name: "Local or Cloud" }).click();
   await expect(nav).toBeHidden();
   await expect(page.locator("#local-or-cloud")).toBeInViewport();
-  await expect(page.locator("#local-or-cloud + div")).toContainText("default to Local");
-  for (const label of ["Cloud signup", "Cloud sign-in"]) {
-    await page.getByRole("tab", { name: label, exact: true }).click();
-    await page.getByRole("button", { name: "Copy " + label + " example" }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(label === "Cloud signup" ? "without another approval" : "private review link");
-  }
-  await page.getByRole("button", { name: "Copy Sign-in JSON example" }).click();
+  await expect(page.locator("#local-or-cloud + div")).toContainText("Cloud supports the login benchmark only");
+  await expect(page.getByRole("tab", { name: /Cloud signup|Cloud sign-in/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Copy Benchmark JSON example" }).click();
   expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toMatchObject({
-    mode: "cloud", task: "signin", website: "https://example.com/login",
+    mode: "cloud", task: "benchmark",
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });

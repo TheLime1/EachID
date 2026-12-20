@@ -92,17 +92,17 @@ test("mobile pricing and domain information are public", async ({ page }) => {
   await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
   await expect(page.getByText("Free forever", { exact: true })).toBeVisible();
   await expect(page.getByText("Encrypted Vault", {exact: true})).toHaveCount(2);
-  const captcha = page.getByRole("listitem").filter({ hasText: "Auto reCAPTCHA solving" });
-  await expect(captcha).toBeVisible();
-  await expect(captcha).toHaveText("Auto reCAPTCHA solving");
-  await expect(captcha.locator("details, button")).toHaveCount(0);
+  const reports = page.getByRole("listitem").filter({ hasText: "Login benchmark reports" });
+  await expect(reports).toBeVisible();
+  await expect(reports).toHaveText("Login benchmark reports");
+  await expect(reports.locator("details, button")).toHaveCount(0);
   await expect(page.locator(".rate").last()).toHaveText("$9 / month");
   await expect(page.getByRole("link", {name: "Get Cloud"})).toHaveAttribute("href", "/workspace?view=Billing");
   await expect(page.getByRole("table")).toContainText("AgentMail");
   await expect(page.getByRole("table")).toContainText("Mails.ai");
-  const browser = page.getByRole("row", { name: /Built-in browser for account creation/ });
-  const solving = page.getByRole("row", { name: /Auto reCAPTCHA solving/ });
-  for (const row of [browser, solving]) {
+  const browser = page.getByRole("row", { name: /Hosted login benchmark/ });
+  const timing = page.getByRole("row", { name: /Login benchmark reports/ });
+  for (const row of [browser, timing]) {
     await expect(row.getByRole("cell").first().getByRole("img", { name: "Included" })).toBeVisible();
     await expect(row.getByRole("img", { name: "Not advertised" })).toHaveCount(2);
     await expect(row.getByRole("cell")).toHaveText(["", "", ""]);

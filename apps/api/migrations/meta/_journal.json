@@ -155,6 +155,13 @@
       "when": 1797784746109,
       "tag": "0021_cloud_account_selection",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0022_client_vault",
+      "breakpoints": true
     }
   ]
 }

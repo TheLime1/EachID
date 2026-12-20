@@ -94,16 +94,16 @@ test("a remote MCP client discovers and reads every published document without a
     expect<unknown>(tools).toEqual(staticCard.tools);
     expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort()).toEqual([
       "cancel_browser_task", "create_agent", "get_otp", "get_verification_link", "prepare_domain",
-      "provision_inboxes", "read_message", "record_account", "request_browser_task", "request_password_change", "save_account", "submit_feedback",
-      "update_agent", "update_password", "verify_domain",
+      "provision_inboxes", "read_message", "record_account", "request_browser_task", "submit_feedback",
+      "update_agent", "verify_domain",
     ]);
     for (const name of ["read_message", "get_otp", "get_verification_link"])
       expect(tools.find((tool) => tool.name === name)?.annotations?.readOnlyHint).toBe(false);
     expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
-      "cancel_browser_task", "check_account_mailboxes", "create_agent", "find_recovery_email", "get_account_status", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_password_change", "get_verification_link",
+      "cancel_browser_task", "check_account_mailboxes", "create_agent", "get_account_status", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_verification_link",
       "list_identities", "list_messages", "list_vault_accounts", "prepare_domain", "provision_inboxes", "read_message", "record_account", "request_browser_task",
-      "request_password_change", "resolve_account_context", "save_account", "search_messages", "submit_feedback", "update_agent", "update_password", "verify_domain", "wait_for_email",
+      "resolve_account_context", "search_messages", "submit_feedback", "update_agent", "verify_domain", "wait_for_email",
     ]);
     const { resources } = await client.listResources();
     expect(resources).toEqual(staticCard.resources);
@@ -144,7 +144,7 @@ test("a remote MCP client discovers and reads every published document without a
       }
       if (topic === "accounts") {
         expect(text).toBe(await Bun.file(new URL("../../../skills/eachid-accounts/SKILL.md", import.meta.url)).text());
-        for (const name of ["search_messages", "get_otp", "get_verification_link", "save_account", "request_password_change", "get_password_change", "find_recovery_email", "update_password"])
+        for (const name of ["search_messages", "get_otp", "get_verification_link"])
           expect(text).toContain(name);
       }
       if (topic === "openapi")
@@ -179,21 +179,31 @@ test("a remote MCP client discovers and reads every published document without a
   }
 });
 
-test("MCP passes the selected account and returns actionable ambiguity errors", async () => {
-  const identityId = crypto.randomUUID(), accountId = crypto.randomUUID();
-  const message = "Select an accountId locally with resolve_account_context before Cloud sign-in";
-  const input = { identityId, task: "signin", mode: "cloud", website: "https://example.test",
-    idempotencyKey: crypto.randomUUID() };
-  const dispatch: Dispatch = async (_, req) => {
-    const body = await req.json();
-    if (!body.accountId) return Response.json({ error: message }, { status: 409 });
-    expect(body.accountId).toBe(accountId);
-    return Response.json({ status: "pending", accountLabel: "private", accountId });
-  };
-  const failed = await callWorkspaceTool(dispatch, "user", "request_browser_task", input);
-  expect(failed.content[0].text).toBe(message);
-  const selected = await callWorkspaceTool(dispatch, "user", "request_browser_task", { ...input, accountId });
-  expect(JSON.parse(selected.content[0].text)).toEqual({ status: "pending", reason: null });
+test("hosted tools neither collect Vault passwords nor dispatch external browser tasks", async () => {
+  for (const name of ["save_account", "update_password", "request_password_change", "get_password_change", "find_recovery_email"]) {
+    expect(mcpTools).not.toHaveProperty(name);
+  }
+  for (const name of ["save_account", "update_password"]) {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { Authorization: "Bearer full", "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name, arguments: { password: "synthetic-password" } } }),
+    });
+    expect(await response.json()).toEqual({
+      jsonrpc: "2.0", id: 7, error: { code: -32602, message: expect.stringContaining("encrypted Vault") },
+    });
+    expect(JSON.stringify(reports)).not.toContain("synthetic-password");
+  }
+  let calls = 0;
+  const dispatch: Dispatch = async () => { calls++; return Response.json({}); };
+  for (const task of ["signup", "signin", "benchmark"]) {
+    const input = {
+      identityId: crypto.randomUUID(), mode: "cloud", task, website: "https://example.test",
+      idempotencyKey: crypto.randomUUID(),
+    };
+    await expect(callWorkspaceTool(dispatch, "user", "request_browser_task", input)).rejects.toThrow("Invalid tool arguments");
+  }
+  expect(calls).toBe(0);
 });
 
 test("MCP limits browser results to progress and credits, with a launch link only on request", async () => {
@@ -223,7 +233,7 @@ test("MCP limits browser results to progress and credits, with a launch link onl
     pendingCredits:true,
   };
   const start = await callWorkspaceTool(dispatch, "user", "request_browser_task", {
-    identityId, mode: "cloud", task: "signup", website: "https://example.test",
+    identityId, mode: "cloud", task: "benchmark",
     idempotencyKey: crypto.randomUUID(),
   });
   expect(JSON.parse(start.content[0].text)).toEqual({

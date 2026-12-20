@@ -4,9 +4,9 @@
   "serverInfo": {
     "name": "dev.eachid/workspace",
     "title": "EachID",
-    "version": "2.7.0"
+    "version": "3.0.0"
   },
-  "description": "Public documentation and approved workspace actions for mailboxes, incoming mail, domains, saved logins and account recovery.",
+  "description": "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and account metadata. Vault credentials stay on the owner's device.",
   "documentationUrl": "https://eachid.dev/docs#workspace-mcp",
   "transport": {
     "type": "streamable-http",
@@ -487,7 +487,7 @@
     },
     {
       "name": "request_browser_task",
-      "description": "For ordinary Local sites use the user's browser directly. Mode local is only for task benchmark. Use mode cloud only on explicit request for benchmark, signup or signin. Supply a public HTTPS website for signup or signin. Omit website for benchmarks. For Forward first use resolve_account_context locally. Pass accountId on sign-in or a mapped loginEmail for signup. Never guess among matches. A requested Cloud signup requires all five permissions and queues immediately, using included credits on success and saving the login in Vault. Only share a private approval URL for pending tasks. Track queued tasks by ID without resubmitting. Never supply credentials.",
+      "description": "Request only a disposable EachID benchmark. Use cloud only on explicit request. Share the private approval link and track by ID. Ordinary website signups and sign-ins require the user's local browser. Never send passwords or Vault keys.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -503,40 +503,21 @@
               "cloud"
             ]
           },
-          "task": {
-            "type": "string",
-            "enum": [
-              "benchmark",
-              "signup",
-              "signin"
-            ]
-          },
-          "website": {
-            "type": "string",
-            "maxLength": 512
-          },
-          "accountId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "loginEmail": {
-            "type": "string",
-            "maxLength": 254,
-            "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
-          },
           "idempotencyKey": {
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "task": {
+            "type": "string",
+            "const": "benchmark"
           }
         },
         "required": [
           "identityId",
           "mode",
-          "task",
-          "idempotencyKey"
+          "idempotencyKey",
+          "task"
         ],
         "additionalProperties": false
       },
@@ -552,7 +533,7 @@
     },
     {
       "name": "get_browser_task",
-      "description": "Check task progress, credits and whether Cloud saved a signup password. Cloud ends on private challenges. Never retry a possible submission automatically.",
+      "description": "Check benchmark progress, credits or historical job status. Never retry a possible submission automatically.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -942,218 +923,6 @@
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "eachid.dev/scope": "vault:save"
-      }
-    },
-    {
-      "name": "save_account",
-      "description": "Save a user-approved login to one mailbox, once per service except for distinct logins on Forward. Provide loginEmail and a non-secret accountLabel for Forward. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048,
-            "description": "Service name or website. Prefer the same hostname for every login."
-          },
-          "identityId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "Mailbox ID from list_identities"
-          },
-          "username": {
-            "description": "Website username. Defaults to loginEmail for Forward, otherwise the mailbox email.",
-            "type": "string",
-            "maxLength": 254
-          },
-          "loginEmail": {
-            "description": "Original external address for the Forward mailbox only.",
-            "type": "string",
-            "maxLength": 254,
-            "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
-          },
-          "accountLabel": {
-            "description": "Non-secret Forward account nickname visible to agents.",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "accountId": {
-            "description": "Select an existing registration when adding its first password.",
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192,
-            "description": "Password for the approved account. Never print or log it."
-          }
-        },
-        "required": [
-          "service",
-          "identityId",
-          "password"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "eachid.dev/scope": "vault:save"
-      }
-    },
-    {
-      "name": "request_password_change",
-      "description": "Request one owner-approved password replacement for an existing Vault login. Confirm the service and mailbox first. Include accountId for multiple Forward logins. Use reason change for a known password or recovery for a lost one. Share the private review URL with the owner. This does not contact the site or change credentials.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "identityId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "Mailbox ID from list_identities"
-          },
-          "service": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048,
-            "description": "Service name or website. Prefer the same hostname for every login."
-          },
-          "accountId": {
-            "description": "Select an existing registration when adding its first password.",
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "change",
-              "recovery"
-            ]
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          }
-        },
-        "required": [
-          "identityId",
-          "service",
-          "reason",
-          "idempotencyKey"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "eachid.dev/scope": "vault:save"
-      }
-    },
-    {
-      "name": "get_password_change",
-      "description": "Check a password request from this client. Only approved requests may proceed. Stop on expiry, decline or supersession. Never approve on the owner's behalf.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "Request ID from request_password_change"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "eachid.dev/scope": "vault:save"
-      }
-    },
-    {
-      "name": "find_recovery_email",
-      "description": "Check for recent matching reset mail after an approved recovery request. Returns a delivery hint and private inbox URL without reading the body. Let the owner verify and complete the reset privately. Never retrieve reset secrets in chat.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "Request ID from request_password_change"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "_meta": {
-        "eachid.dev/scope": "mail:read"
-      }
-    },
-    {
-      "name": "update_password",
-      "description": "Replace the saved Vault password once after the owner approves and the website accepts the new password. Use only protected tool inputs. Preserves the username and cancels queued sign-ins. Never send an old password or reset token. Check get_password_change if the result is uncertain.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "Request ID from request_password_change"
-          },
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192,
-            "description": "Password for the approved account. Never print or log it."
-          }
-        },
-        "required": [
-          "id",
-          "password"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": false
       },

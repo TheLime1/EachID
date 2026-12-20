@@ -1,7 +1,8 @@
+import { useVault } from "./vault-lock";
+import { encryptedReplacement, type EncryptedEntry } from "@eachid/sdk";
 import { useAuth, useReverification } from "@clerk/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiOrigin, productionApi, workspaceRequest } from "@eachid/sdk";
-import { accountService, type PasswordReviewDetails } from "@eachid/contracts";
+import { accountService } from "@eachid/contracts";
 import { ArrowUpRight, KeyRound, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
@@ -61,9 +62,7 @@ function usePasswordWrite() {
       if (controller.signal.aborted) return false;
       if (result?.saved) return true;
       if (result?.conflict) {
-        setError(
-          "Check for a newer password, an expired request or a running Cloud sign-in. Refresh before trying again.",
-        );
+        setError("The saved credential changed. Refresh before trying again.");
         return false;
       }
       throw new Error();
@@ -90,6 +89,9 @@ export function PasswordEditor({
   close: () => void;
   refresh: () => Promise<unknown>;
 }) {
+  const vault = useVault();
+  const { getToken } = useAuth();
+  const [preparing, setPreparing] = useState(false);
   const { write, busy, error, setError } = usePasswordWrite();
   const [recover, setRecover] = useState(false);
   const service = accountService(entry.label);
@@ -185,17 +187,36 @@ export function PasswordEditor({
                 setError("Enter the same new password twice.");
                 return;
               }
+              if (preparing || busy) return;
               form.reset();
-              const saved = await write(
-                "/v1/vault/" + entry.id + "/password",
-                "PATCH",
-                {
-                  password,
+              setPreparing(true);
+              try {
+                const path = "/v1/vault/" + entry.id;
+                const row = await workspaceRequest<EncryptedEntry>(
+                  api,
+                  getToken,
+                  path,
+                );
+                if (
+                  row.id !== entry.id ||
+                  row.identityId !== entry.identityId ||
+                  accountService(row.label)?.key !== service?.key
+                )
+                  throw new Error();
+                const body = await encryptedReplacement(vault, row, {
+                  password: String(password),
                   revision: entry.revision,
                   reason: recover ? "recovery" : "change",
-                },
-              );
-              if (!saved) return;
+                });
+                if (!(await write(path + "/password", "PATCH", body))) return;
+              } catch {
+                setError(
+                  "Couldn’t open this Vault entry. Refresh before trying again.",
+                );
+                return;
+              } finally {
+                setPreparing(false);
+              }
               close();
               toast.success("Vault password updated");
               await refresh();
@@ -223,150 +244,15 @@ export function PasswordEditor({
             </label>
             <label className="custom-domain-option">
               <input type="checkbox" required />
-              The service accepted this password. Cancel queued sign-ins for
-              this login.
+              The service accepted this password.
             </label>
             {error && <span role="alert">{error}</span>}
-            <button className="primary" disabled={busy}>
+            <button className="primary" disabled={busy || preparing}>
               Update Vault password
             </button>
           </form>
         </div>
       </Dialog.Content>
     </Dialog.Root>
-  );
-}
-
-export function PasswordReview({ id }: { id: string }) {
-  const { getToken } = useAuth();
-  const cache = useQueryClient();
-  const { write, busy, error } = usePasswordWrite();
-  const path = "/v1/password-changes/" + id;
-  const query = useQuery({
-    queryKey: ["password-change", id],
-    queryFn: () => workspaceRequest<PasswordReviewDetails>(api, getToken, path),
-    refetchInterval: (q) =>
-      ["pending", "approved"].includes(q.state.data?.status ?? "")
-        ? 5000
-        : false,
-  });
-  const change = query.data;
-  useEffect(() => {
-    if (change?.status === "completed" || change?.status === "superseded")
-      void cache.invalidateQueries({ queryKey: ["vault"] });
-    void cache.invalidateQueries({ queryKey: ["inventory"] });
-  }, [change?.status, cache]);
-  async function review(approve: boolean) {
-    await write(path + "/review", "POST", { approve });
-    await query.refetch();
-  }
-  const pending = change?.status === "pending";
-  const approved = change?.status === "approved";
-  return (
-    <section
-      className="ws-card password-review"
-      aria-label="Password request"
-      data-ph-no-capture
-    >
-      <div className="ws-card-heading">
-        <h2>
-          {change?.reason === "recovery"
-            ? "Account recovery"
-            : "Password change"}
-        </h2>
-        <a
-          href="/workspace?view=Vault"
-          className="ws-link"
-          aria-label="Close password review"
-        >
-          <X size={17} />
-        </a>
-      </div>
-      {change ? (
-        <>
-          <strong>
-            <bdi>{change.service}</bdi>
-            {change.accountId && (
-              <>
-                {" "}
-                ·{" "}
-                <bdi>
-                  {[change.accountLabel, change.accountId.slice(0, 8)]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </bdi>
-              </>
-            )}{" "}
-            · <bdi>{change.loginEmail || change.mailbox}</bdi>
-          </strong>
-          <p>
-            Requested by <bdi>{change.clientId}</bdi>
-          </p>
-          {pending && (
-            <p>
-              Allow this client to replace one saved Vault password within 15
-              minutes. This keeps your username and cancels queued sign-ins for
-              this login. The client must change the password on the site
-              separately.
-            </p>
-          )}
-          {approved && (
-            <p>
-              One replacement authorized. Keep reset links and codes private.
-              The update is complete when Vault confirms it.
-            </p>
-          )}
-          <p role="status">
-            {change.status === "completed"
-              ? "Vault password updated"
-              : change.status === "superseded"
-                ? "The saved login changed. This request is no longer valid."
-                : pending || approved
-                  ? "Expires " + new Date(change.expiresAt).toLocaleString()
-                  : change.status === "declined"
-                    ? "Request declined"
-                    : "Request expired"}
-          </p>
-          <div className="password-actions">
-            {pending && (
-              <button
-                className="primary"
-                disabled={busy || !!query.error}
-                onClick={() => void review(true)}
-              >
-                Approve once
-              </button>
-            )}
-            {(approved || pending) && (
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => void review(false)}
-              >
-                {approved ? "Revoke approval" : "Decline"}
-              </button>
-            )}
-            {approved && change.reason === "recovery" && (
-              <a
-                className="ws-link"
-                href={change.inboxUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open inbox <ArrowUpRight size={14} />
-              </a>
-            )}
-          </div>
-        </>
-      ) : (
-        !query.error && <p role="status">Loading request…</p>
-      )}
-      {query.error && (
-        <p role="alert">
-          Couldn’t check this request. Refresh before continuing.
-        </p>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </section>
   );
 }

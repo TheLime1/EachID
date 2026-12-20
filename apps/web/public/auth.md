@@ -14,7 +14,7 @@ Public documentation is available without an account. Choose the credential that
 | Task | Credential |
 | --- | --- |
 | Connect an assistant to your workspace | OAuth authorization through your MCP client |
-| Use the Vault from a script | An expiring key from [API & Webhooks](https://eachid.dev/workspace?view=API) |
+| Use the Vault from a script | An expiring API key from [API & Webhooks](https://eachid.dev/workspace?view=API) plus a separate local encryption key for credentials |
 | Call the workspace REST API | A short-lived session token from [EachID](https://eachid.dev/workspace) |
 | Read or close an independent agent profile | Client credentials with the `agent:profile` scope |
 
@@ -22,7 +22,7 @@ Public documentation is available without an account. Choose the credential that
 
 Follow [Codex setup](https://eachid.dev/docs#codex-setup) or the [client setup guide](https://eachid.dev/docs#harness-setup). The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) guides an assistant through the same process.
 
-Review the client name and [permissions](https://eachid.dev/docs#agent-permissions) in the browser. A new connection requests inbox management, workspace-wide mail access, domain setup and login storage together. A requested Cloud signup starts without further approval, uses included credits on success and saves the login in Vault. It cannot retrieve passwords or delete workspace data.
+Review the client name and [permissions](https://eachid.dev/docs#agent-permissions) in the browser. A new connection requests inbox management, workspace-wide mail access, domain setup and account metadata access together. Hosted MCP tools cannot save or retrieve Vault passwords. Cloud supports the login benchmark only and requires approval.
 
 Ask the assistant to call `list_identities` with `verifySetup: true` to verify all five permissions and report only the count. Zero confirms access to an empty workspace. See [sign-in help](https://eachid.dev/docs#sign-in-help) for connection issues.
 

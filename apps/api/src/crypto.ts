@@ -3,6 +3,7 @@ const encode = (value: ArrayBuffer | Uint8Array) =>
   Buffer.from(new Uint8Array(value)).toString("base64");
 const decode = (value: string) => new Uint8Array(Buffer.from(value, "base64"));
 
+// Historical environment variable name. This key is only for server-managed data.
 export async function importVaultKey(base64: string) {
   const raw = decode(base64);
   if (raw.length !== 32 || encode(raw) !== base64) {
@@ -14,7 +15,7 @@ export async function importVaultKey(base64: string) {
   ]);
 }
 
-type RecordKind = "vault" | "message" | "registrant" | "web-bot-auth" | "webhook" | "dns-approval";
+type RecordKind = "message" | "registrant" | "web-bot-auth" | "webhook" | "dns-approval";
 function parameters(
   iv: Uint8Array<ArrayBuffer>,
   workspaceId: string,

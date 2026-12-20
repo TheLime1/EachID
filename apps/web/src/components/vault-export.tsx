@@ -1,6 +1,8 @@
 import { toast } from "sonner";
 import { useAuth, useReverification } from "@clerk/react";
-import { apiOrigin } from "@eachid/sdk";
+import { apiOrigin, openCredential, type EncryptedEntry } from "@eachid/sdk";
+import { accountService } from "@eachid/contracts";
+import { useVault } from "./vault-lock";
 import {
   Download,
   FileSpreadsheet,
@@ -22,6 +24,7 @@ export function VaultExport({
   api: string;
   disabled: boolean;
 }) {
+  const vault = useVault();
   const { getToken, userId } = useAuth();
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<Format>("csv");
@@ -49,13 +52,40 @@ export function VaultExport({
       });
       if (response.status === 403) return response.json();
       if (response.status === 204) return null;
-      const mime = kind === "csv" ? "text/csv" : "text/plain";
       if (
         !response.ok ||
-        response.headers.get("content-type")?.split(";")[0] !== mime
+        response.headers.get("content-type")?.split(";")[0] !==
+          "application/json"
       )
         throw new Error();
-      return response.blob();
+      const rows: EncryptedEntry[] = await response.json();
+      const csv = kind === "csv";
+      const quote = (field: string) => '"' + field.replaceAll('"', '""') + '"';
+      const parts: string[] = csv ? ["website,username,password\r\n"] : [];
+      for (const row of rows) {
+        if (signal.aborted) throw new Error();
+        const login = await openCredential(vault, row);
+        const service = accountService(row.label);
+        const website = service?.key.includes(".")
+          ? "https://" + service.key
+          : row.label;
+        const username = "username" in login ? login.username : "";
+        const password = "password" in login ? login.password : login.value;
+        parts.push(
+          csv
+            ? [website, username, password].map(quote).join(",") + "\r\n"
+            : "Website: " +
+                website +
+                "\r\nUsername: " +
+                username +
+                "\r\nPassword: " +
+                password +
+                "\r\n\r\n",
+        );
+      }
+      return new Blob(parts, {
+        type: csv ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8",
+      });
     },
   );
 
@@ -124,9 +154,9 @@ export function VaultExport({
           </div>
           <Dialog.Title>Export all Vault entries</Dialog.Title>
           <Dialog.Description>
-            Download saved logins and standalone secrets from all pages.
-            Filters won’t limit the download. Accounts without a saved login
-            are excluded.
+            Download saved logins and standalone secrets from all pages. Filters
+            won’t limit the download. Accounts without a saved login are
+            excluded.
           </Dialog.Description>
           <fieldset>
             <legend>File format</legend>

@@ -1,6 +1,6 @@
 import { browserRequest, provision } from "./browser.ts";
 import { z } from "zod";
-import { accountInput, inventoryInput, inboxColors, inboxIcon, passwordRequest } from "./index.ts";
+import { accountInput, inventoryInput, inboxColors, inboxIcon } from "./index.ts";
 
 export const mcpUrl = "https://api.eachid.dev/mcp";
 export const skillUrl =
@@ -19,9 +19,6 @@ const name = z.string().trim().min(1).max(160);
 const color = z.enum(inboxColors);
 const message = z.strictObject({
   id: z.uuid().describe("Message ID from list_messages or search_messages"),
-});
-const change = z.strictObject({
-  id: z.uuid().describe("Request ID from request_password_change"),
 });
 const page = {
   originalRecipient: z.email().max(254).optional().describe("Exact untrusted original address hint. Omit to include messages without that header."),
@@ -123,12 +120,13 @@ const tools = {
   },
   request_browser_task: {
     description:
-      "For ordinary Local sites use the user's browser directly. Mode local is only for task benchmark. Use mode cloud only on explicit request for benchmark, signup or signin. Supply a public HTTPS website for signup or signin. Omit website for benchmarks. For Forward first use resolve_account_context locally. Pass accountId on sign-in or a mapped loginEmail for signup. Never guess among matches. A requested Cloud signup requires all five permissions and queues immediately, using included credits on success and saving the login in Vault. Only share a private approval URL for pending tasks. Track queued tasks by ID without resubmitting. Never supply credentials.",
+      "Request only a disposable EachID benchmark. Use cloud only on explicit request. Share the private approval link and track by ID. Ordinary website signups and sign-ins require the user's local browser. Never send passwords or Vault keys.",
     scope: "inboxes:write",
-    schema: browserRequest,
+    schema: browserRequest.pick({ identityId: true, mode: true, idempotencyKey: true })
+      .extend({ task: z.literal("benchmark") }),
   },
   get_browser_task: {
-    description: "Check task progress, credits and whether Cloud saved a signup password. Cloud ends on private challenges. Never retry a possible submission automatically.",
+    description: "Check benchmark progress, credits or historical job status. Never retry a possible submission automatically.",
     scope: "inboxes:read",
     schema: z.strictObject({ id: z.uuid() }),
   },
@@ -195,36 +193,6 @@ const tools = {
     scope: "vault:save",
     schema: inventoryInput.extend({status:z.enum(["pending","active"])}),
   },
-  save_account: {
-    description:
-      "Save a user-approved login to one mailbox, once per service except for distinct logins on Forward. Provide loginEmail and a non-secret accountLabel for Forward. Use only with secure tool inputs. Never echo passwords. Cannot overwrite or retrieve credentials. Does not register accounts on external sites.",
-    scope: "vault:save",
-    schema: accountInput,
-  },
-  request_password_change: {
-    description:
-      "Request one owner-approved password replacement for an existing Vault login. Confirm the service and mailbox first. Include accountId for multiple Forward logins. Use reason change for a known password or recovery for a lost one. Share the private review URL with the owner. This does not contact the site or change credentials.",
-    scope: "vault:save",
-    schema: passwordRequest,
-  },
-  get_password_change: {
-    description:
-      "Check a password request from this client. Only approved requests may proceed. Stop on expiry, decline or supersession. Never approve on the owner's behalf.",
-    scope: "vault:save",
-    schema: change,
-  },
-  find_recovery_email: {
-    description:
-      "Check for recent matching reset mail after an approved recovery request. Returns a delivery hint and private inbox URL without reading the body. Let the owner verify and complete the reset privately. Never retrieve reset secrets in chat.",
-    scope: "mail:read",
-    schema: change,
-  },
-  update_password: {
-    description:
-      "Replace the saved Vault password once after the owner approves and the website accepts the new password. Use only protected tool inputs. Preserves the username and cancels queued sign-ins. Never send an old password or reset token. Check get_password_change if the result is uncertain.",
-    scope: "vault:save",
-    schema: change.extend({ password: accountInput.shape.password }),
-  },
   prepare_domain: {
     description:
       "Prepare one hostname and return ownership TXT, routing TXT, both MX records, per-record present flags and current mail servers. Skip matches. Stop on conflicts or unknown DNS. Confirm any mail changes with the owner. Does not edit DNS.",
@@ -267,10 +235,10 @@ export const serverCard = {
   serverInfo: {
     name: "dev.eachid/workspace",
     title: "EachID",
-    version: "2.7.0",
+    version: "3.0.0",
   },
   description:
-    "Public documentation and approved workspace actions for mailboxes, incoming mail, domains, saved logins and account recovery.",
+    "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and account metadata. Vault credentials stay on the owner's device.",
   documentationUrl: "https://eachid.dev/docs#workspace-mcp",
   transport: { type: "streamable-http", endpoint: mcpUrl },
   authentication: {
@@ -294,10 +262,8 @@ export const serverCard = {
       name === "wait_for_email" ||
       name === "search_messages" ||
       name === "get_browser_task" ||
-      name === "get_password_change" ||
       name === "get_account_status" ||
       name === "list_vault_accounts" ||
-      name === "find_recovery_email" ||
       name === "check_account_mailboxes";
     return {
       name,
@@ -308,7 +274,6 @@ export const serverCard = {
         destructiveHint:
           name === "cancel_browser_task" ||
           name === "verify_domain" ||
-          name === "update_password" ||
           name === "update_agent",
         idempotentHint: name !== "verify_domain" && name !== "submit_feedback",
         openWorldHint:

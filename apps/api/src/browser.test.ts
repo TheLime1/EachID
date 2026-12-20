@@ -1,16 +1,18 @@
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app";
 import { whopBilling } from "./whop";
-import { encryptValue, importVaultKey } from "./crypto";
+import { importVaultKey } from "./crypto";
 import { worker, cloudConfig } from "./cloud-worker";
 import { providers, price } from "./cloud-provider";
-import { site, startJobCleanup } from "./browser";
-import { drive, TaskFailed } from "./cloud-drive";
+import { Hono } from "hono";
+import type { Database, AppEnv } from "./types";
+import { browserRoutes, startJobCleanup } from "./browser";
+import { drive, TaskFailed, type Driver } from "./cloud-drive";
 import { handleAgreement } from "./cloud-agreements";
 import { chromium } from "playwright-core";
 import { credits, type BrowserRun } from "@eachid/contracts/browser";
@@ -29,7 +31,6 @@ const config = {
   browserKey: "fake",
   openaiKey: "fake",
   proxyCountry: "us",
-  testOrigins: [],
   concurrency: 1,
 };
 
@@ -75,7 +76,7 @@ test("credits round up once per task and waive infrastructure faults", () => {
   expect(credits(meter)).toBe(31);
   expect(credits({ ...meter, creditsWaived: true })).toBe(0);
 });
-test("feature switch, destination checks, and model accounting", () => {
+test("feature switch and model accounting", () => {
   expect(cloudConfig({})).toBeUndefined();
   const env = {
     CLOUD_BROWSER_ENABLED: "true",
@@ -94,16 +95,6 @@ test("feature switch, destination checks, and model accounting", () => {
   expect(
     cloudConfig({ ...env, CLOUD_BROWSER_CONCURRENCY: "2" })?.concurrency,
   ).toBe(2);
-  for (const input of [
-    "http://example.org",
-    "https://x@y.com",
-    "https://127.0.0.1",
-    "https://localhost",
-    "https://eachid.dev",
-    "https://example.org/?secret",
-  ])
-    expect(site(input)).toBeNull();
-  expect(site("https://example.org/signup")).toBe("https://example.org/signup");
   expect(
     price("verify", {
       input_tokens: 10000,
@@ -257,6 +248,35 @@ test.skipIf(!process.env.CHROMIUM_PATH)("Cloud scrolls agreement panes and pages
   }
 }, 15000);
 
+test("the API rejects external tasks and website details before touching billing or storage", async () => {
+  const app = new Hono<AppEnv>();
+  const db = new Proxy({} as Database, { get() { throw Error("Unexpected database access"); } });
+  app.use("*", async (c, next) => {
+    c.set("isPersonal", true);
+    c.set("workspaceId", uuid());
+    return next();
+  });
+  app.route("/browser", browserRoutes(db, [owner], "https://eachid.dev"));
+  for (const task of ["signup", "signin", "benchmark"]) {
+    const response = await app.request("/browser", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task, mode: "cloud", website: "https://example.test/",
+        identityId: uuid(), idempotencyKey: uuid(),
+      }),
+    });
+    expect(response.status).toBe(422);
+  }
+});
+
+test("the driver rejects external jobs before accessing the database or a browser", async () => {
+  for (const task of ["signup", "signin"]) {
+    const driver = { job: { task } } as Driver;
+    await expect(drive(driver)).rejects.toThrow("Cloud cannot access end-to-end encrypted Vault credentials");
+  }
+});
+
 const url = process.env.TEST_DATABASE_URL;
 describe.skipIf(!url)("isolated browser jobs", () => {
   const client = postgres(url ?? "", { max: 5 }),
@@ -406,6 +426,11 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     expect(reuse.results[0]).toEqual(batch.results[0]);
     expect(reuse.results[1].email).toBe(prefix + ".steam8@eachid.email");
   });
+  // This suite tests directory metadata. No secret decryption is needed.
+  const vaultStub = {
+    vaultKeyId: "a".repeat(64),
+    dataIv: "AAAAAAAAAAAAAAAA", ciphertext: "private",
+  };
   test("reuse skips registered accounts and busy mailboxes and preserves explicit names", async () => {
     const { workspaceId } = await allocate();
     const domain = uuid() + ".example.org";
@@ -425,9 +450,10 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     const job = await post("browser", {
       identityId: c.id, task: "benchmark", mode: "local", idempotencyKey: uuid(),
     });
+    await db.update(workspaces).set({ vaultKeyId: vaultStub.vaultKeyId }).where(eq(workspaces.id, workspaceId));
     const [login] = await db.insert(schema.vaultEntries).values({
       workspaceId, id: uuid(), identityId: b.id, label: "demo.test", serviceKey: "demo.test",
-      wrappedKey: "fixture", wrapIv: "fixture", dataIv: "fixture", ciphertext: "fixture",
+      ...vaultStub,
     }).returning();
     try {
       const key = uuid();
@@ -451,6 +477,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
   test("directory pages remain bounded across thousands of records", async () => {
     const inbox = await allocate();
     const workspaceId = inbox.workspaceId;
+    await db.update(workspaces).set({ vaultKeyId: vaultStub.vaultKeyId }).where(eq(workspaces.id, workspaceId));
     const stub = {
       wrappedKey: "private",
       wrapIv: "private",
@@ -482,7 +509,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
             label: "demo",
             serviceKey: "demo",
             identityId: r.id,
-            ...stub,
+            ...vaultStub,
             createdAt: at,
           })),
         );
@@ -526,7 +553,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         .where(eq(schema.vaultEntries.workspaceId, workspaceId));
     }
   }, 30000);
-  test("MCP verifies the full grant and queues only new authorized Cloud signups", async () => {
+  test("MCP verifies the full grant and rejects even authorized Cloud signups", async () => {
     const inbox = await allocate();
     const invoke = (name: string, args: object, token = "full") =>
       app.request("/mcp", {
@@ -555,23 +582,12 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       identityId: inbox.id, idempotencyKey: uuid(),
     };
     const tool = "request_browser_task";
-    expect((await invoke(tool, args, owner)).status).toBe(403);
-    const run = await call(tool, args);
-    expect(run.status).toBe("queued");
-    expect(run.url).toBeUndefined();
-    expect((await call(tool, args)).id).toBe(run.id);
-    const [record] = await db.select().from(jobs).where(eq(jobs.id, run.id));
-    expect(record.queuedAt).not.toBeNull();
-    await post("browser/" + run.id + "/cancel", {});
-    expect((await call(tool, args)).status).toBe("cancelled");
-    const rest = { ...args, idempotencyKey: uuid() };
-    const proposal = await post("browser", rest);
-    expect(await call(tool, rest)).toMatchObject({ id: proposal.id, status: "pending", url: proposal.url });
-    await post("browser/" + proposal.id + "/cancel", {});
-    const signin = await call(tool, { ...args, task: "signin", idempotencyKey: uuid() });
-    expect(signin.status).toBe("pending");
-    expect(signin.url).toBeTruthy();
-    await post("browser/" + signin.id + "/cancel", {});
+    for (const task of ["signup", "signin"]) {
+      const response = await invoke(tool, { ...args, task });
+      expect((await response.json()).error.code).toBe(-32602);
+      expect((await request("browser", { ...args, task })).status).toBe(422);
+    }
+    expect(await db.select().from(jobs).where(eq(jobs.identityId, inbox.id))).toHaveLength(0);
   });
   test("no cross-workspace access or MCP billing authority", async () => {
     const j = await make("cloud");
@@ -807,207 +823,26 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       await db.delete(jobs).where(inArray(jobs.id, rows.map(r => r.id)));
     }
   });
-  test("Local selects a Forward account before Cloud review, approval and execution", async () => {
-    await post("inbox-prefix");
-    const [inbox] = (await post("identities?q=forward&page=1")).items;
-    const service = "selection.example.test", loginEmail = "shared@example.test";
-    for (const email of [loginEmail, "another@example.test"])
-      await post("forwarding/sources", { email, services: [service] });
-    const save = async (username: string) => {
-      const response = await request("vault", {
-        identityId: inbox.id, service, loginEmail, username, accountLabel: username,
-        password: "test-only-password",
-      });
-      expect(response.status).toBe(201);
-      return response.json();
-    };
-    const first = await save("One");
-    const second = await save("Two");
-    const input = { mode: "cloud", identityId: inbox.id, task: "signin",
-      website: "https://" + service, idempotencyKey: uuid() };
-    expect((await request("browser", input)).status).toBe(409);
-    expect((await request("browser", { ...input, accountId: uuid() })).status).toBe(409);
-    expect((await request("browser", { ...input, accountId: first.accountId, loginEmail: "another@example.test" })).status).toBe(409);
-    const proposal = await post("browser", { ...input, accountId: second.accountId, loginEmail });
-    expect(proposal).toMatchObject({ accountId: second.accountId, accountLabel: "Two", email: loginEmail });
-    expect((await request("browser", { ...input, accountId: first.accountId })).status).toBe(409);
-    await start(proposal);
-    const [job] = await db.select().from(jobs).where(eq(jobs.id, proposal.id));
-    expect(job.vaultId).toBe(second.id);
-    await post("browser/" + proposal.id + "/cancel", {});
-    const stale = await post("browser", { ...input, accountId: first.accountId, idempotencyKey: uuid() });
-    await db.update(schema.inventory).set({ status: "closed" }).where(eq(schema.inventory.id, first.accountId));
-    expect((await request("browser/" + stale.id + "/start", {
-      target: stale.target, identityId: inbox.id, task: "signin", approveVault: true,
-    })).status).toBe(409);
-    const signup = { ...input, task: "signup", idempotencyKey: uuid() };
-    expect((await request("browser", signup)).status).toBe(409);
-    expect((await request("browser", { ...signup, loginEmail })).status).toBe(409);
-    expect((await post("browser", { ...signup, loginEmail: "another@example.test" })).email).toBe("another@example.test");
+  test("old external proposals cannot be approved and stale jobs cannot be claimed", async () => {
+    const inbox = await allocate();
+    const agent = worker(db, kek, config, providers(config, async () => {
+      throw Error("Unexpected provider request");
+    }));
+    for (const task of ["signup", "signin"] as const) {
+      const [job] = await db.insert(jobs).values({
+        workspaceId: inbox.workspaceId, requestKey: uuid(), identityId: inbox.id,
+        email: inbox.email, mode: "cloud", task, target: "https://example.test/",
+        status: "pending", phase: task,
+        meter: { version: "test", calls: [], sessions: [] },
+      }).returning();
+      expect((await request("browser/" + job.id + "/start", {
+        target: job.target, task, identityId: inbox.id, approveVault: true,
+      })).status).toBe(410);
+      await db.update(jobs).set({ status: "queued", queuedAt: new Date() }).where(eq(jobs.id, job.id));
+      expect(await agent.claim()).toBeUndefined();
+      await post("browser/" + job.id + "/cancel", {});
+    }
   });
-  test("Forward signups bind the mapped address before review and reject later changes", async () => {
-    await post("inbox-prefix");
-    const [inbox] = await post("identities?q=forward&page=1").then(page => page.items);
-    const input = { task: "signup", mode: "cloud", identityId: inbox.id,
-      website: "https://service.example.test/signup", idempotencyKey: uuid() };
-    expect((await request("browser", input)).status).toBe(422);
-    const services = ["service.example.test"];
-    const email = "original@example.test";
-    await post("forwarding/sources", {email, services});
-    const proposal = await post("browser", input);
-    expect(proposal.email).toBe(email);
-    await post("forwarding/sources", {email, services: []});
-    await post("forwarding/sources", {email:"other@example.test", services});
-    expect((await request("browser/" + proposal.id + "/start", {
-      target: proposal.target, identityId: inbox.id, task:"signup", approveVault: true,
-    })).status).toBe(409);
-  });
-  test.skipIf(!process.env.CHROMIUM_PATH)(
-    "Cloud signup requires a confirmed saved password and immediately closes on external verification",
-    async () => {
-      for (const flow of ["passwordless", "edited", "code", "password"]) {
-        const forward = flow === "password";
-        const inbox = forward
-          ? (await post("identities?q=forward&page=1")).items[0]
-          : await allocate();
-        if (forward) {
-          for (const email of ["new@example.test", "second@example.test"])
-            await post("forwarding/sources", { email, services: ["fixture.invalid"] });
-        }
-        const proposal = await post("browser", {
-          ...(forward ? { loginEmail: "second@example.test" } : {}),
-          identityId: inbox.id,
-          task: "signup",
-          mode: "cloud",
-          website: "https://fixture.invalid/signup",
-          idempotencyKey: uuid(),
-        });
-        await start(proposal);
-        const pool = worker(db, kek, config);
-        const job = (await pool.claim())!;
-        expect(job.id).toBe(proposal.id);
-        if (flow === "code") {
-          for (const code of ["012345", "123456"]) {
-            const id = uuid();
-            await db.insert(schema.messages).values({
-              id,
-              identityId: inbox.id,
-              deliveryId: uuid(),
-              receivedAt: new Date(),
-              sender: "mail@fixture.invalid",
-              fromAddress: "mail@fixture.invalid",
-              subject: "Verification code",
-              truncated: false,
-              ...(await encryptValue(
-                kek,
-                job.workspaceId,
-                id,
-                "Your code is " + code,
-                "message",
-              )),
-            });
-          }
-        }
-        const browser = await chromium.launch({
-          executablePath: process.env.CHROMIUM_PATH,
-        });
-        const page = await browser.newPage({ serviceWorkers: "block" });
-        let stopped = 0;
-        let acceptedUpdate = false;
-        page.on("console", message => {
-          if (message.text() === "accepted update") acceptedUpdate = true;
-        });
-        try {
-          await page.route("**/*", (route) =>
-            route.fulfill({
-              contentType: "text/html",
-              body: `<form><input type="email">
-              ${flow !== "passwordless" ? '<input type="password">' : ""}
-              ${flow === "password" ? `
-                <label><input type="checkbox" required disabled id="terms">I agree to the Terms of Service</label>
-                <label><input type="checkbox" required>I acknowledge the Privacy Policy</label>
-                <label><input type="checkbox" id="offers">Receive special offers</label>
-              ` : ""}
-              <button>Create account</button></form><script>
-                const form = document.querySelector('form');
-                if ('${flow}' === 'password') form.querySelector('[type=email]').oninput =
-                  () => { document.querySelector('#terms').disabled = false; };
-                if ('${flow}' === 'edited') form.querySelector('[type=password]').oninput =
-                  e => { e.target.value = 'changed'; };
-                form.onsubmit = event => {
-                  event.preventDefault();
-                  if (document.querySelector('#offers')?.checked) return;
-                  const email = form.querySelector('[type=email]').value;
-                  window.finish = () => { form.innerHTML = '<p>'+email+'</p><button>Logout</button>'; };
-                  if ('${flow}' === 'code') form.innerHTML = '<input name="otp">';
-                  else window.finish();
-                  if ('${flow}' === 'password') {
-                    const dialog = document.createElement('dialog');
-                    dialog.innerHTML = '<h2>Revised Privacy Policy</h2><button>Accept</button>';
-                    document.body.append(dialog);
-                    dialog.querySelector('button').onclick = () => {
-                      console.log('accepted update');
-                      dialog.close();
-                    };
-                    dialog.showModal();
-                  }
-                };
-              </script>`,
-            }),
-          );
-          const provider = providers(config, async (_, init) => {
-            if (init.method === "POST") return Response.json({id: uuid(), cdpUrl: "wss://fixture.invalid"});
-            if (init.method === "PATCH") stopped++;
-            return Response.json({status: "stopped", browserCost: 0, proxyCost: 0, proxyUsedMb: 0});
-          });
-          const agent = worker(db, kek, config, {
-            ...provider,
-            decide: async (phase, controls) => ({
-              action: controls[0],
-              reason: undefined,
-              usage: price(phase, { input_tokens: 10, output_tokens: 1 }),
-            }),
-          }, d => drive(d, async () => browser));
-          await agent.processJob(job);
-          const result = await post("browser/" + job.id);
-          expect(stopped).toBe(1);
-          expect(result.status).toBe(flow === "password" ? "success" : "failed");
-          expect(result.credentialSaved).toBe(flow === "password");
-          expect(acceptedUpdate).toBe(flow === "password");
-          if (flow === "code") expect(result.reason).toContain("verification code");
-          if (flow === "code") {
-            const unread = await post(
-              "messages?page=1&unread=true&inbox=" + inbox.id,
-            );
-            expect(unread.total).toBe(2);
-          }
-          const entries = await db
-            .select()
-            .from(schema.vaultEntries)
-            .where(and(eq(schema.vaultEntries.identityId, inbox.id),
-              eq(schema.vaultEntries.serviceKey, "fixture.invalid")));
-          if (forward) {
-            expect(entries[0].slot).toBe(job.id);
-            const retry = await post("browser", {
-              mode: job.mode, task: job.task, website: job.target, identityId: inbox.id,
-              loginEmail: job.email, idempotencyKey: job.requestKey,
-            });
-            expect(retry.id).toBe(job.id);
-            const [saved] = await db.select().from(schema.inventory).where(eq(schema.inventory.slot, job.id));
-            expect(saved).toMatchObject({ status: "active", loginEmail: "second@example.test" });
-          }
-          expect(entries.length).toBe(flow === "password" ? 1 : 0);
-        } finally {
-          await browser.close();
-          await db.delete(schema.vaultEntries).where(and(
-            eq(schema.vaultEntries.identityId, inbox.id), eq(schema.vaultEntries.serviceKey, "fixture.invalid"),
-          ));
-          await db.delete(jobs).where(eq(jobs.id, job.id));
-        }
-      }
-    },
-    45000,
-  );
   test.skipIf(!process.env.CHROMIUM_PATH)(
     "two offline browser fixtures finish one metered journey with a fake model",
     async () => {
@@ -1180,6 +1015,10 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       launched = false;
     const billing = {
       match: async () => id,
+      renewal: async () => ({
+        cardLast4: "1234", manageUrl: "https://whop.com/billing/manage/example",
+        periodEnd: null, nextPaymentAt: null, cancelAtPeriodEnd: null,
+      }),
       active: async (value: string) => active && value === id,
       checkout: "https://whop.com/checkout/fixture/",
     };
@@ -1211,6 +1050,13 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         linked: true,
       });
       expect((await link(second)).status).toBe(409);
+      const usage = async (query: string) => (await paid.request("/v1/browser/usage" + query, {
+        headers: { Authorization: "Bearer " + subject },
+      })).json();
+      expect(await usage("")).toMatchObject({ cardLast4: null, manageUrl: null });
+      expect(await usage("?details=billing")).toMatchObject({
+        cardLast4: "1234", manageUrl: "https://whop.com/billing/manage/example",
+      });
       const [account] = await db
         .select()
         .from(workspaces)
@@ -1374,13 +1220,11 @@ describe.skipIf(!url)("isolated browser jobs", () => {
           accounts.map((a) => a.id),
         ),
       );
-      const siteA = await enqueue(1, 1, "https://example.org/join");
-      const siteB = await enqueue(2, 2, "https://example.org/register");
-      const siteC = await enqueue(3, 3, "https://example.net/register");
-      expect((await replicas[0].claim())?.id).toBe(siteA.id);
-      expect((await replicas[1].claim())?.id).toBe(siteC.id);
-      await free(siteA.id);
-      expect((await replicas[0].claim())?.id).toBe(siteB.id);
+      await enqueue(1, 1, "https://example.org/join");
+      await enqueue(2, 2, "https://example.org/register");
+      const benchmark = await enqueue(1, 3);
+      expect((await replicas[0].claim())?.id).toBe(benchmark.id);
+      expect(await replicas[1].claim()).toBeUndefined();
     } finally {
       await db.delete(workspaces).where(inArray(workspaces.clerkUserId, users));
     }

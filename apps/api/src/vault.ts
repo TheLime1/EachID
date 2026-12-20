@@ -8,7 +8,7 @@ import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { encryptValue } from "./crypto";
+
 import {
   accountLink,
   identityView,
@@ -17,9 +17,17 @@ import {
   mailboxFilter,
 } from "./directory";
 import { idParam, readJson } from "./request";
-import { identities, inventory, vaultEntries } from "./schema";
+import { identities, inventory, vaultEntries, workspaces } from "./schema";
 import type { AppEnv, Database } from "./types";
-import { exportVault, openEntry } from "./vault-export";
+import {
+  config,
+  encryptedEntry,
+  envelope,
+  exportVault,
+  keyId,
+  requireKey,
+  sealed,
+} from "./vault-export";
 
 type Env = AppEnv & {
   Bindings: {
@@ -90,13 +98,36 @@ const vaultMetadata = {
   createdAt: vaultEntries.createdAt,
 };
 
-export function vaultRoutes(db: Database, kek: CryptoKey) {
+export function vaultRoutes(db: Database) {
   const api = new Hono<Env>();
   api.use("*", async (c, next) => {
     if (!c.get("isAdmin") && c.env.vaultReveal === undefined)
       return c.json({ error: "Workspace administrator required" }, 403);
     c.header("Cache-Control", "private, no-store");
     await next();
+  });
+
+  api.get("/config", async (c) =>
+    c.json(await config(db, c.get("workspaceId"))),
+  );
+
+  // A verified administrator can establish the fingerprint only once. No
+  // endpoint accepts the local secret or resets an existing fingerprint.
+  api.post("/unlock", async (c) => {
+    if (c.env.mcp || !c.get("isAdmin") || !c.env.session)
+      return c.json({ error: "Administrator session required" }, 403);
+    if (!c.env.session.recentlyVerified)
+      return c.json(reverificationError("strict"), 403);
+    const input = await readJson(c.req.raw, z.strictObject({ keyId }));
+    const workspaceId = c.get("workspaceId");
+    await db
+      .update(workspaces)
+      .set({ vaultKeyId: input.keyId })
+      .where(
+        and(eq(workspaces.id, workspaceId), isNull(workspaces.vaultKeyId)),
+      );
+    await requireKey(db, workspaceId, input.keyId);
+    return c.json({ workspaceId, keyId: input.keyId });
   });
 
   api.get("/", async (c) => {
@@ -188,21 +219,13 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
       rows.sort((a, b) => rank(a) - rank(b));
     }
     const batch = rows.slice(0, size);
-    const items = await Promise.all(
-      batch.map(async ({ entry, accountId, identityId, email }) => {
-        const { username, password } = await openEntry(kek, entry);
-        return {
-          id: entry.id,
-          accountId,
-          identityId,
-          email,
-          service: entry.label,
-          username,
-          password,
-        };
-      }),
-    );
-    c.set("activityIds", [...new Set(items.map((item) => item.identityId))]);
+    const items = batch.map(({ entry, accountId, email }) => ({
+      ...encryptedEntry(entry),
+      accountId,
+      email,
+      service: entry.label,
+    }));
+    c.set("activityIds", [...new Set(batch.map((item) => item.identityId))]);
     return c.json({
       items,
       nextCursor: rows.length > size ? batch[size - 1].entry.id : null,
@@ -210,20 +233,25 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
   });
 
   api.post("/", async (c) => {
+    if (c.env.mcp) return c.json({ error: "Encrypted client required" }, 403);
     const data = await readJson(
       c.req.raw,
-      accountInput.extend({ status: inventoryStatus.optional() }),
+      accountInput.extend({
+        id: uuid,
+        sealed,
+        status: inventoryStatus.optional(),
+      }),
     );
     const service = accountService(data.service);
     if (!service)
       return c.json({ error: "Invalid service name or website" }, 400);
-    const id = crypto.randomUUID();
+    const id = data.id;
+    await requireKey(db, c.get("workspaceId"), data.sealed.keyId);
     const workspaceId = c.get("workspaceId");
     const record = await db.transaction(async (tx) => {
       const [mailbox] = await tx
         .select({
           id: identities.id,
-          email: identities.email,
           isForwarding: identities.isForwarding,
         })
         .from(identities)
@@ -240,18 +268,13 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
         throw new HTTPException(422, {
           message: "Original email and account label require Forward",
         });
-      const username = data.username || data.loginEmail || mailbox.email;
-      if (mailbox.isForwarding && username.toLowerCase() === mailbox.email)
-        throw new HTTPException(422, {
-          message: "Provide the original login for the Forward inbox",
-        });
-      // Serialize sibling saves on the mailbox. Compare encrypted handles privately,
-      // including legacy logins with no routing metadata. Never expose a password.
+      // Matching encrypted usernames on the server would require disclosure.
+      // Use explicit registration IDs and distinct, public Forward labels.
       let slot = "";
       let loginEmail = data.loginEmail;
       if (mailbox.isForwarding || data.accountId) {
         const existing = await tx
-          .select({ account: inventory, credential: vaultEntries })
+          .select({ account: inventory, credential: vaultEntries.id })
           .from(inventory)
           .leftJoin(vaultEntries, accountLink)
           .where(
@@ -269,57 +292,23 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
           throw new HTTPException(404, { message: "Account not found" });
         if (selected?.credential) return;
         if (mailbox.isForwarding) {
-          const normalize = (value: string) =>
-            value.normalize("NFKC").toLowerCase();
-          const handle = normalize(username);
-          const candidates = existing.filter(
-            ({ account, credential }) =>
-              !credential &&
-              (data.accountLabel
-                ? account.accountLabel?.toLowerCase() ===
-                  data.accountLabel.toLowerCase()
-                : account.username && normalize(account.username) === handle),
-          );
-          if (!selected && candidates.length > 1)
-            throw new HTTPException(409, {
-              message: "Select the existing registration by accountId",
+          if (!selected && (!data.accountLabel || !loginEmail))
+            throw new HTTPException(422, {
+              message:
+                "Choose a Forward label and original email or select an account",
             });
-          const match = selected ?? candidates[0];
           if (
-            data.loginEmail &&
-            match?.account.loginEmail &&
-            match.account.loginEmail !== data.loginEmail
+            selected?.account.loginEmail &&
+            loginEmail &&
+            selected.account.loginEmail !== loginEmail
           )
             throw new HTTPException(409, {
               message: "Check the original email for this account",
             });
-          loginEmail ??=
-            match?.account.loginEmail ??
-            (z.email().safeParse(username).success
-              ? username.toLowerCase()
-              : undefined);
-          for (const { account, credential } of existing) {
-            if (
-              loginEmail &&
-              account.loginEmail &&
-              loginEmail !== account.loginEmail
-            )
-              continue;
-            if (!credential) {
-              if (!match && !account.username && !account.accountLabel)
-                throw new HTTPException(409, {
-                  message: "Select the existing registration by accountId",
-                });
-              continue;
-            }
-            const saved = await openEntry(kek, credential);
-            if (saved.username && normalize(saved.username) === handle)
-              throw new HTTPException(409, {
-                message: "This Forward login is already saved",
-              });
-          }
+          loginEmail ??= selected?.account.loginEmail ?? undefined;
           slot =
-            match?.account.slot ?? (existing.length ? crypto.randomUUID() : "");
+            selected?.account.slot ??
+            (existing.length ? crypto.randomUUID() : "");
           if (
             existing.some(
               (row) =>
@@ -334,13 +323,6 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
             });
         }
       }
-      const value = JSON.stringify({
-        username,
-        password: data.password,
-        identityId: mailbox.id,
-        service: service.key,
-      });
-      const envelope = await encryptValue(kek, workspaceId, id, value, "vault");
       const [saved] = await tx
         .insert(vaultEntries)
         .values({
@@ -350,7 +332,7 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
           identityId: mailbox.id,
           serviceKey: service.key,
           slot,
-          ...envelope,
+          ...envelope(data.sealed),
         })
         .onConflictDoNothing({
           target: [
@@ -399,7 +381,7 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
   api.post("/export", async (c) => {
     if (c.env.mcp)
       return c.json({ error: "Workspace administrator session required" }, 403);
-    const { format } = await readJson(
+    await readJson(
       c.req.raw,
       z.strictObject({
         format: z.enum(["csv", "txt"]),
@@ -408,14 +390,8 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
     );
     if (!c.env.session?.recentlyVerified)
       return c.json(reverificationError("strict"), 403);
-    const file = await exportVault(db, kek, c.get("workspaceId"), format);
-    if (!file) return c.body(null, 204);
-    c.header("Content-Type", file.type);
-    c.header(
-      "Content-Disposition",
-      `attachment; filename="eachid-vault.${format}"`,
-    );
-    return c.body(file.stream());
+    const rows = await exportVault(db, c.get("workspaceId"));
+    return rows.length ? c.json(rows) : c.body(null, 204);
   });
   api.get("/:id", async (c) => {
     if (c.env.mcp)
@@ -431,9 +407,13 @@ export function vaultRoutes(db: Database, kek: CryptoKey) {
       );
     if (!row) return c.json({ error: "Entry not found" }, 404);
     if (row.identityId) c.set("activityIds", [row.identityId]);
-    return c.json(await openEntry(kek, row));
+    return c.json(encryptedEntry(row));
   });
   api.delete("/:id", async (c) => {
+    if (c.env.mcp || !c.get("isAdmin"))
+      return c.json({ error: "Workspace administrator session required" }, 403);
+    if (!c.env.session?.recentlyVerified)
+      return c.json(reverificationError("strict"), 403);
     const [row] = await db
       .delete(vaultEntries)
       .where(

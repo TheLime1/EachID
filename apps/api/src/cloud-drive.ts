@@ -4,12 +4,11 @@ import { randomBytes } from "node:crypto";
 import { accountService } from "@eachid/contracts";
 import type { Phase } from "@eachid/contracts/browser";
 import type { Database } from "./types";
-import { browserJobs as jobs, vaultEntries, messages, inventory, identities } from "./schema";
-import { activeInbox, checkBrowserLogin, digest, newGrant, type Job } from "./browser";
-import { encryptValue, decryptValue } from "./crypto";
+import { browserJobs as jobs, messages } from "./schema";
+import { activeInbox, localOnly, digest, newGrant, type Job } from "./browser";
+import { decryptValue } from "./crypto";
 import { signupVerification } from "./signup-verification";
 import { ProviderError, type providers } from "./cloud-provider";
-import { handleAgreement } from "./cloud-agreements";
 
 export class TaskFailed extends Error {}
 export type Driver = {
@@ -66,41 +65,6 @@ async function controls(page: Page, phase: Phase) {
   return map;
 }
 
-// Read the specific form associated with the submit button. Never send the
-// expected password to a second page context to make this comparison.
-async function matchesSignup(
-  control: Locator,
-  username: string,
-  password: string,
-) {
-  const form = await control.evaluate((button, emailSelector) => {
-    if (
-      !(
-        button instanceof HTMLButtonElement ||
-        button instanceof HTMLInputElement
-      ) ||
-      button.type !== "submit" ||
-      !button.form
-    )
-      return null;
-    const fields = Array.from(button.form.elements).filter(
-      (el): el is HTMLInputElement =>
-        el instanceof HTMLInputElement && !el.matches(":disabled"),
-    );
-    return {
-      username: fields.find((el) => el.matches(emailSelector))?.value,
-      passwords: fields
-        .filter((el) => el.type === "password")
-        .map((el) => el.value),
-    };
-  }, inputs.email);
-  return (
-    form?.username === username &&
-    form.passwords.length > 0 &&
-    form.passwords.every((value) => value === password)
-  );
-}
-
 async function getBenchmarkCode(d: Driver) {
   const { job, db, kek } = d;
   if (job.task !== "benchmark") throw new TaskFailed("External verification required");
@@ -143,45 +107,21 @@ export async function drive(
   d: Driver,
   connect = (url: string) => chromium.connectOverCDP(url, { timeout: 12000 }),
 ) {
-  const { db, job, kek } = d;
-  const { workspaceId, identityId, target, task } = job;
-  const bench = task === "benchmark",
-    origin = new URL(target).origin;
-  const service = accountService(target)!;
-  let password = randomBytes(24).toString("base64url") + "aA1!",
-    username = job.email;
+  const { db, job } = d;
+  // Defense in depth for leases issued by older workers. Only the isolated
+  // exercise uses a disposable password, never a website login or Vault key.
+  if (job.task !== "benchmark") throw new TaskFailed(localOnly);
+  const { workspaceId, identityId, target } = job;
+  const origin = new URL(target).origin;
+  const password = randomBytes(24).toString("base64url") + "aA1!";
   const inbox = await activeInbox(db, workspaceId, identityId);
-  await checkBrowserLogin(db, inbox, job);
-  // A Forward signup gets its own slot. The inventory trigger activates that
-  // exact pending registration when the encrypted entry is inserted.
-  const slot = inbox.isForwarding && task === "signup" ? job.id : "";
-  if (task === "signin") {
-    const [record] = await db
-      .select()
-      .from(vaultEntries)
-      .where(
-        and(
-          eq(vaultEntries.id, job.vaultId!),
-          eq(vaultEntries.workspaceId, workspaceId),
-          eq(vaultEntries.identityId, identityId),
-          eq(vaultEntries.serviceKey, service.key),
-        ),
-      );
-    if (!record) throw new TaskFailed("Vault login unavailable");
-    const data = JSON.parse(await decryptValue(kek, record, "vault"));
-    if (data.service !== service.key || data.identityId !== identityId)
-      throw Error("Invalid Vault binding");
-    if (inbox.isForwarding && data.username.includes("@") && data.username.toLowerCase() !== job.email)
-      throw new TaskFailed("Check the saved login against the forwarding address");
-    username = data.username;
-    password = data.password;
-  }
+  if (inbox.email !== job.email) throw new TaskFailed("Mailbox changed");
   const owned = and(
     eq(jobs.id, job.id),
     eq(jobs.lease, job.lease!),
     eq(jobs.status, "running"),
   );
-  for (const initial of bench ? (["signup", "signin"] as const) : [job.phase]) {
+  for (const initial of ["signup", "signin"] as const) {
     await d.check();
     await d.session(initial, async (url) => {
       const browser = await connect(url).catch(() => {
@@ -209,7 +149,6 @@ export async function drive(
             (req.isNavigationRequest() ||
               !["GET", "HEAD"].includes(req.method())) &&
             !(
-              bench &&
               dest.origin === "https://api.eachid.dev" &&
               dest.pathname === "/v1/exercise/" + job.id
             )
@@ -217,56 +156,45 @@ export async function drive(
             return route.abort();
           return route.continue();
         });
-        if (bench) {
-          const grant = newGrant();
-          await db
-            .update(jobs)
-            .set({
-              grantHash: digest(grant),
-              expiresAt: new Date(Date.now() + 300000),
-            })
-            .where(owned);
-          await page.addInitScript(
-            ({ origin, id, grant, email, phase }) => {
-              if (
-                location.origin === origin &&
-                ["/benchmark", "/benchmark/", "/benchmark/run"].includes(
-                  location.pathname,
-                ) &&
-                window.top === window
-              )
-                sessionStorage.setItem(
-                  "exercise:" + id,
-                  JSON.stringify({ grant, email, phase }),
-                );
-            },
-            { origin, id: job.id, grant, email: job.email, phase: initial },
-          );
-        }
+        const grant = newGrant();
+        await db
+          .update(jobs)
+          .set({
+            grantHash: digest(grant),
+            expiresAt: new Date(Date.now() + 300000),
+          })
+          .where(owned);
+        await page.addInitScript(
+          ({ origin, id, grant, email, phase }) => {
+            if (
+              location.origin === origin &&
+              ["/benchmark", "/benchmark/", "/benchmark/run"].includes(
+                location.pathname,
+              ) &&
+              window.top === window
+            )
+              sessionStorage.setItem(
+                "exercise:" + id,
+                JSON.stringify({ grant, email, phase }),
+              );
+          },
+          { origin, id: job.id, grant, email: job.email, phase: initial },
+        );
         await page
-          .goto(bench ? target + "?id=" + job.id : target, {
+          .goto(target + "?id=" + job.id, {
             waitUntil: "domcontentloaded",
             timeout: 20000,
           })
           .catch(() => {
             throw new TaskFailed("Browser navigation failed");
           });
-        let phase: Phase = initial;
         const submitted = new Set<Phase>();
-        let filledPassword = false;
-        let submittedPassword = false;
-        let agreementWaits = 0;
         for (let step = 0; step < 24; step++) {
           await sleep(450);
           const state = await d.check();
-          if (bench) {
-            if (
-              state.phase === "complete" ||
-              (state.phase === "signin" && initial === "signup")
-            )
-              return;
-            phase = state.phase;
-          }
+          if (state.phase === "complete" || (state.phase === "signin" && initial === "signup"))
+            return;
+          const phase = state.phase;
           if (new URL(page.url()).origin !== origin)
             throw new TaskFailed("Review the destination");
           if (
@@ -279,116 +207,11 @@ export async function drive(
               .count()
           )
             throw new TaskFailed("The site reported an error");
-          let agreementDisabled = false;
-          if (!bench) {
-            const needsCode = await page
-              .locator(inputs.code)
-              .filter({ visible: true })
-              .count();
-            if (needsCode && phase !== "verify") {
-              const now = new Date();
-              await db
-                .update(jobs)
-                .set({
-                  phase: "verify",
-                  phaseAt: now,
-                  timings: {
-                    ...state.timings,
-                    [phase]: now.getTime() - state.phaseAt!.getTime(),
-                  },
-                })
-                .where(owned);
-              phase = "verify";
-            }
-            if (needsCode) {
-              // External From headers are display metadata. Only our benchmark
-              // has a trusted delivery ID bound to the current challenge.
-              throw new TaskFailed("The site requires a verification code. Cloud stopped without reading your mail.");
-            }
-            // Updated agreements can cover a page that already shows the
-            // account and logout button. Resolve them before declaring success.
-            const agreement = await handleAgreement(page);
-            if (agreement === "handled") {
-              agreementWaits = 0;
-              continue;
-            }
-            agreementDisabled = agreement === "disabled";
-            if (
-              !agreementDisabled &&
-              (submitted.size || phase === "verify") &&
-              (await (await button(page, buttons.logout)).isVisible()) &&
-              (await page
-                .getByText(username, { exact: true })
-                .first()
-                .isVisible())
-            ) {
-              if (task === "signup") {
-                if (!submittedPassword)
-                  throw new TaskFailed("Could not verify the submitted login. No password saved.");
-                const id = crypto.randomUUID();
-                const envelope = await encryptValue(
-                  kek,
-                  workspaceId,
-                  id,
-                  JSON.stringify({
-                    username,
-                    password,
-                    identityId,
-                    service: service.key,
-                  }),
-                  "vault",
-                );
-                await d.check();
-                // Record the outcome with the credential. If ownership or the
-                // lease changed after submission, roll back both writes.
-                await db.transaction(async (tx) => {
-                  const [running] = await tx
-                    .update(jobs)
-                    .set({ vaultId: id })
-                    .where(owned)
-                    .returning({ id: jobs.id });
-                  if (!running) throw new TaskFailed("Task stopped");
-                  const [saved] = await tx
-                    .insert(vaultEntries)
-                    .values({
-                      id,
-                      workspaceId,
-                      identityId,
-                      slot,
-                      label: service.label,
-                      serviceKey: service.key,
-                      ...envelope,
-                    })
-                    .onConflictDoNothing()
-                    .returning({ id: vaultEntries.id });
-                  if (!saved) throw new TaskFailed("Existing Vault entry preserved");
-                });
-              }
-              if (state.phase === phase)
-                await db
-                  .update(jobs)
-                  .set({
-                    timings: {
-                      ...state.timings,
-                      [phase]: Date.now() - state.phaseAt!.getTime(),
-                    },
-                  })
-                  .where(owned);
-              return;
-            }
-          }
           const options = await controls(page, phase);
           // Never offer submission while a supported field is still blank.
           if ([...options.keys()].some((key) => key.startsWith("fill "))) {
-            agreementWaits = 0;
             for (const name of options.keys())
               if (name.startsWith("click ")) options.delete(name);
-          } else if (agreementDisabled) {
-            // Allow a scroll event to enable the control. Never force it or
-            // submit a form while a required agreement is outstanding.
-            if (++agreementWaits > 4)
-              throw new TaskFailed("The site kept agreement acceptance disabled");
-            continue;
           }
           if (!options.size) {
             if (step > 6)
@@ -398,7 +221,7 @@ export async function drive(
           }
           // Only the normalized action names go to the model. No page text, screenshots, URLs or values.
           const { action, usage, reason } = await d.provider
-            .decide(phase, [...options.keys()], d.signal, bench)
+            .decide(phase, [...options.keys()], d.signal, true)
             .catch(async (err) => {
               job.meter.incomplete = true;
               await d.saveMeter();
@@ -420,26 +243,14 @@ export async function drive(
           if (action.startsWith("fill ")) {
             await control.fill(
               action === "fill email"
-                ? username
+                ? job.email
                 : action === "fill password"
                   ? password
                   : code!,
             );
-            if (action === "fill password") filledPassword = true;
           } else {
             if (submitted.has(phase))
               throw new TaskFailed("Submission could not be confirmed. Check the site before retrying.");
-            // A signed-in page alone cannot prove a password was used. Only
-            // save after a matching, unedited signup form was actually clicked.
-            const matchingForm =
-              task === "signup" &&
-              phase === "signup" &&
-              filledPassword &&
-              (await matchesSignup(control, username, password));
-            // Do not create a passwordless or edited account that Cloud
-            // would be unable to save and sign back into.
-            if (task === "signup" && !matchingForm)
-              throw new TaskFailed("Could not confirm the email and password. Signup was not submitted.");
             if (
               phase === "logout" ||
               (await page
@@ -449,28 +260,7 @@ export async function drive(
                 .count())
             )
               submitted.add(phase);
-            const registration = {
-              workspaceId, identityId, serviceKey: service.key, service: service.label,
-              slot, loginEmail: slot ? job.email : null,
-              method: "password", status: "pending",
-            };
-            if (matchingForm && slot) {
-              // Lock the same mailbox as Vault saves. Two approved jobs must
-              // never submit the same address before either records a login.
-              await db.transaction(async tx => {
-                await tx.select({ id: identities.id }).from(identities)
-                  .where(and(eq(identities.workspaceId, workspaceId), eq(identities.id, identityId)))
-                  .for("update");
-                await checkBrowserLogin(tx, inbox, job);
-                await tx.insert(inventory).values(registration);
-              });
-              await d.check();
-            }
             await control.click();
-            if (matchingForm) {
-              submittedPassword = true;
-              if (!slot) await db.insert(inventory).values(registration).onConflictDoNothing();
-            }
           }
         }
         throw new TaskFailed("Step limit reached");

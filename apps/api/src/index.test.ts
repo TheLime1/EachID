@@ -8,26 +8,26 @@ const unusedDb = new Proxy({} as Database, { get: () => { throw new Error("Unexp
 const org = crypto.randomUUID();
 const id = crypto.randomUUID();
 
-describe("credential envelopes", () => {
+describe("server-managed envelopes", () => {
   test("round-trips Unicode and uses a different data key for each envelope", async () => {
     const kek = await randomKey();
     const text = "Internal ✓";
-    const first = await encryptValue(kek, org, id, text, "vault");
-    const second = await encryptValue(kek, org, id, text, "vault");
+    const first = await encryptValue(kek, org, id, text, "webhook");
+    const second = await encryptValue(kek, org, id, text, "webhook");
     expect(first.wrappedKey).not.toBe(second.wrappedKey);
     expect(first.ciphertext).not.toBe(second.ciphertext);
-    expect(await decryptValue(kek, { ...first, workspaceId: org, id }, "vault")).toBe(text);
+    expect(await decryptValue(kek, { ...first, workspaceId: org, id }, "webhook")).toBe(text);
   });
 
   test("rejects altered ciphertext, swapped tenants, record types and wrapping keys", async () => {
     const kek = await randomKey();
-    const row = { ...await encryptValue(kek, org, id, "secret", "vault"), workspaceId: org, id };
+    const row = { ...await encryptValue(kek, org, id, "secret", "webhook"), workspaceId: org, id };
     const tampered = Buffer.from(row.ciphertext, "base64");
     tampered[0] ^= 1;
-    await expect(decryptValue(kek, { ...row, ciphertext: tampered.toString("base64") }, "vault")).rejects.toThrow();
-    await expect(decryptValue(kek, { ...row, workspaceId: crypto.randomUUID() }, "vault")).rejects.toThrow();
+    await expect(decryptValue(kek, { ...row, ciphertext: tampered.toString("base64") }, "webhook")).rejects.toThrow();
+    await expect(decryptValue(kek, { ...row, workspaceId: crypto.randomUUID() }, "webhook")).rejects.toThrow();
     await expect(decryptValue(kek, row, "message")).rejects.toThrow();
-    await expect(decryptValue(await randomKey(), row, "vault")).rejects.toThrow();
+    await expect(decryptValue(await randomKey(), row, "webhook")).rejects.toThrow();
   });
 });
 

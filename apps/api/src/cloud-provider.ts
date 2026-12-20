@@ -61,7 +61,6 @@ export type CloudConfig = {
   users: string[];
   concurrency: number;
   proxyCountry: string;
-  testOrigins: string[];
 };
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 // Only fixed, non-sensitive diagnostics may leave the provider boundary.

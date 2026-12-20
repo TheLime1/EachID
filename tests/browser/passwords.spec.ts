@@ -1,21 +1,15 @@
+import { prepareVault } from "./vault-fixture";
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 
-test("Vault replaces one password without revealing it and reviews recovery requests", async ({ page }) => {
+test("Vault replaces a password locally and uploads only an authenticated next revision", async ({ page }) => {
   const origin = "http://127.0.0.1:3000";
   const bundle = execFileSync("bun", ["tests/fixtures/workspace-bundle.ts"], {
     maxBuffer: 8 * 1024 * 1024,
   });
-  const id = "32d24e7c-afcb-47f6-b20c-2af67dd3a9f7";
   const inbox = { id: "inbox1", name: "Test", agent: "Test", email: "user@example.test" };
   const changes: object[] = [];
-  const reviews: object[] = [];
   const account = { id: "login", identityId: inbox.id, mailbox: inbox, label: "example.test", revision: 7 };
-  const change = {
-    id, identityId: inbox.id, service: account.label, mailbox: inbox.email, reason: "recovery",
-    status: "pending", expiresAt: new Date(Date.now() + 900000).toISOString(), clientId: "test-client",
-    inboxUrl: origin + "/workspace?view=Messages&inbox=" + inbox.id,
-  };
   let reveals = 0;
   await page.route("**/*", route => {
     const req = route.request();
@@ -43,30 +37,26 @@ test("Vault replaces one password without revealing it and reviews recovery requ
       total: 1,
     });
     if (path === "/v1/vault") return json({ items: [], total: 0 });
-    if (path === "/v1/vault/login") reveals++;
+    if (path === "/v1/vault/login") {
+      expect(req.method()).toBe("GET");
+      reveals++;
+      return json(current);
+    }
     if (path === "/v1/vault/login/password") {
       expect(req.method()).toBe("PATCH");
       expect(url.search).toBe("");
       changes.push(req.postDataJSON());
+      current = { ...current, revision: 8, sealed: req.postDataJSON().sealed };
       return json({ id: account.id, identityId: inbox.id, revision: ++account.revision });
-    }
-    if (path === "/v1/password-changes/" + id) return json(change);
-    if (path === "/v1/password-changes/" + id + "/review") {
-      expect(req.method()).toBe("POST");
-      reviews.push(req.postDataJSON());
-      change.status = req.postDataJSON().approve ? "approved" : "declined";
-      return json(change);
     }
     return route.abort();
   });
-  await page.goto(origin + "/workspace?view=Vault&passwordChange=" + id);
-  const review = page.getByRole("region", { name: "Password request" });
-  await expect(review).toContainText("test-client");
-  await review.getByRole("button", { name: "Approve once" }).click();
-  await expect(review.getByRole("link", { name: /Open inbox/ })).toHaveAttribute("href", change.inboxUrl);
-  await review.getByRole("button", { name: "Revoke approval" }).click();
-  await expect(review).toContainText("Request declined");
-  expect(reviews).toEqual([{ approve: true }, { approve: false }]);
+  const vault = await prepareVault(page);
+  const username = "fixture-private-username";
+  let current = await vault.encrypt(account, { username, password: "fixture-old-password" });
+  const firstIv = current.sealed.iv;
+  await page.goto(origin + "/workspace?view=Vault");
+  await vault.unlock();
   await page.getByRole("button", { name: "Manage password for example.test" }).click();
   const dialog = page.getByRole("dialog", { name: "Manage password" });
   await dialog.getByRole("button", { name: "Forgot password" }).click();
@@ -84,8 +74,19 @@ test("Vault replaces one password without revealing it and reviews recovery requ
   await save.click();
   await expect(page.getByText("Vault password updated").first()).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  expect(changes).toEqual([{ password, revision: 7, reason: "recovery" }]);
-  expect(reveals).toBe(0);
+  expect(changes).toEqual([{ revision: 7, reason: "recovery", sealed: current.sealed }]);
+  expect(JSON.stringify(changes)).not.toContain(password);
+  expect(JSON.stringify(changes)).not.toContain(username);
+  expect(current.sealed.iv).not.toBe(firstIv);
+  expect(await vault.decrypt(current)).toEqual({ username, password });
+  expect(reveals).toBe(1);
+  await expect(page.locator("body")).not.toContainText(username);
   await expect(page.locator("body")).not.toContainText(password);
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(password);
+  await page.getByRole("button", { name: "Show login" }).click();
+  await expect(page.getByText(password, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Lock Vault", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Unlock your Vault" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(password);
+  await expect(page.locator("body")).not.toContainText(username);
 });

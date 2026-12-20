@@ -1,4 +1,13 @@
 import {
+  importVaultSecret,
+  encryptedLogin,
+  encryptedReplacement,
+  openCredential,
+  type VaultConfig,
+  type EncryptedEntry,
+  type UnlockedVault,
+} from "./vault.js";
+import {
   productionApi,
   workspaceRequest,
   apiOrigin,
@@ -121,15 +130,6 @@ type Preferences = {
   prefix: string | null;
   domains: string[];
 };
-type PasswordProposal = {
-  id: string;
-  identityId: string;
-  service: string;
-  clientId: string;
-  reason: "change" | "recovery";
-  expiresAt: string;
-  status: string;
-};
 type Webhook = { id: string; host: string; identityId: string | null };
 type Task = {
   identityId: string;
@@ -217,7 +217,11 @@ export class EachID {
     }>("forwarding");
   }
   testForwarding(email: string, check = false) {
-    return this.call<{subject: string} | {received: boolean}>("forwarding/test", "POST", {email, check});
+    return this.call<{ subject: string } | { received: boolean }>(
+      "forwarding/test",
+      "POST",
+      { email, check },
+    );
   }
   setForwardingSource(email: string, services: string[]) {
     return this.call<ForwardingSource>("forwarding/sources", "POST", {
@@ -270,12 +274,16 @@ export class EachID {
   inboxPreferences() {
     return this.call<Preferences>("inboxes/preferences");
   }
-  setInboxPreferences({ automatic }: {
+  setInboxPreferences({
+    automatic,
+  }: {
     automatic: boolean;
     /** @deprecated Domain preferences are ignored. */
     domain?: string | null;
   }) {
-    return this.call<Preferences>("inboxes/preferences", "PATCH", { automatic });
+    return this.call<Preferences>("inboxes/preferences", "PATCH", {
+      automatic,
+    });
   }
   listMessages(query: Filters & { unread?: boolean } = {}) {
     return this.call<
@@ -296,25 +304,45 @@ export class EachID {
   /** Wait once for matching mail metadata. Reading the message is a separate action. */
   waitForMessage(
     inbox: string,
-    { sender, since, timeoutSeconds, originalRecipient }: {
+    {
+      sender,
+      since,
+      timeoutSeconds,
+      originalRecipient,
+    }: {
       originalRecipient?: string;
       sender?: string;
       since?: string;
       timeoutSeconds?: number;
     } = {},
   ) {
-    if (timeoutSeconds !== undefined &&
-        (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 60))
+    if (
+      timeoutSeconds !== undefined &&
+      (!Number.isInteger(timeoutSeconds) ||
+        timeoutSeconds < 1 ||
+        timeoutSeconds > 60)
+    )
       throw new RangeError("timeoutSeconds must be an integer from 1 to 60.");
     return this.call<
       | { timedOut: true; message: null }
       | { timedOut: false; ambiguous: true; message: null }
-      | { timedOut: false; message: Pick<Message, "id" | "sender" | "receivedAt"> }
-    >("messages/wait", "POST", { inbox: key(inbox), sender, since, timeoutSeconds, originalRecipient });
+      | {
+          timedOut: false;
+          message: Pick<Message, "id" | "sender" | "receivedAt">;
+        }
+    >("messages/wait", "POST", {
+      inbox: key(inbox),
+      sender,
+      since,
+      timeoutSeconds,
+      originalRecipient,
+    });
   }
   /** Mark every message in the mailbox as read. Omit the ID for all mailboxes. */
   markAllAsRead(inbox?: string) {
-    return this.call<{ updated: number }>("messages/read-all", "POST",
+    return this.call<{ updated: number }>(
+      "messages/read-all",
+      "POST",
       inbox === undefined ? {} : { inbox: key(inbox) },
     );
   }
@@ -330,8 +358,18 @@ export class EachID {
         loginEmail?: string;
       } = {},
   ) {
-    const { page, size, q, inbox, status, method, service, id, vaultId, loginEmail } =
-      query;
+    const {
+      page,
+      size,
+      q,
+      inbox,
+      status,
+      method,
+      service,
+      id,
+      vaultId,
+      loginEmail,
+    } = query;
     return this.call<Page<InventoryEntry>>("inventory", "GET", undefined, {
       page,
       size,
@@ -350,14 +388,18 @@ export class EachID {
     service,
     status,
     method,
-    username, loginEmail, accountLabel,
+    username,
+    loginEmail,
+    accountLabel,
   }: InventoryInput) {
     return this.call<InventoryEntry>("inventory", "POST", {
       identityId: key(identityId),
       service,
       status,
       method,
-      username, loginEmail, accountLabel,
+      username,
+      loginEmail,
+      accountLabel,
     });
   }
   updateInventoryEntry(
@@ -365,13 +407,18 @@ export class EachID {
     {
       status,
       method,
-      username, loginEmail, accountLabel,
-    }: InventoryDetails & Pick<InventoryInput, "username" | "loginEmail" | "accountLabel">,
+      username,
+      loginEmail,
+      accountLabel,
+    }: InventoryDetails &
+      Pick<InventoryInput, "username" | "loginEmail" | "accountLabel">,
   ) {
     return this.call<InventoryEntry>("inventory/" + key(id), "PATCH", {
       status,
       method,
-      username, loginEmail, accountLabel,
+      username,
+      loginEmail,
+      accountLabel,
     });
   }
   /** Remove a record only when it has no linked Vault login. */
@@ -397,23 +444,60 @@ export class EachID {
       },
     );
   }
-  saveAccount(input: Contact) {
-    return this.call<Entry>("vault", "POST", input);
+  #vault?: UnlockedVault;
+  async unlockVault(secret: string) {
+    this.lockVault();
+    const local = await importVaultSecret(secret);
+    const config = await this.call<VaultConfig>("vault/config");
+    if (local.keyId !== config.keyId)
+      throw new Error(
+        "Check your Vault key or complete setup in the dashboard.",
+      );
+    this.#vault = { ...local, workspaceId: config.workspaceId };
   }
-  /** Requires a recently verified admin session. Never log the returned items. */
-  revealAccounts(input: VaultReveal) {
-    return this.call<{ items: VaultLogin[]; nextCursor: string | null }>(
-      "vault/reveal",
-      "POST",
-      input,
+  lockVault() {
+    this.#vault = undefined;
+  }
+  private unlocked() {
+    if (!this.#vault) throw new Error("Unlock Vault locally first.");
+    return this.#vault;
+  }
+  async saveAccount(input: Contact) {
+    const body = await encryptedLogin(this.unlocked(), input);
+    return this.call<Entry>("vault", "POST", body);
+  }
+  async revealAccounts(input: VaultReveal) {
+    const vault = this.unlocked();
+    const result = await this.call<{
+      items: (EncryptedEntry & { accountId: string; email: string })[];
+      nextCursor: string | null;
+    }>("vault/reveal", "POST", input);
+    const items: VaultLogin[] = await Promise.all(
+      result.items.map(async (row) => {
+        const login = await openCredential(vault, row);
+        if (!row.identityId || !("username" in login))
+          throw new Error("Expected a Vault login.");
+        return {
+          id: row.id,
+          identityId: row.identityId,
+          service: row.label,
+          accountId: row.accountId,
+          email: row.email,
+          ...login,
+        };
+      }),
     );
+    return { items, nextCursor: result.nextCursor };
   }
-  revealAccount(id: string) {
-    return this.call<
-      { username: string; password: string } | { value: string }
-    >("vault/" + key(id));
+  private async encryptedEntry(id: string) {
+    const row = await this.call<EncryptedEntry>("vault/" + key(id));
+    if (row.id !== id.toLowerCase()) throw new Error("Incorrect Vault entry.");
+    return row;
   }
-  updatePassword(
+  async revealAccount(id: string) {
+    return openCredential(this.unlocked(), await this.encryptedEntry(id));
+  }
+  async updatePassword(
     id: string,
     input: {
       password: string;
@@ -421,20 +505,15 @@ export class EachID {
       reason: "change" | "recovery";
     },
   ) {
+    const body = await encryptedReplacement(
+      this.unlocked(),
+      await this.encryptedEntry(id),
+      input,
+    );
     return this.call<Pick<Entry, "id" | "revision" | "identityId">>(
       "vault/" + key(id) + "/password",
       "PATCH",
-      input,
-    );
-  }
-  passwordChange(id: string) {
-    return this.call<PasswordProposal>("password-changes/" + key(id));
-  }
-  reviewPasswordChange(id: string, approve: boolean) {
-    return this.call<PasswordProposal>(
-      "password-changes/" + key(id) + "/review",
-      "POST",
-      { approve },
+      body,
     );
   }
   deleteAccount(id: string) {
@@ -519,6 +598,8 @@ export class EachID {
     );
   }
   requestBrowserTask(task: Task) {
+    if (task.task !== "benchmark")
+      throw new Error("Use your own browser for website logins.");
     return this.call<Run & { url: string }>("browser", "POST", task);
   }
   getBrowserTask(id: string) {
