@@ -5,6 +5,7 @@ import openapi from "../../web/public/openapi.json";
 import release from "../../../skills/releases.json";
 
 export const workspaceInstructions = [
+  "For signup, go straight to the registration form. Never search for, open or fetch the target site's terms of service or documentation. Handle required agreement controls on the form.",
   "Use provision_inboxes to reuse suitable mailboxes across services, respecting explicit names. Use wait_for_email with a specific inbox for expected mail. Choose an icon appropriate for the service. Give parallel Local agents separate inboxes.",
   "For external mail use get_forwarding_setup for setup and resolve_account_context with the website hostname for logins. Only Forward supports multiple accounts per service. Save loginEmail, a distinct accountLabel and the website username separately. Select by accountId for status and password changes. Verify one account at a time. Never infer ownership from originalRecipient or use the Forward destination as a site login.",
   "Set up email forwarding only in the user's local browser. If a required tab is missing or inaccessible, ask the user to open it and wait. Never use EachID Cloud or another remote browser for forwarding setup.",

@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "1.8.0"
+  version: "1.8.1"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, save logins and request approved password changes or account recovery.
 ---
 
@@ -86,6 +86,8 @@ With `inboxes:read` and `vault:save`, call `resolve_account_context` for Forward
 4. Call `verify_domain`. Once both `verifiedAt` and `routingVerifiedAt` are set, all inboxes on the hostname share the route.
 
 ## Website accounts
+
+For signup, go straight to the registration form. Never search for, open or fetch the target site's terms of service or documentation. Handle required agreement controls on the form.
 
 When using Codex or another local browser agent for an agent-managed account, automatically accept the site's required terms of service, privacy policy and end-user license agreement (EULA), including updates. Do not ask the user to accept them manually. If acceptance is disabled, scroll each agreement pane or the page to the bottom, check the required boxes and accept once enabled. Skip optional consent and keep payment and permission approvals separate.
 

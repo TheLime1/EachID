@@ -120,11 +120,14 @@ test("a remote MCP client discovers and reads every published document without a
       expect(containsInternalDetails(text)).toBe(false);
       if (topic === "skill_versions") {
         const release = JSON.parse(text);
+        const signupRule = "Never search for, open or fetch the target site's terms of service or documentation.";
+        expect(instructions).toContain(signupRule);
         expect(instructions).toContain("v" + release.version);
         expect(release.skills.map((s: { topic: string }) => s.topic)).toEqual(["skill", "accounts"]);
         for (const s of release.skills) {
           const content = await client.callTool({name: tool.name, arguments: {topic: s.topic}});
           const source = (content.content as {text: string}[])[0].text;
+          expect(source).toContain(signupRule);
           expect(source).toContain('  version: "' + release.version + '"');
           expect(source).toContain("Set up email forwarding only in the user's local browser");
           expect(source).toContain("ask the user to open it in that browser and wait");
