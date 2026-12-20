@@ -34,6 +34,7 @@ type Env = AppEnv & {
     session?: { recentlyVerified?: boolean };
     mcp?: boolean;
     vaultReveal?: boolean;
+    vaultSave?: boolean;
   };
 };
 const mailboxLink = and(
@@ -108,7 +109,12 @@ export function vaultRoutes(db: Database) {
   });
 
   api.get("/config", async (c) =>
-    c.json(await config(db, c.get("workspaceId"))),
+    c.json({
+      ...(await config(db, c.get("workspaceId"))),
+      permissions: c.env.vaultReveal === undefined ? undefined : {
+        reveal: c.env.vaultReveal, save: c.env.vaultSave,
+      },
+    }),
   );
 
   // A verified administrator can establish the fingerprint only once. No

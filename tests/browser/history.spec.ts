@@ -167,6 +167,12 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await page.getByRole("button", {name:"New key"}).click();
   await expect(page.getByLabel(/Read encrypted logins/)).not.toBeChecked();
   await expect(page.getByLabel("Save new logins")).not.toBeChecked();
+  await page.getByLabel("Save new logins").check();
+  await page.getByRole("button", { name: "Use local Codex settings" }).click();
+  await expect(page.getByLabel("Key name")).toHaveValue("Codex on this PC");
+  await expect(page.getByLabel("Expires in")).toHaveValue("90");
+  await expect(page.getByLabel(/Read encrypted logins/)).toBeChecked();
+  await expect(page.getByLabel("Save new logins")).not.toBeChecked();
   await page.getByLabel("Key name").fill("QA host");
   await page.getByLabel("Expires in").selectOption("7");
   await page.getByLabel(/Read encrypted logins/).check();

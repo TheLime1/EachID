@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useAuth, useReverification } from "@clerk/react";
+import { useAuth } from "@clerk/react";
+import { useVerifiedAction } from "./fresh-session";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { IntegrationPanel, RemoveIntegration } from "./integration-panel";
@@ -40,7 +41,7 @@ export function VaultKeys() {
       return response.json();
     },
   });
-  const issue = useReverification(async (body: string, releaseFocus: () => void) => {
+  const issue = useVerifiedAction(async (body: string, releaseFocus: () => void) => {
     const response = await request("POST", "", body);
     if (response.status === 403) {
       // Clerk needs focus outside the Radix dialog during verification.
@@ -72,6 +73,23 @@ export function VaultKeys() {
       }}
       fields={
         <>
+          <button
+            type="button"
+            className="secondary"
+            onClick={event => {
+              const fields = event.currentTarget.form!.elements;
+              (fields.namedItem("name") as HTMLInputElement).value = "Codex on this PC";
+              (fields.namedItem("days") as HTMLSelectElement).value = "90";
+              (fields.namedItem("reveal") as HTMLInputElement).checked = true;
+              (fields.namedItem("save") as HTMLInputElement).checked = false;
+            }}
+          >
+            Use local Codex settings
+          </button>
+          <small>
+            After pairing in EachID Vault Setup on Windows, Codex can read any saved login
+            without prompting. Passwords may appear in AI history. Revoke this key here to stop future reads.
+          </small>
           <div className="key-settings">
             <label>
               Key name

@@ -1,6 +1,7 @@
 import { useVault } from "./vault-lock";
 import { encryptedReplacement, type EncryptedEntry } from "@eachid/sdk";
-import { useAuth, useReverification } from "@clerk/react";
+import { useAuth } from "@clerk/react";
+import { useVerifiedAction } from "./fresh-session";
 import { apiOrigin, productionApi, workspaceRequest } from "@eachid/sdk";
 import { accountService } from "@eachid/contracts";
 import { ArrowUpRight, KeyRound, X } from "lucide-react";
@@ -19,7 +20,7 @@ function usePasswordWrite() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => () => active.current?.abort(), [userId]);
-  const submit = useReverification(
+  const submit = useVerifiedAction(
     async (
       path: string,
       method: "POST" | "PATCH",

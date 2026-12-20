@@ -289,6 +289,7 @@ describe.skipIf(!url)("Dashboard controls", () => {
       ).toBe(403);
       const vault = await unlockTestVault(rest);
       expect(await (await api("vault/config", limited.token)).json()).toEqual({
+        permissions: { reveal: false, save: false },
         workspaceId: vault.workspaceId,
         keyId: vault.keyId,
       });

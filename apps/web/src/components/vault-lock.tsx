@@ -1,4 +1,5 @@
-import { useAuth, useReverification } from "@clerk/react";
+import { useAuth } from "@clerk/react";
+import { useVerifiedAction, useFreshSignIn } from "./fresh-session";
 import { useQuery } from "@tanstack/react-query";
 import { LockKeyhole } from "lucide-react";
 import {
@@ -44,6 +45,7 @@ export function VaultLock({
 
 function LocalVault({ api, children }: { api: string; children: ReactNode }) {
   const { getToken, userId } = useAuth();
+  const freshSignIn = useFreshSignIn();
   const [vault, setVault] = useState<UnlockedVault>();
   const [draft, setDraft] = useState<string>();
   const [confirming, setConfirming] = useState(false);
@@ -84,7 +86,7 @@ function LocalVault({ api, children }: { api: string; children: ReactNode }) {
   }, [vault, draft]);
 
   // Only the public fingerprint enters the verification callback and request.
-  const verify = useReverification(async (keyId: string) => {
+  const verify = useVerifiedAction(async (keyId: string) => {
     const token = await getToken({ skipCache: true });
     if (!token) throw new Error();
     const response = await fetch(apiOrigin(api) + "/v1/vault/unlock", {
@@ -109,7 +111,9 @@ function LocalVault({ api, children }: { api: string; children: ReactNode }) {
       if (setup && (!draft || draft !== secret)) throw new Error();
       const local = await importVaultSecret(secret);
       if (!setup && local.keyId !== config.data.keyId) throw new Error();
-      const result = await verify(local.keyId);
+      // Existing Vault keys are verified entirely on this device. Only the
+      // one-time registration needs a recent server-verified session.
+      const result = setup ? await verify(local.keyId) : config.data;
       if (
         result?.keyId !== local.keyId ||
         result.workspaceId !== config.data.workspaceId
@@ -160,7 +164,7 @@ function LocalVault({ api, children }: { api: string; children: ReactNode }) {
             {setup && !draft ? (
               <button
                 className="primary"
-                onClick={() => setDraft(generateVaultSecret())}
+                onClick={() => { if (freshSignIn()) setDraft(generateVaultSecret()); }}
               >
                 Generate Vault key
               </button>

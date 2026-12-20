@@ -110,7 +110,7 @@ export function vaultKeyManagement(db: Database) {
 
 // Isolated router. A key never acquires a user session or enters the workspace router.
 export function vaultKeyAccess(db: Database, onError: ErrorHandler) {
-  const api = new Hono<AppEnv & { Bindings: { vaultReveal?: boolean } }>();
+  const api = new Hono<AppEnv & { Bindings: { vaultReveal?: boolean; vaultSave?: boolean } }>();
   api.onError(onError);
   api.use("*", async (c, next) => {
     const token = c.req.header("Authorization")!.slice(7);
@@ -148,6 +148,7 @@ export function vaultKeyAccess(db: Database, onError: ErrorHandler) {
     c.set("isPersonal", true);
     c.set("isAdmin", false);
     c.env.vaultReveal = key.reveal;
+    c.env.vaultSave = key.save;
     await db
       .update(keys)
       .set({ lastUsedAt: new Date() })

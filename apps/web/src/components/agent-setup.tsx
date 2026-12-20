@@ -10,7 +10,7 @@ export const connectionPrompt = [
 const prompt = [
   "Connect my personal EachID workspace.",
   connectionPrompt,
-  "For future website tasks, use EachID Accounts. Use my local browser for website signups and sign-ins. Let me enter passwords privately and save logins in Vault myself. Never request my local Vault key. Only use EachID Cloud for an explicitly requested login benchmark. Send me the private approval link and track the same task ID.",
+  "For future website tasks, use EachID Accounts. Use my local browser for website signups and sign-ins. If I paired the local EachID Vault connector, use read_saved_login for the requested site only. Keep passwords out of replies. Otherwise let me enter passwords privately. Let me save logins in Vault myself. Never request my local Vault key. Only use EachID Cloud for an explicitly requested login benchmark. Send me the private approval link and track the same task ID.",
   "Use provision_inboxes when new inboxes are needed. Addresses are permanent. Give parallel Local agents separate inboxes and choose icons by purpose.",
   "For an authorized password change or account recovery, follow EachID Accounts. Let me handle reset challenges and update Vault privately.",
   "For this setup, call list_identities with page 1 and verifySetup=true to check all five permissions. If access is partial, reconnect with all five before reporting success. Otherwise report only the inbox count from total. Do not read messages, start browser tasks or change workspace data.",

@@ -1,4 +1,5 @@
-import { useAuth, useReverification } from "@clerk/react";
+import { useAuth } from "@clerk/react";
+import { useVerifiedAction } from "./fresh-session";
 import { accountService } from "@eachid/contracts";
 import { useVault } from "./vault-lock";
 import { toast } from "sonner";
@@ -74,7 +75,7 @@ function AccountRow({
 }) {
   const vault = useVault();
   const { getToken: freshToken } = useAuth();
-  const removeVerified = useReverification(async (url: string) => {
+  const removeVerified = useVerifiedAction(async (url: string) => {
     const token = await freshToken({ skipCache: true });
     if (!token) throw new Error();
     const response = await fetch(url, {

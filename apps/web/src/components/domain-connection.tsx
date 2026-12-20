@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuth, useReverification } from "@clerk/react";
+import { useAuth } from "@clerk/react";
+import { useVerifiedAction } from "./fresh-session";
 import { Link } from "@tanstack/react-router";
 import { Dialog } from "radix-ui";
 import { toast } from "sonner";
@@ -200,7 +201,7 @@ export function DomainConnection({
   const inUse = Boolean(domain.mailboxCount);
   const protectedDomain = verified || !!domain.firstVerifiedAt || inUse;
   const { getToken: getFreshToken } = useAuth();
-  const disconnect = useReverification(async (confirmDomain: string) => {
+  const disconnect = useVerifiedAction(async (confirmDomain: string) => {
     const token = await getFreshToken({ skipCache: true });
     if (!token) throw new Error("Sign in again to remove this domain.");
     const response = await fetch(apiOrigin(api) + path, {

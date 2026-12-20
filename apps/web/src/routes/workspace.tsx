@@ -1,3 +1,4 @@
+import { FreshSessionProvider } from "../components/fresh-session";
 import {useCollectionLayout} from "../components/collections";
 import { CloudNav, CloudDashboard, BillingDashboard, UsageDashboard } from "../components/cloud-dashboard";
 import { ActivityHistory, RenameInbox } from "../components/history";
@@ -246,7 +247,7 @@ function DeveloperWorkspace() {
   );
   return (
     <QueryClientProvider client={client}>
-      <WorkspaceLayout />
+      <FreshSessionProvider><WorkspaceLayout /></FreshSessionProvider>
     </QueryClientProvider>
   );
 }

@@ -24,9 +24,13 @@ const result = await Bun.build({
           loader: "jsx",
           contents: `
       const getToken=async()=>"fixture";
-      export const useAuth=()=>({isLoaded:true,isSignedIn:true,userId:"fixture",getToken});
+      export const useAuth=()=>({isLoaded:true,isSignedIn:true,userId:"fixture",sessionId:"fixture-session",signOut:async ({redirectUrl})=>{window.__fixtureRedirect=redirectUrl},getToken});
       export const useUser=()=>({user:{externalAccounts:[]}});
-      export const useReverification=fn=>fn;
+      export const useReverification=(fn,options)=>async(...args)=>{
+        const data=await fn(...args);
+        if(data?.clerk_error?.reason!=="reverification-error") return data;
+        return new Promise((_,reject)=>options.onNeedsReverification({cancel:()=>reject(new Error("Cancelled"))}));
+      };
       export const SignInButton=({children})=>children;
       export const ClerkProvider=({children})=>children;
       export const SignIn=()=>null;

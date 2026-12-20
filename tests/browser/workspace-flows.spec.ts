@@ -249,6 +249,28 @@ test("unread reader keeps both neighbors through read receipts, then closes on d
   await expect(rows.last()).toContainText("middle");
 });
 
+test("Vault setup sends only the fingerprint and offers GitHub sign-in for a stale session", async ({ page }) => {
+  const workspaceId = crypto.randomUUID();
+  const posts: unknown[] = [];
+  await page.route(origin + "/v1/vault**", route => {
+    if (route.request().method() === "POST") {
+      posts.push(route.request().postDataJSON());
+      return route.fulfill({ status: 403, json: { clerk_error: { reason: "reverification-error" } } });
+    }
+    return route.fulfill({ json: { workspaceId, keyId: null } });
+  });
+  await page.goto("/workspace?view=Vault");
+  await page.getByRole("button", { name: "Generate Vault key" }).click();
+  const generated = await page.getByLabel("Save this key now").inputValue();
+  await page.getByRole("button", { name: "I saved my key" }).click();
+  await page.getByLabel("Re-enter your saved key to confirm").fill(generated);
+  await page.getByRole("button", { name: "Create encrypted Vault" }).click();
+  await expect(page.getByRole("dialog", { name: "Sign in again with GitHub" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out and continue" }).click();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "__fixtureRedirect"))).toBe("/workspace?view=Vault");
+  expect(posts).toEqual([{ keyId: (await importVaultSecret(generated)).keyId }]);
+});
+
 test("Vault setup confirms a backup locally and rejects a wrong key before sending anything", async ({ page }) => {
   const workspaceId = crypto.randomUUID();
   const fingerprints: string[] = [];
@@ -293,7 +315,7 @@ test("Vault setup confirms a backup locally and rejects a wrong key before sendi
   await input.fill(generated);
   await unlock.click();
   await expect(lock).toBeVisible();
-  expect(fingerprints).toEqual([expected.keyId, expected.keyId]);
+  expect(fingerprints).toEqual([expected.keyId]);
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(generated);
 });
 

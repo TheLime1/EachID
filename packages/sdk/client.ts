@@ -445,10 +445,13 @@ export class EachID {
     );
   }
   #vault?: UnlockedVault;
-  async unlockVault(secret: string) {
+  async unlockVault(secret: string, options?: { requireReadOnlyToken: boolean }) {
     this.lockVault();
     const local = await importVaultSecret(secret);
     const config = await this.call<VaultConfig>("vault/config");
+    if (options?.requireReadOnlyToken &&
+        (config.permissions?.reveal !== true || config.permissions.save !== false))
+      throw new Error("Expected a read-only Vault token.");
     if (local.keyId !== config.keyId)
       throw new Error(
         "Check your Vault key or complete setup in the dashboard.",

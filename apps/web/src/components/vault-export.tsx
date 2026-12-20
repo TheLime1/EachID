@@ -1,5 +1,6 @@
 import { toast } from "sonner";
-import { useAuth, useReverification } from "@clerk/react";
+import { useAuth } from "@clerk/react";
+import { useVerifiedAction } from "./fresh-session";
 import { apiOrigin, openCredential, type EncryptedEntry } from "@eachid/sdk";
 import { accountService } from "@eachid/contracts";
 import { useVault } from "./vault-lock";
@@ -35,7 +36,7 @@ export function VaultExport({
   useEffect(() => () => active.current?.abort(), [userId]);
 
   // Keep plaintext out of React state, query caches, URLs and error messages.
-  const fetchFile = useReverification(
+  const fetchFile = useVerifiedAction(
     async (kind: Format, signal: AbortSignal) => {
       const token = await getToken({ skipCache: true });
       if (!token) throw new Error();

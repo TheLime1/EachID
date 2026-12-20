@@ -155,6 +155,18 @@ Upgrade clients before using the new API. Open [Vault](https://eachid.dev/worksp
 
 Keep `VAULT_KEK_BASE64` as a sealed Railway variable with a separate recovery copy for encrypted mail and other server-managed data. Replacing the variable alone makes those records unreadable. For rotation, pause writes, back up the database, rewrap server-managed data keys offline with both keys and verify reads before retiring the old key. Clerk manages user authentication.
 
+### Optional automatic password access for Codex on Windows
+
+On a trusted PC with Bun 1.4.5 and the Codex CLI installed, run `./apps/api/local-vault/install.ps1` from PowerShell. The installer builds a standalone stdio server, registers it as `eachid_vault` in your Codex profile and adds two Start menu shortcuts. Restart Codex after installation.
+
+1. Create or unlock your [Vault](https://eachid.dev/workspace?view=Vault). Keep a separate backup of the local key.
+2. In [API & Webhooks](https://eachid.dev/workspace?view=API), choose **New key**, **Use local Codex settings**, then **Create key**. If requested, sign in again with GitHub and retry.
+3. Launch **EachID Vault Setup** from Start. Paste the read-only API token and local Vault key into the hidden prompts. Never enter either into a chat. Repeat when the token expires (90 days with the preset).
+
+This grants every Codex chat with this connector access to every saved login without per-login confirmation. The tool returns one decrypted username and password for a service per call. It excludes standalone secrets. EachID's API receives the token and service lookup, while the model receives plaintext credentials that can persist in tool history or provider logs. Untrusted content can try to trick an agent into requesting credentials. Other software running as your Windows user may also access the pairing in Windows Credential Manager.
+
+To stop future requests, revoke the API token in the dashboard and launch **EachID Vault Forget** to remove the local pairing. Run `codex mcp remove eachid_vault` to unregister the tool. Revocation cannot erase passwords already disclosed. Change those passwords if needed.
+
 ## Deployment and tests
 
 To check that Codex generates one authorization request with the registered callback, set `CODEX_BIN` to the native Codex executable and run `node tests/codex-oauth.mjs` with Node 24. CI uses local discovery. Add `--live-discovery` to check public metadata. Both modes use a temporary configuration and stop before consent.

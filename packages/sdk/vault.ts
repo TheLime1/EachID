@@ -1,6 +1,10 @@
 import { accountService } from "@eachid/contracts";
 
-export type VaultConfig = { workspaceId: string; keyId: string | null };
+export type VaultConfig = {
+  workspaceId: string;
+  keyId: string | null;
+  permissions?: { reveal: boolean; save: boolean };
+};
 export type UnlockedVault = {
   workspaceId: string;
   keyId: string;
