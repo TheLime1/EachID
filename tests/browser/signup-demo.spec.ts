@@ -13,7 +13,7 @@ test("the signup demo stays local and offers seven examples on mobile", async ({
   await page.goto("/#platform");
   const demo = page.getByRole("region", { name: "Account setup demo" });
   const prompt = demo.getByLabel("Example signup prompt");
-  await expect(demo.getByRole("status")).toContainText("Gaming login saved");
+  await expect(demo.getByRole("status")).toContainText("ChatGPT login saved");
   const picker = demo.getByRole("button", { name: /Choose demo agent/ });
   await expect(picker).toHaveAccessibleName(/Codex/);
   await picker.click();
@@ -27,21 +27,26 @@ test("the signup demo stays local and offers seven examples on mobile", async ({
   });
   await expect(targets.getByRole("button")).toHaveCount(7);
   for (const name of [
-    "Coding", "Chat", "Learning", "Gaming", "Music", "Shopping", "Notes",
+    "Facebook", "Reddit", "X", "ChatGPT", "GitHub", "Discord", "Notion",
   ]) {
     const button = targets.getByRole("button", { name, exact: true });
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(demo.getByRole("status")).toContainText(name + " login saved");
-    await expect(prompt).toHaveValue(new RegExp(name + " account","i"));
-    await expect(button.locator(".demo-example-icon")).toBeVisible();
+    await expect(prompt).toHaveValue(`Create ${name === "X" ? "an" : "a"} ${name} account.`);
+    const logo = button.locator(".demo-example-icon");
+    await expect(logo).toBeVisible();
+    const mark = name === "ChatGPT" ? "openai" : name.toLowerCase();
+    await expect(logo).toHaveCSS("mask-image", new RegExp(`/${mark}\\.svg`));
   }
   await prompt.fill("Try another account");
   await prompt.press("Enter");
   await expect(demo.getByRole("alert")).toBeVisible();
-  await prompt.fill("Create a gaming account");
+  await prompt.fill("Create a reddit account");
   await prompt.press("Enter");
-  await expect(demo.getByRole("status")).toContainText("Gaming login saved");
+  await expect(demo.getByRole("status")).toContainText("Reddit login saved");
+  await demo.getByRole("button", { name: "Reset demo" }).click();
+  await expect(prompt).toHaveValue("Create a ChatGPT account.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
@@ -56,7 +61,7 @@ test("signup playback can pause, resume and replay", async ({ page }) => {
   await expect(demo).toHaveAttribute("data-playing", "false");
   await demo.getByRole("button", { name: "Play demo", exact: true }).click();
   await expect(demo).toHaveAttribute("data-playing", "true");
-  await demo.getByRole("button", { name: "Coding" }).click();
+  await demo.getByRole("button", { name: "Facebook" }).click();
   await demo.getByRole("button", { name: "Run signup demo" }).click();
   await expect(demo.getByRole("status")).toContainText("Mailbox selected");
   await demo.getByRole("button", { name: "Replay demo" }).click();
@@ -71,7 +76,7 @@ test("the saved login stays visible while the connection and scan keep running",
   const beams = demo.locator(".demo-pulse");
   await expect(beams).toHaveCount(2);
   await expect(beams.first()).toHaveCSS("animation-play-state", "running");
-  await expect(demo.getByRole("status")).toContainText("Gaming login saved", { timeout: 18000 });
+  await expect(demo.getByRole("status")).toContainText("ChatGPT login saved", { timeout: 18000 });
   for (const beam of await beams.all()) {
     await expect(beam).toHaveCSS("animation-name", "demo-beam");
     await expect(beam).toHaveCSS("animation-play-state", "running");
@@ -81,5 +86,5 @@ test("the saved login stays visible while the connection and scan keep running",
   await expect(beams.first()).toHaveCSS("animation-play-state", "paused");
   await demo.getByRole("button", { name: "Play demo", exact: true }).click();
   await expect(beams.first()).toHaveCSS("animation-play-state", "running");
-  await expect(demo.getByRole("status")).toContainText("Gaming login saved");
+  await expect(demo.getByRole("status")).toContainText("ChatGPT login saved");
 });

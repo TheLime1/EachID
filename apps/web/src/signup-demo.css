@@ -258,8 +258,11 @@
     background 0.18s;
 }
 .demo-targets .demo-example-icon {
+  flex-shrink: 0;
   width: 23px;
   height: 23px;
+  background: currentColor;
+  mask: center / contain no-repeat;
   opacity: 0.83;
 }
 .demo-targets button:hover {
@@ -274,7 +277,7 @@
 .demo-targets button[aria-pressed="true"] .demo-example-icon {
   opacity: 1;
 }
-.demo-targets button svg:not(.demo-example-icon) {
+.demo-targets button svg {
   margin-left: auto;
 }
 .demo-status {
@@ -430,6 +433,13 @@
 .signup-demo > [role="alert"] {
   color: #ffa69d;
 }
+@media (max-width: 1200px) {
+  .demo-targets button {
+    gap: 6px;
+    padding-inline: 7px;
+    font-size: 14px;
+  }
+}
 @media (max-width: 940px) {
   .signup-demo {
     --node: 132px;
@@ -437,11 +447,6 @@
   }
   .demo-top {
     margin: 0;
-  }
-  .demo-targets button {
-    gap: 9px;
-    padding-inline: 10px;
-    font-size: 14px;
   }
   .demo-source {
     gap: 8px;
@@ -495,8 +500,8 @@
     display: block;
   }
   .demo-source small,
-  .demo-targets button span,
-  .demo-targets button svg:not(.demo-example-icon) {
+  .demo-targets button span:not(.demo-example-icon),
+  .demo-targets button svg {
     display: none;
   }
   .demo-targets button {

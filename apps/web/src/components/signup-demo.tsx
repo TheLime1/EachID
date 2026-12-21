@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowUp,
-  Code2,
-  MessagesSquare,
-  BookOpen,
-  Gamepad2,
-  Music,
-  ShoppingBag,
-  NotebookPen,
   Check,
   ChevronDown,
   CircleCheck,
@@ -29,16 +22,20 @@ const agents = [
   { name: "OpenCode", icon: "OpenCode" },
 ];
 
-const platforms = [
-  { name: "Coding", Icon: Code2 },
-  { name: "Chat", Icon: MessagesSquare },
-  { name: "Learning", Icon: BookOpen },
-  { name: "Gaming", Icon: Gamepad2 },
-  { name: "Music", Icon: Music },
-  { name: "Shopping", Icon: ShoppingBag },
-  { name: "Notes", Icon: NotebookPen },
+const services = [
+  "Facebook",
+  "Reddit",
+  "X",
+  "ChatGPT",
+  "GitHub",
+  "Discord",
+  "Notion",
 ];
-const services = platforms.map((site) => site.name);
+const defaultService = "ChatGPT";
+const logo = (service: string) =>
+  service === "ChatGPT"
+    ? "/images/integrations/openai.svg"
+    : `/images/accounts/${service.toLowerCase()}.svg`;
 const steps = [
   { label: "Mailbox", Icon: Inbox, at: 2 },
   { label: "Verify", Icon: MailCheck, at: 4 },
@@ -46,7 +43,7 @@ const steps = [
 ];
 const complete = 6;
 const example = (service: string) =>
-  "Create a " + service.toLowerCase() + " account.";
+  `Create ${service === "X" ? "an" : "a"} ${service} account.`;
 
 // Both the lines and buttons use seven equal-height rows. Stretch the SVG
 // without scaling the strokes so the connections stay aligned at every width.
@@ -124,8 +121,8 @@ function AgentPicker({
 export function SignupDemo() {
   const panel = useRef<HTMLElement>(null);
   const [agent, setAgent] = useState(agents[0]);
-  const [target, setTarget] = useState("Gaming");
-  const [prompt, setPrompt] = useState(example("Gaming"));
+  const [target, setTarget] = useState(defaultService);
+  const [prompt, setPrompt] = useState(example(defaultService));
   const [stage, setStage] = useState(0);
   const [visible, setVisible] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -225,7 +222,7 @@ export function SignupDemo() {
           <button
             type="button"
             aria-label={reduced ? "Reset demo" : "Replay demo"}
-            onClick={() => start(reduced ? "Gaming" : target)}
+            onClick={() => start(reduced ? defaultService : target)}
           >
             <RotateCcw size={16} />
           </button>
@@ -268,7 +265,7 @@ export function SignupDemo() {
           role="group"
           aria-label="Choose an example platform"
         >
-          {platforms.map(({ name, Icon }) => (
+          {services.map((name) => (
             <button
               key={name}
               type="button"
@@ -277,10 +274,10 @@ export function SignupDemo() {
               title={name}
               onClick={() => start(name)}
             >
-              <Icon
+              <span
                 className="demo-example-icon"
                 aria-hidden="true"
-                size={23}
+                style={{ maskImage: `url("${logo(name)}")` }}
               />
               <span>{name}</span>
               {done && target === name && <CircleCheck size={16} />}
@@ -304,7 +301,7 @@ export function SignupDemo() {
             value={prompt}
             aria-invalid={error}
             maxLength={100}
-            placeholder="Create a gaming account."
+            placeholder={example(defaultService)}
             onChange={(event) => {
               setPrompt(event.target.value);
               setEditing(true);

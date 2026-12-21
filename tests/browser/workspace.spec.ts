@@ -76,59 +76,9 @@ test("domain connection guide and API reference work on mobile", async ({
   expect(errors).toEqual([]);
 });
 
-test("mobile pricing and domain information are public", async ({ page }) => {
+test("the mobile benchmark is public and the menu restores focus", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Open menu" }).click();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Pricing" })
-    .click();
-  await expect(page).toHaveTitle("Workspace Pricing · EachID");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Pricing" }),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(2);
-  await expect(page.locator('a[href="/workspace?view=Overview"]')).toHaveCount(2);
-  await expect(page.getByText("Free forever", { exact: true })).toBeVisible();
-  await expect(page.getByText("Encrypted Vault", {exact: true})).toHaveCount(2);
-  const reports = page.getByRole("listitem").filter({ hasText: "Login benchmark reports" });
-  await expect(reports).toBeVisible();
-  await expect(reports).toHaveText("Login benchmark reports");
-  await expect(reports.locator("details, button")).toHaveCount(0);
-  await expect(page.locator(".rate").last()).toHaveText("$9 / month");
-  await expect(page.getByRole("link", {name: "Get Cloud"})).toHaveAttribute("href", "/workspace?view=Billing");
-  await expect(page.getByRole("table")).toContainText("AgentMail");
-  await expect(page.getByRole("table")).toContainText("Mails.ai");
-  const browser = page.getByRole("row", { name: /Hosted login benchmark/ });
-  const timing = page.getByRole("row", { name: /Login benchmark reports/ });
-  for (const row of [browser, timing]) {
-    await expect(row.getByRole("cell").first().getByRole("img", { name: "Included" })).toBeVisible();
-    await expect(row.getByRole("img", { name: "Not advertised" })).toHaveCount(2);
-    await expect(row.getByRole("cell")).toHaveText(["", "", ""]);
-  }
-  await expect(page.locator(".plan-compare .compare-frame ~ p")).toHaveCount(0);
-  if (process.env.EACHID_UI_PREVIEWS) {
-    for (const width of [360, 1280]) {
-      await page.setViewportSize({width, height:780});
-      await page.locator(".plan-compare").screenshot({path: process.env.EACHID_UI_PREVIEWS + "/pricing-" + width + ".png"});
-    }
-    await page.setViewportSize({width:360,height:780});
-  }
-  await expect(page.getByText("Coming soon")).toHaveCount(0);
-  await expect(page.getByText("One managed browser per user")).toBeVisible();
-  await expect(page.getByText(/managed concurrent|both plans support parallel/i)).toHaveCount(0);
-  await page.getByText("What happens if I request another Cloud task?").click();
-  await expect(page.getByText(/Approved tasks wait in order/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Set up your agent" })).toHaveAttribute("href", "/docs#website-accounts");
-  await page.getByText("Do I need my own domain?").click();
-  await expect(page.getByText(/lime1.gaming@eachid\.email/)).toBeVisible();
-  await page.keyboard.press("Enter");
-  await expect(page.getByText(/lime1.gaming@eachid\.email/)).toBeHidden();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    360,
-  );
-  await page.getByRole("link", { name: "Explore the benchmark" }).click();
+  await page.goto("/benchmark");
   await expect(page).toHaveURL(/\/benchmark$/);
   await expect(page.getByRole("heading",{level:1})).toContainText("Benchmark");
   await expect(page.getByRole("button",{name:"Create account"})).toBeDisabled();

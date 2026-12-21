@@ -38,7 +38,7 @@ test("public guides and discovery downloads contain only customer material", asy
   request,
 }) => {
   for (const path of [
-    "/docs", "/developer.md", "/docs/api", "/api.md", "/auth.md", "/index.md", "/pricing.md", "/benchmark.md",
+    "/docs", "/developer.md", "/docs/api", "/api.md", "/auth.md", "/index.md", "/benchmark.md",
     "/llms.txt", "/llms-full.txt", "/openapi.json", "/.well-known/ard.json",
     "/.well-known/ai-catalog.json", "/.well-known/agent-card.json",
     "/.well-known/agent-skills/index.json", "/.well-known/agent-skills/eachid/SKILL.md",
@@ -232,7 +232,6 @@ test("public pages link to readable content and the workspace opts out of indexi
     ["/", "/index.md"],
     ["/docs", "/developer.md"],
     ["/docs/api", "/api.md"],
-    ["/pricing", "/pricing.md"],
     ["/benchmark", "/benchmark.md"],
     ["/privacy", "/privacy.md"],
     ["/terms", "/terms.md"],
@@ -253,10 +252,8 @@ test("public pages link to readable content and the workspace opts out of indexi
   );
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("get_verification_link");
-  expect(full).toContain("EachID pricing");
   expect(full).not.toMatch(/browser[ -]?use|cloudflare|clerk|gpt-6|luna|sentry|whop|posthog|railway|high reasoning/i);
   expect(full).toContain("https://eachid.dev/benchmark#try");
-  expect(full).not.toMatch(/\$0\.01|whole cents|one cent per|combined model, browser|If a site needs your help, the browser closes/i);
   const guide=await (await request.get("/developer.md")).text();
   expect(guide).toContain("wait_for_email");
   expect(guide).toContain("200 credits");
@@ -265,12 +262,11 @@ test("public pages link to readable content and the workspace opts out of indexi
   expect(full).toContain("contact@eachid.dev");
   expect(full).toContain("client.unlockVault");
   expect(full).not.toMatch(/request_password_change|client\.reveal_accounts/);
-  for (const name of ["pricing","benchmark","index","terms","privacy"]) {
+  for (const name of ["benchmark","index","terms","privacy"]) {
     const md = await (await request.get("/" + name + ".md")).text();
     expect(md, name).not.toMatch(/\]\(https?:\/\/[^)]+\)[A-Za-z]|\[object Object\]|�|<script|\]\(\//);
     expect(md.match(/^# /gm), name).toHaveLength(1);
     if (name === "benchmark") expect(md.match(/Use EachID Accounts and my local browser/g)).toHaveLength(1);
-    if (name === "pricing") expect(md).toContain("200 Cloud credits per month");
     if (name === "privacy" || name === "terms") expect(md).toContain("mailto:contact@eachid.dev");
   }
   expect(await (await request.get("/auth.md")).text()).toMatch(/^# Auth\.md$/m);

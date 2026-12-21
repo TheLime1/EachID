@@ -1,13 +1,6 @@
 import { monthlyCloudCredits } from "@eachid/contracts/browser";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  Check,
-  Globe2,
-  Layers2,
-  Plus,
-  X,
-} from "lucide-react";
+import { ArrowRight, Check, Globe2, Layers2, Plus, X } from "lucide-react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
 import { withIntegrationMarks } from "../components/integration-name";
 import { publicHead } from "../seo";
@@ -56,11 +49,10 @@ const offerings = [
       "Run the login benchmark in Cloud. Use your own browser for external signups and sign-ins.",
     features: [
       `${monthlyCloudCredits} Cloud credits per month`,
-      "One managed browser per user",
       "Unlimited agents, inboxes and domains",
       "Encrypted Vault",
-      "Disposable benchmark sessions",
-      "Login benchmark reports",
+      "Stealth cloud browser with proxies",
+      "Captcha auto solver",
     ],
     link: "/workspace?view=Billing",
     action: "Get Cloud",
@@ -195,7 +187,8 @@ function Comparison() {
     <section className="plan-compare" aria-labelledby="compare-heading">
       <h2 id="compare-heading">How EachID compares</h2>
       <p>
-        EachID Cloud combines unlimited inboxes with a managed browser for the login benchmark.
+        EachID Cloud combines unlimited inboxes with a managed browser for the
+        login benchmark.
       </p>
       <div className="compare-frame">
         <table aria-labelledby="compare-heading">
