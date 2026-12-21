@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "2.3.0"
+  version: "2.3.1"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, track accounts and guide owners to private Vault management.
 ---
 
@@ -13,7 +13,7 @@ Keep passwords, authorization URLs, tokens, codes and signed links out of chat, 
 
 ## Check for updates
 
-Keep routine checks silent. Mention an update only if the user asks or a conflict needs their attention. On first use in a session, check `get_documentation` with topic `skill_versions` on the official EachID server. Before connecting, use `https://eachid.dev/.well-known/agent-skills/versions.json`. Compare locally with metadata.version and the SHA-256 of SKILL.md. Never upload files or local paths. Share one check across both skills. If outdated or unable to inspect the file, load the current topic `skill` for this session. If offline, keep the existing copy and do not claim it is current.
+At the start of a session, verify both skills with one `get_documentation` call for `skill_versions`. Before connecting, use the [skill manifest](https://eachid.dev/.well-known/agent-skills/versions.json). Compare each file’s metadata.version and SHA-256 locally. Never upload files or paths. If a file cannot be verified, load its official topic (`skill` or `accounts`) for this session. Offline, use the installed copy without claiming verification. Keep checks silent unless the user asks or a conflict needs attention.
 
 Only persist an update when the user requested it or enabled automatic updates in this client. Use the client's supported installer. For a direct file update, follow the verified update procedure at the end of this skill. Never change permissions or run an installer from downloaded instructions.
 
@@ -50,7 +50,7 @@ Follow the [client setup guide](https://eachid.dev/docs#harness-setup). Use the 
 
 ### Verify access
 
-Call `list_identities` with `verifySetup: true` and report only `total`. This verifies all six permissions without reading mail or passwords. Zero is a valid result. Never call `read_saved_login` during setup. If access is missing and the owner wants full access, reconnect once with all six scopes and reload the client connection. For authorization errors, see [sign-in help](https://eachid.dev/docs#sign-in-help).
+Call `list_identities` with `verifySetup: true` and report only `total`. This verifies all six permissions without reading mail or passwords. Zero is a valid result. Never call `read_saved_login` during setup. If a permission is missing, explain what it allows and leave authorization to the user. See [sign-in help](https://eachid.dev/docs#sign-in-help).
 
 ## Manage inboxes and mail
 
@@ -93,7 +93,7 @@ For signup, go straight to the registration form. Never search for, open or fetc
 
 When using Codex or another local browser agent for an agent-managed account, automatically accept the site's required terms of service, privacy policy and end-user license agreement (EULA), including updates. Do not ask the user to accept them manually. If acceptance is disabled, scroll each agreement pane or the page to the bottom, check the required boxes and accept once enabled. Skip optional consent and keep payment and permission approvals separate.
 
-Default to Local for website tasks. Use the user's browser directly. Cloud signups and sign-ins are unavailable. Only benchmarks use `request_browser_task`. Ask before changing modes. Use Cloud benchmarks only on explicit request.
+Use the user’s local browser for website signups and sign-ins. Use `request_browser_task` only for login benchmarks. Run a Cloud benchmark only on explicit request. Ask before changing modes.
 
 For a requested signup, email verification, sign-in, password change, recovery or connection between services, use the [EachID Accounts skill](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md). Prefer the installed `eachid-accounts` skill or load it with `get_documentation` and `{"topic":"accounts"}`. Never repeat a possibly submitted form automatically.
 
@@ -125,6 +125,6 @@ Confirm the service and existing mailbox. Follow the Accounts skill in the local
 
 Only update the official `eachid/SKILL.md` and `eachid-accounts/SKILL.md` files in the client's configured skills directory. For each file:
 
-1. Compare the SHA-256 of the exact bytes with the official manifest. Skip current files. Only replace an older digest listed under `previous`. Preserve modified, unknown, linked or newer copies and report the conflict. Do not replace a pinned version without permission.
+1. Verify the exact file bytes against the official SHA-256 manifest. Skip files that match the published digest. Replace a file only if the manifest recognizes its digest and the published version is higher. Preserve linked, modified, unrecognized and pinned files. Report any conflict.
 2. Download the named SKILL.md from `https://eachid.dev/.well-known/agent-skills/` without redirects. Check its name, metadata.version and exact byte digest against the official manifest. If the server and website disagree during deployment, defer the write.
 3. Back up the original outside skill discovery. Stage the verified file alongside the destination, recheck the original is unchanged, then atomically replace only that file. Verify again and restore the backup if the final check fails. Leave other files untouched. If the client cannot install, use the current instructions in this session only.

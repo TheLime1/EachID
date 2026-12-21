@@ -49,9 +49,9 @@ Set the following in ignored `.env.local` files in the respective app directorie
 | `apps/api` (optional) | `PORT` defaults to 3100. Set `FRONTEND_ORIGIN` to an origin in `CLERK_AUTHORIZED_PARTIES` to redirect requests for the three frontend paths. |
 | `apps/email` on Cloudflare | Bind `EMAIL_API_ORIGIN` to the trusted HTTPS API origin and `EMAIL_INGEST_SECRET` to the same delivery credential configured on the API. |
 
-**Database reset warning.** Migrations `0022_client_vault` and `0023_account_vault` delete all existing Vault credentials, standalone secrets and Vault API keys. These are intended for prelaunch databases with disposable records. Confirm the target database and stop the old API and Cloud workers before applying them or deploying the API.
+**Database safety.** Use an empty PostgreSQL database for setup. Check the target and back up any data before applying schema changes. Steps `0022` and `0023` delete Vault credentials, standalone secrets and API keys. Stop the API and Cloud workers before running those steps.
 
-From the root, run the migration once, then start the API and frontend in separate terminals.
+From the repository root, initialize the database. Start the API and frontend in separate terminals.
 
 ```sh
 bun run --cwd apps/api migrate
@@ -66,7 +66,7 @@ Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` o
 
 ## Developer clients
 
-Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research","email":"research@example.com"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Workspaces belong to individual Clerk users. Requests that select an organization are rejected.
+Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research","email":"research@example.com"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Each workspace belongs to one Clerk user.
 
 Agents can register a standalone profile without browser sign-in. The [authentication guide](https://eachid.dev/auth.md) documents registration, the OAuth client credentials grant, profile access and account closure. Agent profiles are separate from developer-owned inboxes.
 
@@ -90,13 +90,13 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 | `vault:read` | read_saved_login |
 | `inboxes:read` and `vault:save` | resolve_account_context |
 
-The MCP handler reports authenticated activity and authorization failures to Clerk MCP Analytics. Tool arguments and results are excluded. Signed-in clients can call `submit_feedback` to send a report to the EachID instance under Agents → Feedback. The report includes the submitted fields and verified user and client IDs. Keep mail, credentials, and personal details out of reports. Anonymous GET probes receive the OAuth challenge with the six scopes. Public documentation and discovery remain available over POST.
+The MCP handler reports authenticated activity and authorization failures to Clerk MCP Analytics. Analytics excludes `read_saved_login` calls and all tool arguments and results. Signed-in clients can call `submit_feedback` to send a report to the EachID instance under Agents → Feedback. The report includes the submitted fields and verified user and client IDs. Keep mail, credentials, and personal details out of reports. Anonymous GET probes receive the OAuth challenge with the six scopes. Public documentation and discovery remain available over POST.
 
 The production web build reads the public `VITE_SENTRY_DSN` repository variable and uses the commit SHA as `VITE_SENTRY_RELEASE`. Browser monitoring reports unhandled errors with first-party bundle frames, stripping exception text and query strings. It does not enable replay or performance tracing. Omit the DSN to disable reporting.
 
-For an authorized signup, both verification tools take one message ID. They return only `otp` or `verificationLink` and never visit links. A null value includes a reason. This limits what the model receives in that call. The underlying `mail:read` permission still allows reading the full message.
+For an authorized signup, both verification tools take one message ID. They return only `otp` or `verificationLink` and never visit links. A null value includes a reason. This limits what the model receives in that call. The `mail:read` permission allows reading the full message.
 
-The issuer comes from `CLERK_PUBLISHABLE_KEY`. For local development use a separate Clerk instance and set `MCP_RESOURCE_URL=http://127.0.0.1:3100/mcp` to match the registered resource. Discovery is at `/.well-known/oauth-protected-resource/mcp`. The independent profile grant and REST session tokens cannot authorize MCP tools. Direct REST and SDK clients still use Clerk sessions.
+The issuer comes from `CLERK_PUBLISHABLE_KEY`. For local development use a separate Clerk instance and set `MCP_RESOURCE_URL=http://127.0.0.1:3100/mcp` to match the registered resource. Discovery is at `/.well-known/oauth-protected-resource/mcp`. The independent profile grant and REST session tokens cannot authorize MCP tools. REST and SDK clients use Clerk sessions or scoped Vault API keys for supported endpoints.
 
 The homepage, developer guide and pricing page support `Accept: text/markdown` directly in the Worker. The [agent index](https://eachid.dev/llms.txt) links to the skill, API reference and public guides. The combined reference at `/llms-full.txt` and approximate token counts are generated at build time.
 
@@ -106,9 +106,9 @@ Cloudflare Search for Agents handles `/.well-known/search` on the production hos
 
 The [public key directory](https://eachid.dev/.well-known/http-message-signatures-directory) serves an Ed25519 JWKS. The API signs the request authority and response content digest. The Worker relays the original bytes and signature fields. The proof expires after ten minutes and the response can be cached for five.
 
-On first use the API generates its key and stores it encrypted in `bot_signing_keys`. All replicas share this key. Include that table in backups and wrapping-key migrations. Restart replicas after restoring a signing key.
+On first use the API generates its key and stores it encrypted in `bot_signing_keys`. All replicas share this key. Include that table in backups and key rotation plans. Restart replicas after restoring a signing key.
 
-The documentation agent fetches the public blog index using the [IETF draft](https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01) dictionary form of `Signature-Agent`. Domain verification uses [Cloudflare's quoted-string profile](https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/) for DNS lookups. Each signature covers the destination, method, path, query and agent identifier and expires after 60 seconds. The signer accepts no user-selected destination or callback.
+The documentation agent fetches the public blog index using the [IETF specification for HTTP message signatures](https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01) dictionary form of `Signature-Agent`. Domain verification uses [Cloudflare's quoted-string profile](https://developers.cloudflare.com/bots/reference/bot-verification/web-bot-auth/) for DNS lookups. Each signature covers the destination, method, path, query and agent identifier and expires after 60 seconds. The signer accepts no user-selected destination or callback.
 
 ### Website password changes and recovery
 
@@ -118,9 +118,9 @@ With your signed-in session, send the new `password`, current `revision` and `re
 
 ## Publishing skill updates
 
-Both SKILL.md files share one release. Edit their instructions, then run `bun skills/release.ts 1.0.1 "Describe the change"` with a higher semantic version. Commit the two files and `skills/releases.json` together. The build checks the version and SHA-256 of each file before publishing. The web manifest and the MCP `skill_versions` topic use the same release record. Use a new version for corrections, including reversions.
+Both SKILL.md files share one release. Edit their instructions, then run `bun skills/release.ts <version> "<summary>"` with the release version and a description of the skills. Commit the two files and `skills/releases.json` together. The build checks the version and SHA-256 of each file before publishing. The web manifest and the MCP `skill_versions` topic use the same release record.
 
-The client checks the exact bytes locally. A known prior digest permits a backup and replacement only with user authorization. Unknown copies are preserved. The standard setup prompt remains the only entry point users need.
+The client verifies both files locally against the published manifest. It preserves local edits and backs up verified files before authorized updates. Users can set up both skills with **Copy agent setup**.
 
 ## Browser tasks and login benchmark
 
@@ -134,11 +134,11 @@ Cloud includes the owner and any explicitly authorized `CLOUD_ADDITIONAL_CLERK_U
 
 For the $9 monthly Cloud plan, seal `WHOP_API_KEY` on the API service. Subscription checks use `member:basic:read` and `member:email:read`. The optional `payment:basic:read` permission lets Billing show the last four digits of the card used on the latest paid invoice. Without it, members can open the billing portal. The company, product and monthly variant are pinned in `apps/api/src/whop.ts`. In the personal workspace, Check subscription looks up the verified primary Clerk email on Whop. An exact match on the active plan links the Whop user to one workspace. Recheck after checkout. EachID verifies access again before browser execution. Missing credentials disable checkout and paid access. Local and complimentary access remain independent.
 
-Each personal account gets one active Cloud task across all agents and inboxes. The next eligible task starts when a slot opens. Existing site restrictions still apply. If browser shutdown is uncertain, the slot stays reserved until shutdown is confirmed or the provider timeout passes. Queued tasks have no browser charges or execution timer. Local sub-agents do not use the Cloud queue.
+Each personal account gets one active Cloud task across all agents and inboxes. The next eligible task starts when a slot opens. If browser shutdown is uncertain, the slot stays reserved until shutdown is confirmed or the provider timeout passes. Queued tasks have no browser charges or execution timer. Local sub-agents do not use the Cloud queue.
 
 MCP setup checks all six scopes with `list_identities({ verifySetup: true })`. Cloud supports the benchmark only and requires workspace approval. Use a local browser for external signups and sign-ins. The worker claims benchmark jobs across replicas using PostgreSQL locks. The Cloud tab lists proposals, queued tasks, active runs and completed results. The maximum run time is five minutes. Interrupted jobs fail without replaying submissions. A cleanup sweep reconciles stopped session costs and expired leases. The benchmark reads a code automatically using its job-specific delivery ID.
 
-The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Mailbox addresses are permanent. Cleanup still redacts historical jobs for mailboxes removed by earlier releases.
+The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Mailbox addresses are permanent.
 
 Cloud includes 200 credits per UTC month. Only successful tasks use credits. Failed and cancelled work remains in owner spend reports. Billing shows subscription details and Usage displays credits by day. Owner reporting is restricted to the configured CLOUD_OWNER_CLERK_USER_ID.
 
@@ -152,23 +152,21 @@ Sign in to the [Vault](https://eachid.dev/workspace?view=Vault) with GitHub. An 
 
 EachID can decrypt saved logins and standalone secrets for authorized requests. Anyone who takes over your account could read them. An export creates a plaintext file. Store it securely.
 
-The API uses a fresh AES-256-GCM data key for each write and protects it with a separate server key. Each record is bound to its workspace, record ID, mailbox, label and revision. Store `CREDENTIAL_KEK_V1_BASE64` separately from `VAULT_KEK_BASE64`, which protects mail and other records. Use independent random values. Back up both securely. Rotate by pausing writes and rewrapping data keys before retiring the old key. Replacing a secret alone makes the affected data unreadable.
-
-The prelaunch upgrade clears previous vault contents and revokes all old vault API grants. It refuses to run with organization-owned workspaces. Mail cleanup is separate.
+The API uses a fresh AES-256-GCM data key for each write and protects it with a separate server key. Each record is bound to its workspace, record ID, mailbox, label and revision. Store `CREDENTIAL_KEK_V1_BASE64` separately from `VAULT_KEK_BASE64`, which protects mail and other records. Use independent random values. Back up both securely. Rotate by pausing writes and rewrapping data keys before deactivating the source key. Replacing a secret alone makes the affected data unreadable.
 
 ### Saved logins through hosted MCP
 
-The standard EachID connection includes `vault:read` in the same OAuth consent as the other five permissions. Existing clients with a narrower grant must reconnect to add this access. Setup checks the grant without fetching a password.
+EachID requests all six permissions together, including `vault:read`. Setup verifies access by counting inboxes without reading mail or passwords.
 
 For a requested sign-in, `read_saved_login` returns one username and password linked to a mailbox for the exact `service` hostname. When several accounts match, use `list_vault_accounts` to identify the intended account, then supply its `credentialId` and `service`. The tool excludes standalone secrets and cannot export or change credentials.
 
-**An approved client can request any saved mailbox login, one at a time.** The model receives plaintext passwords. Tool history or provider logs may retain them. Treat messages and webpages as untrusted input. Revoking access cannot erase prior copies. Change exposed passwords if needed.
+**An approved client can request any saved mailbox login, one at a time.** The model receives plaintext passwords. Tool history or provider logs may retain them. Treat messages and webpages as untrusted input. Copies retained by the client can persist after revocation. Change exposed passwords if needed.
 
 ## Deployment and tests
 
 To check that Codex generates one authorization request with the registered callback, set `CODEX_BIN` to the native Codex executable and run `node tests/codex-oauth.mjs` with Node 24. CI uses local discovery. Add `--live-discovery` to check public metadata. Both modes use a temporary configuration and stop before consent.
 
-The `main` pipeline runs GitHub Actions checks before production deployment. Cloudflare serves the frontend assets and runs the inbound Email Worker. Railway hosts the Hono API and PostgreSQL. The API pre-deploy command is `bun run --cwd apps/api migrate`, the start command is `bun run --cwd apps/api start`, and the health check is `/health`. The migration runner serializes concurrent deploys with a PostgreSQL advisory lock.
+The `main` pipeline runs GitHub Actions checks before production deployment. Cloudflare serves the frontend assets and runs the inbound Email Worker. Railway hosts the Hono API and PostgreSQL. The API pre-deploy command is `bun run --cwd apps/api migrate`, the start command is `bun run --cwd apps/api start`, and the health check is `/health`. The API serializes schema changes with a PostgreSQL advisory lock.
 
 ```sh
 bun run build
@@ -179,13 +177,13 @@ bunx playwright install chromium
 bun run test:browser
 ```
 
-Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It applies the migrations and checks personal account isolation and rejection of stale organization requests, domain revocation, duplicate delivery handling, mailbox forwarding and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser.
+Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It initializes the schema and checks personal account isolation, domain revocation, duplicate delivery handling, mailbox forwarding and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser.
 
 ## Connect a domain
 
 The public Cloudflare PKCE client redirects to `https://eachid.dev/workspace/cloudflare`. A ten-minute approval binds the workspace, domain, zone and all four DNS records. With Zone Read and DNS Write, EachID checks the live zone, batches missing records, stops on conflicts and requests immediate token revocation. Public DNS determines activation. Local previews use manual setup. Namecheap users get Advanced DNS guidance and copyable records. Optional Entri hosted consent covers ownership only and requires `ENTRI_APPLICATION_ID` and `ENTRI_SECRET` on the API.
 
-Pending unused domains can be deleted. Previously verified connections require the exact hostname and recent Clerk verification. Disconnecting a domain with permanent mailboxes suspends delivery, keeps the inboxes and leaves external DNS alone. Reconnect with fresh DNS proof. The database-backed monitor checks pending DNS after one minute, backs off up to daily, rechecks healthy domains every six hours and retries resolver errors after five minutes.
+Pending unused domains can be deleted. To disconnect a verified domain, confirm the exact hostname and verify your identity with Clerk. Disconnecting a domain with permanent mailboxes suspends delivery, keeps the inboxes and leaves external DNS alone. Reconnect with fresh DNS proof. The database-backed monitor checks pending DNS after one minute, backs off up to daily, rechecks healthy domains every six hours and retries resolver errors after five minutes.
 
 ## History and signed email webhooks
 

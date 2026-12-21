@@ -164,7 +164,7 @@ class EachID:
         return self._request("inboxes/preferences")
 
     def set_inbox_preferences(self, *, automatic: bool, domain: str | None = None) -> Record:
-        """Set numbering. The legacy domain argument is ignored."""
+        """Set automatic numbering. Choose a domain when provisioning mailboxes."""
         return self._request("inboxes/preferences", "PATCH", {"automatic": automatic})
 
     def provision_inboxes(
@@ -175,7 +175,7 @@ class EachID:
     ) -> Record:
         """Reuse suitable mailboxes by default. Names, addresses or reuse=False request new ones.
 
-        Preserve the UUID when retrying. The legacy remember option is ignored.
+        Reuse the UUID for retries. Domain selection applies to this request only.
         """
         return self._request("inboxes/provision", "POST", _fields(
             service=service, count=count, domain=domain, reuse=reuse, remember=remember, icon=icon,
@@ -252,13 +252,12 @@ class EachID:
                              inbox=inbox, accountId=account_id, id=credential_id,
                              standalone=1 if standalone else None)
 
-    # Keep the legacy signatures so callers receive a migration message even
-    # against an older API. Never serialize credentials or request a token here.
+    # Reject unsupported operations before requesting a token or serializing secrets.
     def save_account(self, identity_id: str, service: str, *, password: str,
                      username: str | None = None, status: InventoryStatus | None = None,
                      login_email: str | None = None, account_label: str | None = None,
                      account_id: str | None = None) -> NoReturn:
-        """Retired. Save credentials in the dashboard or TypeScript SDK."""
+        """Use Vault to save credentials in the dashboard or TypeScript SDK."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def reveal_accounts(
@@ -267,24 +266,24 @@ class EachID:
         account_ids: Sequence[str] | None = None, size: int | None = None,
         after: str | None = None,
     ) -> NoReturn:
-        """Retired. Decrypt credentials in the dashboard or TypeScript SDK."""
+        """View credentials in the dashboard or TypeScript SDK."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def reveal_account(self, entry_id: str) -> NoReturn:
-        """Retired. Decrypt a login in the dashboard or TypeScript SDK."""
+        """View a login in the dashboard or TypeScript SDK."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def update_password(self, entry_id: str, *, revision: int, password: str,
                         reason: Literal["change", "recovery"]) -> NoReturn:
-        """Retired. Update a login in the dashboard or TypeScript SDK."""
+        """Update a login in the dashboard or TypeScript SDK."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def password_change(self, request_id: str) -> NoReturn:
-        """Retired. Password changes now run on a trusted client."""
+        """Change passwords on the service website using a trusted browser."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def review_password_change(self, request_id: str, *, approve: bool) -> NoReturn:
-        """Retired. Hosted agents cannot request password replacement."""
+        """Review and save the password in the EachID dashboard."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def delete_account(self, entry_id: str) -> None:

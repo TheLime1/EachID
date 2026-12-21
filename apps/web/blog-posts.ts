@@ -56,7 +56,7 @@ export const posts: Post[] = [
         heading: "Test the handoff",
         paragraphs: [
           "Stop a worker, send a harmless test receipt, then start its replacement. Check that the new run can locate the expected message by account and run reference without creating an inbox. Record the outcome without copying message bodies into logs.",
-          "Before retiring an address, check which accounts still depend on it and transfer ownership through the service’s supported settings. Keep the old delivery path until you’ve tested the replacement.",
+          "Before retiring an address, check which accounts still depend on it and transfer ownership through the service’s supported settings. Test delivery before turning off a route.",
         ],
       },
     ],
@@ -108,10 +108,10 @@ export const posts: Post[] = [
         ],
       },
       {
-        heading: "Try a migration with one low-risk account",
+        heading: "Test delivery with one low-risk account",
         paragraphs: [
           "List the addresses that receive automated notices and mark every one that has sent a reply in the past month. Keep any address with a reply requirement on a two-way service. For a receive-only candidate on a domain you own, test delivery on a dedicated subdomain first.",
-          "Send a synthetic invoice and check the recipient, attachment requirements and operator workflow. Confirm that the replacement can read the information it needs before redirecting real traffic. Plan separately for old messages and existing threads. Changing delivery only affects future mail.",
+          "Send a sample invoice and check that the right inbox receives it. Ask the operator to find the invoice number and total. If either appears only in an attachment, the message body alone won’t support this workflow.",
         ],
       },
     ],
@@ -214,7 +214,7 @@ export const posts: Post[] = [
       {
         heading: "Build a test that can fail for the right reason",
         paragraphs: [
-          "Give each run a unique, harmless reference such as QA-042. Include it in the staging message’s subject. Record the start time, perform the action once, then check the recipient, reference and arrival window. A previous message with the same subject prefix must fail the check.",
+          "Give each run a unique, harmless reference such as QA-042. Include it in the staging message’s subject. Record the start time, perform the action once, then check the recipient, reference and arrival window. Reject messages outside the test window, even when the subject prefix matches.",
           "Try a negative control. Disable the staging notification and leave yesterday’s message in place. A correct test times out. If it passes, your assertion is too broad. In parallel suites, give each test an isolated address or reserve an account exclusively for the duration of the test.",
         ],
       },
@@ -393,7 +393,7 @@ export const posts: Post[] = [
       {
         heading: "Diagnose the first test",
         paragraphs: [
-          "Send a harmless message from a separate mailbox with a unique subject. Open the unified inbox, filter by the new agent and check that the subject appears once. Keep the previous rule details until both the new alias and a pre-existing mailbox pass the test.",
+          "Send a harmless message from a separate mailbox with a unique subject. Open the unified inbox, filter by the new agent and check that the subject appears once. Keep a copy of your routing rules until both the alias and a second mailbox pass the test.",
         ],
         table: [
           ["Symptom", "Check first", "Next action"],

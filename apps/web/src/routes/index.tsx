@@ -131,7 +131,7 @@ function Home() {
                 </span>
               </span>
               <span className="hero-more-clients">
-                <span data-integration="Grok Build" title="Grok Build (formerly Cursor)" />
+                <span data-integration="Grok Build" title="Grok Build" />
                 <span data-integration="OpenCode" title="OpenCode" />
                 <span data-integration="Gemini CLI" title="Gemini CLI" />
                 <span>and more</span>

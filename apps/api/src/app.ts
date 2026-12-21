@@ -426,7 +426,7 @@ export function createApp({
       if (!created) {
         [row] = await tx.select(identityView).from(identities)
           .where(and(eq(identities.workspaceId, workspaceId), eq(identities.id, id!))).for("update");
-        if (!row) throw new HTTPException(410, { message: "This agent was retired" });
+        if (!row) throw new HTTPException(410, { message: "This agent is unavailable" });
         if (row.email !== data.email)
           throw new HTTPException(409, { message: "Idempotency-Key was used for a different agent request" });
       } else {

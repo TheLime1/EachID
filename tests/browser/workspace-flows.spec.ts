@@ -545,7 +545,7 @@ test("Cloud lists historical tasks without offering credential approval", async 
   await expect(site).toHaveAttribute("target", "_blank");
   await expect(page.locator(".cloud-task img")).toHaveCount(0);
   await page.getByRole("link", { name: /Sign up for example.test/ }).click();
-  await expect(page.getByText(/Website signups and sign-ins now require your local browser/)).toBeVisible();
+  await expect(page.getByText(/Website signups and sign-ins require your local browser/)).toBeVisible();
   await expect(page.getByRole("button", {name: "Resume"})).toHaveCount(0);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
 });
@@ -625,7 +625,7 @@ test("Cloud notices retain a read timestamp and explain retired website tasks", 
   await expect(page.locator(".cloud-alert-actions button").last()).toHaveText("Mark all as read");
   await page.getByRole("button", {name: "Mark all as read"}).click();
   await page.getByRole("link", {name: /Sign up for example.test · Succeeded/}).click();
-  await expect(page.getByText(/Website signups and sign-ins now require your local browser/)).toBeVisible();
+  await expect(page.getByText(/Website signups and sign-ins require your local browser/)).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", {name: "Cloud notifications, 0 unread"})).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(id);

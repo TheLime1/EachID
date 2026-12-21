@@ -1716,7 +1716,7 @@
           "Domains"
         ],
         "summary": "Remove a domain connection",
-        "description": "Remove a pending domain without a request body. For a verified or previously connected domain, provide its exact name and a session verified within the last minute. Disconnecting stops incoming mail, including password recovery. Inboxes, stored messages, saved logins and external DNS records remain intact.",
+        "description": "Remove a pending domain without a request body. To disconnect a domain, provide its exact name and a session verified within the last minute. Disconnecting stops incoming mail, including password recovery. Inboxes, stored messages, saved logins and external DNS records remain intact.",
         "responses": {
           "204": {
             "description": "Connection removed"
@@ -1774,7 +1774,7 @@
       ],
       "post": {
         "summary": "Verify ownership and mail routing",
-        "description": "Checks the ownership TXT, routing TXT and both exclusive MX targets at priority 0. Missing ownership clears both timestamps. Missing or conflicting routing clears routingVerifiedAt. Resolver outages leave the previous result unchanged. A manual check also updates the next scheduled check.",
+        "description": "Checks the ownership TXT, routing TXT and both exclusive MX targets at priority 0. Missing ownership clears both timestamps. Missing or conflicting routing clears routingVerifiedAt. During a DNS outage, EachID keeps the last check result. A manual check also updates the next scheduled check.",
         "responses": {
           "200": {
             "description": "Success",
@@ -2401,7 +2401,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Return older mail using the last message ID from the previous page."
+            "description": "To fetch the next page, pass the last message ID on this page."
           },
           {
             "name": "page",
@@ -2556,7 +2556,7 @@
         },
         "responses": {
           "200": {
-            "description": "Number of previously unread messages marked as read.",
+            "description": "Number of messages changed from unread to read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2843,7 +2843,7 @@
     "/v1/vault": {
       "get": {
         "summary": "List saved accounts",
-        "description": "Filter by exact service, mailbox, account ID or credential ID. Filters intersect. No passwords or login names. Supply page or size for items and total. Otherwise returns the legacy array. A paired local bot must specify the service and cannot query standalone secrets.",
+        "description": "Filter by service, mailbox, account ID or credential ID. Entries must match every supplied filter. The response contains metadata only. Supply page or size for a page of items and a total count. Omit both to receive an array.",
         "responses": {
           "200": {
             "description": "Success",
@@ -3091,7 +3091,7 @@
           "Vault"
         ],
         "summary": "Read selected logins",
-        "description": "Requires a recently verified session or a Vault API key with read permission. Send confirmPlaintext set to true. Select a service or mailbox, or up to 100 unique account IDs or credential IDs. Exact ID batches fail together if any login is missing. A paired local bot must supply the service and exactly one credential ID. Standalone secrets and passwordless accounts are excluded.",
+        "description": "Use a signed-in session or an API key with permission to read passwords. Set confirmPlaintext to true. Select a service or mailbox, or supply up to 100 unique account IDs or credential IDs. Session requests require recent verification unless you specify exactly one ID. An ID batch fails if any login is missing. Results exclude standalone secrets and passwordless accounts.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3150,7 +3150,7 @@
                   "after": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "Pass the previous nextCursor with the same scope."
+                    "description": "Pass nextCursor from the response and keep the same filters."
                   },
                   "size": {
                     "type": "integer",
@@ -3466,7 +3466,7 @@
       ],
       "get": {
         "summary": "Read one Vault entry",
-        "description": "Returns a username and password or a standalone secret. Requires a signed-in session or a Vault API key with read permission. Paired bots use the reveal endpoint instead.",
+        "description": "Returns a username and password or a standalone secret. Use a signed-in session or an API key with permission to read passwords.",
         "responses": {
           "200": {
             "description": "Success",
@@ -3645,7 +3645,7 @@
         },
         "responses": {
           "200": {
-            "description": "Previously created agent for this key.",
+            "description": "Agent associated with this idempotency key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3732,7 +3732,7 @@
                     ],
                     "maxLength": 253,
                     "deprecated": true,
-                    "description": "Accepted for older clients and ignored. Supply a domain when provisioning instead."
+                    "description": "This field has no effect. Set the domain on the provisioning request."
                   },
                   "automatic": {
                     "type": "boolean"
@@ -3823,7 +3823,7 @@
                   "remember": {
                     "type": "boolean",
                     "deprecated": true,
-                    "description": "Accepted for older clients and ignored. Domain selections are never saved."
+                    "description": "This field has no effect. A domain selection applies to one request."
                   },
                   "idempotencyKey": {
                     "type": "string",

@@ -76,7 +76,7 @@ grok mcp add --transport http eachid https://api.eachid.dev/mcp
   }
 }
 ```
-```bash Pi | Use a release with native MCP support. The second command checks discovery.
+```bash Pi | Use native MCP support. The second command checks discovery.
 pi mcp add eachid --url https://api.eachid.dev/mcp
 pi mcp list
 pi mcp login eachid
@@ -129,7 +129,7 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 
 ### Agent permissions
 
-The setup check verifies all six permissions. A narrower grant still works for tools it covers. Mail access includes password reset messages across the workspace. The [saved login tool](#saved-logins-over-mcp) gives the agent plaintext passwords. Keep passwords and API tokens out of chat.
+The setup check verifies all six permissions. Each tool checks its own permissions. Mail access includes password reset messages across the workspace. The [saved login tool](#saved-logins-over-mcp) gives the agent plaintext passwords. Keep passwords and API tokens out of chat.
 
 | Permission | Tools |
 | --- | --- |
@@ -148,7 +148,7 @@ The setup check verifies all six permissions. A narrower grant still works for t
 | `redirect_uri` mismatch | Check `codex --version` in the terminal running the login. Use a current CLI and the exact `callback_url` from [Codex setup](https://eachid.dev/docs#codex-setup). |
 | `invalid_target` | Let Codex discover the resource. Remove any `oauth_resource` override from the EachID entry. |
 | Multiple sign-in tabs | Cancel pending attempts and start one login from the terminal. |
-| Only inbox listing works or password access is missing | Review the new access, then reconnect once with all six permissions and reload the MCP connection. If your client keeps the old grant, open a new thread. |
+| A tool reports insufficient permissions | Check the [permissions table](#agent-permissions). To grant access, sign in through your MCP client, review the permissions and reload the connection. |
 | Only public tools work | Check the approved workspace and scopes, then reload the connection. For clients that require a startup challenge, use **Sign in on connect**. |
 
 Keep authorization URLs, codes and tokens private.
@@ -285,11 +285,11 @@ The dashboard loads account information first. Select **Show login** to retrieve
 
 ### Saved logins over MCP
 
-The same hosted connection works on any supported device. Sign in to your client and review its permissions. The setup check never requests a password.
+Sign in through your MCP client and review its permissions. Setup checks the inbox count and leaves passwords untouched.
 
 For a requested sign-in, `read_saved_login` takes the exact website hostname as `service`. If several logins match, identify the account with `list_vault_accounts` and pass its `credentialId` alongside `service`. Each call returns one username and password linked to a mailbox. The tool cannot read standalone secrets, export the Vault or change passwords.
 
-**Password access applies across the workspace.** An approved client can repeat the call for different services and accounts. The model receives plaintext credentials and tool history may retain them. Revoking access stops future requests but cannot erase previous copies.
+**Password access applies across the workspace.** An approved client can repeat the call for different services and accounts. The model receives plaintext credentials and tool history may retain them. Revoking access stops future requests. Copies in tool history may remain.
 
 ### Vault API keys
 

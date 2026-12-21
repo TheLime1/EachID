@@ -48,7 +48,7 @@ const policies = {
     sections: [
       [
         "Your account",
-        "Use EachID only for accounts, domains and browser actions you have authority to manage. Protect your sign-in, session credentials and downloaded files. Review the permissions you grant to clients and remove access you no longer need.",
+        "Use EachID only for accounts, domains and browser actions you have authority to manage. Protect your sign-in, session credentials and downloaded files. Review the permissions you grant to clients and revoke unused access.",
       ],
       [
         "Addresses and domains",

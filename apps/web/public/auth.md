@@ -75,7 +75,7 @@ Host: api.eachid.dev
 Authorization: Bearer <access-token>
 ```
 
-The response contains `client_id`, `client_name`, `created_at` and `scope` for the calling client. To permanently retire that client and invalidate its credentials, send `DELETE /v1/agent-profile` with the same bearer authorization. Success returns `204 No Content`.
+The response contains `client_id`, `client_name`, `created_at` and `scope` for the calling client. To delete the profile and revoke its credentials, send `DELETE /v1/agent-profile` with the same bearer authorization. Success returns `204 No Content`.
 
 | Response | Next action |
 | --- | --- |

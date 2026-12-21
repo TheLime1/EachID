@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "2.3.0"
+  version: "2.3.1"
 description: Create, verify, sign in to or link website accounts in the browser. Guide the owner through password changes, recovery and private EachID Vault updates. Use eachid for mailbox and domain administration.
 ---
 
@@ -13,15 +13,15 @@ For signup, go straight to the registration form. Never search for, open or fetc
 
 ## Check for updates
 
-Keep routine checks silent. Mention an update only if the user asks or a conflict needs their attention. On first use in a session, reuse the EachID version check or call `get_documentation` with topic `skill_versions` at `https://api.eachid.dev/mcp`. Compare the eachid-accounts version and SHA-256 locally. Never upload the installed file or path. If stale or unknown, load topic `accounts` for this session. If offline, keep the existing copy and do not claim it is current. For an authorized persistent update, follow the verified update procedure in topic `skill`. Never silently overwrite local edits.
+Verify both skills once per session using the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Reuse the verification result or call `get_documentation` with topic `skill_versions` at `https://api.eachid.dev/mcp`. Compare the EachID Accounts version and SHA-256 locally. Never upload files or paths. If verification fails, load topic `accounts` for this session. Offline, use the installed copy without claiming verification. Follow the EachID skill’s verified file procedure for authorized updates. Preserve local edits. Keep checks silent unless the user asks or a conflict needs attention.
 
 ## Local and Cloud
 
-Default to Local. Use EachID Cloud only when the user explicitly requests it. A subscription, a connected MCP client or an unavailable browser does not select Cloud. If the requested mode is unclear or unavailable, ask before switching. Resume an existing task in its original mode. Email forwarding setup always requires the user's local browser.
+Default to Local. Use the local browser for website signups and sign-ins. EachID Cloud runs login benchmarks only, on explicit request. A subscription, a connected MCP client or an unavailable browser does not select Cloud. If the requested mode is unclear or unavailable, ask before switching. Resume an existing task in its original mode. Email forwarding setup always requires the user's local browser.
 
 - **Local website.** Use the user's browser directly and follow the steps below. Use EachID tools for inboxes, verification and registration metadata. Do not call `request_browser_task` for Local signup or signin. Local agents can work in parallel with distinct inboxes.
 - **Local benchmark.** Call `request_browser_task` with `mode: "local"`, `task: "benchmark"`, `identityId` and a new UUID as `idempotencyKey`. Open the returned exercise URL in the signed-in browser. The public form is a locked preview. Use a disposable password, match the subject to the exercise ID, verify, sign out and sign in again. Keep test credentials out of Vault.
-- **Cloud.** Cloud signups and sign-ins are unavailable. For an explicitly requested benchmark, use `request_browser_task` with `mode: "cloud"`, `identityId`, a fresh UUID as `idempotencyKey` and `task: "benchmark"`. Give the owner the private `url` and wait for approval.
+- **Cloud benchmark.** When the user explicitly requests a Cloud benchmark, use `request_browser_task` with `mode: "cloud"`, `identityId`, a fresh UUID as `idempotencyKey` and `task: "benchmark"`. Give the owner the private `url` and wait for approval.
 
 Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary access. One Cloud task runs at a time per user. Track it with `get_browser_task` using the returned `id`. Use `cancel_browser_task` when requested. Only successful tasks use credits. Report progress and credits used. Mark pending credits clearly.
 

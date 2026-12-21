@@ -4,9 +4,9 @@
 
 ## Start here
 
-- [Skill releases](https://eachid.dev/.well-known/agent-skills/versions.json) — Check version and SHA-256 once per session via get_documentation with topic skill_versions. Fetch current instructions with topic skill or accounts.
+- [Skill verification](https://eachid.dev/.well-known/agent-skills/versions.json) — Check version and SHA-256 once per session via get_documentation with topic skill_versions. Fetch current instructions with topic skill or accounts.
 
-- [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) — Connect one hosted MCP server, approve workspace access, and verify the connection.
+- [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) — Review all six permissions, including access to saved passwords, in one browser prompt. Verify the connection with the inbox count.
 - [EachID Accounts](https://eachid.dev/.well-known/agent-skills/eachid-accounts/SKILL.md) — Create, verify, sign in to or link website accounts in a browser. Generate new passwords privately using the registration form’s rules. Leave recovery to the owner.
 - [Local or Cloud](https://eachid.dev/docs#local-or-cloud) — Use the local browser for website signups and sign-ins. Cloud runs approved login benchmarks only.
 - [Vault](https://eachid.dev/docs#vault) — Sign in to access saved logins on any device. EachID encrypts credentials in storage. Keep API tokens and passwords out of prompts.

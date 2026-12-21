@@ -263,7 +263,7 @@ export class EachID {
     domain?: string;
     /** Use a suitable mailbox for another service by default. Names and addresses always request new mailboxes. */
     reuse?: boolean;
-    /** @deprecated Accepted for compatibility and ignored. */
+    /** @deprecated Domain selection applies to one request. This field has no effect. */
     remember?: boolean;
     names?: string[];
     addresses?: string[];

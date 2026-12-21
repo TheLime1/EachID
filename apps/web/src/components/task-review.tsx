@@ -264,7 +264,7 @@ export function TaskReview({ id }: { id: string }) {
         </p>
         {j.task !== "benchmark" && (
           <p role="status">
-            Website signups and sign-ins now require your local browser.
+            Website signups and sign-ins require your local browser.
             Check the site before trying again. Save credentials privately in Vault.
           </p>
         )}

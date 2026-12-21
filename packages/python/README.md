@@ -16,6 +16,8 @@ count = entries["total"]
 
 Use the EachID dashboard or TypeScript SDK to save, reveal or update credentials. EachID encrypts stored credentials and can decrypt them for authorized requests. Never place credentials in search filters, labels, inventory usernames, or other metadata. EachID can read these fields.
 
-The legacy Python methods `save_account`, `update_password`, `reveal_account`, `reveal_accounts`, `password_change`, and `review_password_change` now raise `NotImplementedError` locally before requesting a token or sending data. Remove these calls from existing scripts. Older client versions may still transmit plaintext credentials even when the server rejects the request.
+Use `delete_account` to remove a saved login from Vault. The website account and its mailbox stay intact.
 
-Cloud signup and sign-in requests also fail locally. Perform those actions on a trusted device. Cloud benchmarks remain available. The `delete_account` method still removes a saved login when authorized.
+## Browser tasks
+
+Use your local browser for website signups and sign-ins. EachID Cloud runs approved login benchmarks.

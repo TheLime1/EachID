@@ -3,8 +3,8 @@ import { Check, Copy, Plug, X } from "lucide-react";
 import skill from "../../../../skills/eachid/SKILL.md?raw";
 
 export const connectionPrompt = [
-  "Use the current EachID skill from https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md for setup. Install or refresh both official EachID skills if supported, following their backup rules. Preserve local edits. Otherwise use them for this session.",
-  "Use my connection to https://api.eachid.dev/mcp if available. When connecting, request all six permissions (inboxes:read, mail:read, inboxes:write, domains:write, vault:save and vault:read) together in one browser approval. Explain that vault:read lets you retrieve saved usernames and passwords without another prompt. Wait for me to approve access.",
+  "Follow https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md to set up EachID. Install both official skills using their verification and backup instructions if supported. Otherwise use them for this session. Preserve local edits.",
+  "Connect to https://api.eachid.dev/mcp using my authorized session if available. For sign-in, request all six permissions (inboxes:read, mail:read, inboxes:write, domains:write, vault:save and vault:read) together in one browser approval. Explain that vault:read lets you retrieve saved usernames and passwords without another prompt. Wait for me to approve access.",
 ].join("\n\n");
 
 const prompt = [
@@ -13,7 +13,7 @@ const prompt = [
   "For future website tasks, use EachID Accounts. Use my local browser for website signups and sign-ins. For signup, privately generate a unique password that follows the form’s rules and use the Accounts skill’s birth-date guidance. For a sign-in I request, verify the website and use read_saved_login with the exact service. If several logins match, confirm the account with me and pass its credentialId. If unavailable, let me enter my password privately. Keep passwords out of replies and logs. Let me save logins in Vault myself. Never ask me to paste an API token into chat. Only use EachID Cloud for an explicitly requested login benchmark. Send me the private approval link and track the same task ID.",
   "Use provision_inboxes when new inboxes are needed. Addresses are permanent. Give parallel Local agents separate inboxes and choose icons by purpose.",
   "For an authorized password change or account recovery, follow EachID Accounts. Let me handle reset challenges and update Vault privately.",
-  "For this setup, call list_identities with page 1 and verifySetup=true to check all six permissions. If access is partial, offer to reconnect for my approval. Otherwise report only the inbox count from total. Do not read messages or passwords, start browser tasks or change workspace data during setup.",
+  "For this setup, call list_identities with page 1 and verifySetup=true to check all six permissions. Report only the inbox count from total. If a permission is missing, explain what it allows and let me decide whether to grant it. Do not read messages or passwords, start browser tasks or change workspace data during setup.",
 ].join("\n\n");
 
 export function AgentAccessNotice() {

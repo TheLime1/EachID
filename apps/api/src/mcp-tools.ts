@@ -75,7 +75,7 @@ const publicErrors = new Set([
   "Address already in use",
   "Message not found",
   "Idempotency-Key was used for a different agent request",
-  "This agent was retired",
+  "This agent is unavailable",
   "Provide a valid domain name",
   "Reserved managed inbox domain",
   "Domain not found",
