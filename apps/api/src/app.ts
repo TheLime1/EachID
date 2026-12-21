@@ -2,6 +2,7 @@ import {mailActions} from "./mail-actions";
 import { historyRoutes, recordActivity } from "./history";
 import { enqueueMail, webhookRoutes } from "./webhooks";
 import { adminRoutes, type Directory } from "./admin";
+import { verifiedWebsites, websiteVoteRoutes } from "./verified-websites";
 import { inventoryRoutes } from "./inventory";
 import { allocate, preferences } from "./provision";
 import { forwardMailbox, forwardingRoutes } from "./forwarding";
@@ -189,6 +190,8 @@ export function createApp({
   const normalLimit = limit(256 * 1024);
   const mailLimit = limit(5 * 1024 * 1024);
   app.use("*", (c, next) => c.req.path === "/internal/email" ? next() : normalLimit(c, next));
+  app.get("/v1/verified-websites", async (c) =>
+    c.json(await verifiedWebsites(db, ownerId, c.req.query())));
   // The internal workspace router accepts a verified session through Hono's
   // in-process bindings. No request header can supply that binding.
   type WorkspaceEnv = AppEnv & { Bindings: { session: Session; dashboard?: boolean; mcp?: boolean; clientId?: string; tool?: string } };
@@ -267,6 +270,7 @@ export function createApp({
   workspaceApi.route("/workspace/keys", vaultKeyManagement(db));
   workspaceApi.route("/v1/history", historyRoutes(db));
   workspaceApi.route("/v1/admin", adminRoutes(db,ownerId,billing,userEmails));
+  workspaceApi.route("/v1/website-votes", websiteVoteRoutes(db));
   workspaceApi.route("/v1/inventory", inventoryRoutes(db));
   workspaceApi.route("/v1/webhooks", webhookRoutes(db,kek));
   workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri, kek));

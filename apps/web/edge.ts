@@ -310,7 +310,8 @@ export default {
         headers: { Location: url.href, Vary: "Accept" },
       });
     }
-    const asset = path==="/benchmark/run" ? "/benchmark/run/" : markdown ? page : page && path !== "/" ? path + "/" : path;
+    const asset = path === "/benchmark/run" || path === "/docs/verified-websites"
+      ? path + "/" : markdown ? page : page && path !== "/" ? path + "/" : path;
     const origin = await env.ASSETS.fetch(
       asset && asset !== path
         ? new Request(new URL(asset, url), request)

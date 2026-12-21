@@ -209,9 +209,30 @@ body:has(.account-backdrop) {
   color: var(--lime);
 }
 .ws-sidebar .ws-docs {
-  margin-top: auto;
+  margin-top: 4px;
   border-top: 1px solid var(--line);
   border-radius: 0;
+}
+.ws-sidebar .website-directory-button {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #c4c6cc;
+  text-align: left;
+  padding: 11px 12px;
+  font-size: 14px;
+}
+.ws-sidebar .website-directory-button:hover {background:var(--hover);color:var(--ink)}
+.ws-sidebar .website-directory-button[aria-current] {background:var(--highlight);color:var(--lime)}
+.ws-sidebar .website-directory-button svg:first-child {color:var(--lime)}
+.ws-sidebar .website-directory-button svg:last-child {margin-left:auto}
+@media (min-width:761px) and (max-width:1000px) {
+  .ws-sidebar .website-directory-button {gap:6px;padding-inline:6px;font-size:13px}
+  .ws-sidebar .website-directory-button svg:last-child {display:none}
 }
 .ws-docs svg:last-child {
   margin-left: auto;
@@ -568,11 +589,19 @@ body:has(.account-backdrop) {
     display: none;
   }
   .ws-sidebar .ws-docs {
-    grid-row: 1;
+    grid-row: 2;
     grid-column: 2;
-    margin: 0 90px 0 0;
+    margin: 0;
     padding: 10px;
     border: 0;
+  }
+  .ws-sidebar .website-directory-button {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 0;
+    padding: 7px 10px;
+    background: var(--hover);
+    font-size: 13px;
   }
   .ws-sidebar .ws-docs span,
   .ws-sidebar .ws-docs svg:last-child,
@@ -856,7 +885,7 @@ body:has(.account-backdrop) {
   .ws-sidebar nav a, .admin-shortcuts a {padding-block:7px}
 }
 @media (max-width:760px) {
-  .admin-shortcuts {grid-column:1/-1; grid-row:2; margin:0}
+  .admin-shortcuts {grid-column:1/-1; grid-row:3; margin:0}
   .admin-shortcuts > div:not([hidden]) {display:flex;gap:8px;flex-wrap:wrap}
   .ws-sidebar .admin-shortcuts .ws-kicker {margin:10px 0 0;width:100%}
   .ws-sidebar .api-long {display:none}

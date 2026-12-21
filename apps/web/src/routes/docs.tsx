@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowUpRight, BookOpen, Globe2, Link2, Monitor } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, BookOpen, Globe2, Link2, Monitor } from "lucide-react";
 import sections from "virtual:eachid-guide";
 import { AgentSetup, CopyButton } from "../components/agent-setup";
 import { DomainPrompt, Examples, ForwardingPrompt } from "../components/guide-examples";
@@ -137,6 +137,9 @@ function Docs() {
                     />
                     <a href="/docs/api" className="secondary">
                       API reference <ArrowUpRight size={16} />
+                    </a>
+                    <a href="/docs/verified-websites" className="secondary">
+                      <BadgeCheck size={16} /> Verified websites
                     </a>
                     <a href="#local-or-cloud">
                       <Monitor size={15} />

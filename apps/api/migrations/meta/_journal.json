@@ -176,6 +176,13 @@
       "when": 1797972800000,
       "tag": "0024_retire_local_vault",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798059200000,
+      "tag": "0025_supported_websites",
+      "breakpoints": true
     }
   ]
 }

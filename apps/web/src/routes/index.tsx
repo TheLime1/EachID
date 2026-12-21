@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowUpRight,
+  BadgeCheck,
+  ChevronRight,
   Braces,
   CircleCheck,
   CodeXml,
@@ -140,6 +142,9 @@ function Home() {
           </div>
           <div className="hero-actions">
             <AgentSetup className="landing-button" />
+            <a className="website-directory-button" href="/docs/verified-websites">
+              <BadgeCheck size={17} aria-hidden /> Verified websites <ChevronRight size={14} aria-hidden />
+            </a>
           </div>
         </section>
 

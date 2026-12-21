@@ -114,6 +114,21 @@
   flex-direction: column;
   align-items: center;
 }
+.hero-actions .website-directory-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #dedfda;
+  background: #070809a6;
+  font: 500 14px/1.25 var(--display);
+  letter-spacing: -.02em;
+}
+.hero-actions .website-directory-button svg:first-child {color:var(--lime)}
+.hero-actions .website-directory-button:hover {color:white; border-color:#ffffff33}
 .hero-clients {
   display: grid;
   gap: 7px;

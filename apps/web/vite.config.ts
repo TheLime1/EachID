@@ -72,6 +72,7 @@ const config = defineConfig({
         { path: "/" },
         { path: "/docs" },
         { path: "/docs/api" },
+        { path: "/docs/verified-websites" },
         { path: "/pricing" },
         { path: "/privacy" },
         { path: "/terms" },

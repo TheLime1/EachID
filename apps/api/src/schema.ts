@@ -7,6 +7,7 @@ import {
   check,
   foreignKey,
   index,
+  primaryKey,
   pgTable,
   text,
   timestamp,
@@ -37,6 +38,15 @@ export const workspaces = pgTable("workspaces", {
   automaticInbox: boolean("automatic_inbox").notNull().default(true),
   clerkUserId: text("clerk_user_id").notNull().unique(),
 });
+
+export const websiteVotes = pgTable("website_votes", {
+  domain: text().notNull(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+}, t => [
+  primaryKey({ columns: [t.domain, t.workspaceId] }),
+  index("website_votes_recent").on(t.workspaceId, t.createdAt),
+]);
 
 export const vaultKeys = pgTable("vault_keys", {
   id: uuid().primaryKey().defaultRandom(),
@@ -315,6 +325,8 @@ export const browserJobs = pgTable(
     index("browser_cloud_slots").on(t.leaseUntil)
       .where(sql`${t.mode} = 'cloud' and ${t.leaseUntil} is not null`),
     index("browser_history").on(t.workspaceId, t.createdAt),
+    index("browser_verified_signups").on(t.vaultId)
+      .where(sql`${t.mode} = 'cloud' and ${t.task} = 'signup' and ${t.status} = 'success' and ${t.phase} = 'complete' and ${t.vaultId} is not null`),
   ],
 );
 

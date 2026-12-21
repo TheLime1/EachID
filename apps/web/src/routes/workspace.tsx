@@ -31,6 +31,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  BadgeCheck,
   ChevronRight,
   CircleAlert,
   Cloud,
@@ -62,6 +63,8 @@ import {
 import type { Domain } from "../components/domain-connection";
 import { Admin } from "../components/admin";
 import { FailedTraces } from "../components/failed-traces";
+import { VerifiedWebsites } from "../components/verified-websites";
+import directoryCss from "../components/verified-websites.css?url";
 import { WorkspaceEditor } from "../components/workspace-editor";
 import { WorkspaceGate as Gate } from "../components/workspace-gate";
 import { WorkspaceOverview } from "../components/workspace-overview";
@@ -81,8 +84,9 @@ const sections = {
   History,
   API: Webhook,
 };
-type Section = keyof typeof sections | "Billing" | "Usage" | "Admin";
+type Section = keyof typeof sections | "Billing" | "Usage" | "Admin" | "Websites";
 function sectionTitle(view: Section) {
+  if (view === "Websites") return "Verified websites";
   return view === "API" ? "API & Webhooks" : view === "Messages" ? "Inbox" : view === "Agents" ? "Mailboxes" : view;
 }
 type WorkspaceSearch = {
@@ -96,7 +100,7 @@ type WorkspaceSearch = {
   forwarding?: "setup";
 };
 function isSection(value: unknown): value is Section {
-  return typeof value === "string" && (Object.hasOwn(sections, value) || ["Billing","Usage","Admin"].includes(value));
+  return typeof value === "string" && (Object.hasOwn(sections, value) || ["Billing","Usage","Admin","Websites"].includes(value));
 }
 const sectionNames = Object.keys(sections) as Array<keyof typeof sections>;
 export const Route = createFileRoute("/workspace")({
@@ -108,6 +112,7 @@ export const Route = createFileRoute("/workspace")({
     ],
     links: [
       { rel: "stylesheet", href: workspaceCss },
+      { rel: "stylesheet", href: directoryCss },
       { rel: "stylesheet", href: browserCss },
       { rel: "stylesheet", href: collectionCss },
     ],
@@ -341,6 +346,10 @@ function WorkspaceLayout() {
         </nav>
         <InboxShortcuts api={api} getToken={getToken} hideSpam={hideSpam} onOpen={setShortcutMessage} />
         {prefix.data?.owner && <AdminShortcuts active={view==="Admin"} selected={tab} />}
+        <Link className="website-directory-button" to="/workspace" search={{view:"Websites"}}
+          aria-current={view==="Websites" ? "page" : undefined}>
+          <BadgeCheck size={17} aria-hidden /> Verified websites <ChevronRight size={14} aria-hidden />
+        </Link>
         <a
           className="ws-docs"
           href="/docs"
@@ -386,6 +395,14 @@ function WorkspaceLayout() {
         {task && <TaskReview key={task} id={task} />}
         {view === "Billing" ? <BillingDashboard/> : view === "Usage" ? <UsageDashboard/> : view === "Admin" ? (prefix.data?.owner ? (tab==="Failed traces" ? <FailedTraces/> : <Admin money={tab==="Money"}/>) : <main className="ws-panel">{prefix.isPending ? "Loading…" : "Access unavailable."}</main>) : view === "Vault" ? (
           <AccountInventory />
+        ) : view === "Websites" ? (
+          <main className="ws-panel" data-ph-no-capture>
+            <header className="ws-page-heading">
+              <h1>Verified websites</h1>
+              <p>Explore successful EachID Cloud signups or vote for the next website to test.</p>
+            </header>
+            <VerifiedWebsites dashboard getToken={getToken} />
+          </main>
         ) : view === "Cloud" ? (
           <CloudDashboard />
         ) : view === "History" ? (

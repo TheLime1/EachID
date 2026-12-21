@@ -18,6 +18,7 @@
     "playwright-core": "1.65.2",
     "postgres": "^4.2.0",
     "sanitize-html": "^2.18.2",
+    "tldts": "7.6.10",
     "zod": "latest"
   },
   "devDependencies": {

@@ -21,6 +21,7 @@ import { Route as BenchmarkRunRouteImport } from './routes/benchmark_.run'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as DocsApiRouteImport } from './routes/docs_.api'
+import { Route as DocsVerifiedWebsitesRouteImport } from './routes/docs_.verified-websites'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +83,11 @@ const DocsApiRoute = DocsApiRouteImport.update({
   path: '/docs/api',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DocsVerifiedWebsitesRoute = DocsVerifiedWebsitesRouteImport.update({
+  id: '/docs_/verified-websites',
+  path: '/docs/verified-websites',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -95,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/benchmark/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/docs/api': typeof DocsApiRoute
+  '/docs/verified-websites': typeof DocsVerifiedWebsitesRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRoutesByTo {
@@ -108,6 +115,7 @@ export interface FileRoutesByTo {
   '/benchmark/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/docs/api': typeof DocsApiRoute
+  '/docs/verified-websites': typeof DocsVerifiedWebsitesRoute
   '/blog': typeof BlogIndexRoute
 }
 export interface FileRoutesById {
@@ -123,6 +131,7 @@ export interface FileRoutesById {
   '/benchmark_/run': typeof BenchmarkRunRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/docs_/api': typeof DocsApiRoute
+  '/docs_/verified-websites': typeof DocsVerifiedWebsitesRoute
   '/blog/': typeof BlogIndexRoute
 }
 export interface FileRouteTypes {
@@ -139,6 +148,7 @@ export interface FileRouteTypes {
     | '/benchmark/run'
     | '/blog/$slug'
     | '/docs/api'
+    | '/docs/verified-websites'
     | '/blog/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -152,6 +162,7 @@ export interface FileRouteTypes {
     | '/benchmark/run'
     | '/blog/$slug'
     | '/docs/api'
+    | '/docs/verified-websites'
     | '/blog'
   id:
     | '__root__'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/benchmark_/run'
     | '/blog/$slug'
     | '/docs_/api'
+    | '/docs_/verified-websites'
     | '/blog/'
   fileRoutesById: FileRoutesById
 }
@@ -180,6 +192,7 @@ export interface RootRouteChildren {
   WorkspaceRoute: typeof WorkspaceRoute
   BenchmarkRunRoute: typeof BenchmarkRunRoute
   DocsApiRoute: typeof DocsApiRoute
+  DocsVerifiedWebsitesRoute: typeof DocsVerifiedWebsitesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -268,6 +281,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsApiRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/docs_/verified-websites': {
+      id: '/docs_/verified-websites'
+      path: '/docs/verified-websites'
+      fullPath: '/docs/verified-websites'
+      preLoaderRoute: typeof DocsVerifiedWebsitesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -294,6 +314,7 @@ const rootRouteChildren: RootRouteChildren = {
   WorkspaceRoute: WorkspaceRoute,
   BenchmarkRunRoute: BenchmarkRunRoute,
   DocsApiRoute: DocsApiRoute,
+  DocsVerifiedWebsitesRoute: DocsVerifiedWebsitesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
