@@ -3,7 +3,7 @@ import { useAuth } from "@clerk/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Dialog } from "radix-ui";
-import { KeyRound, LayoutGrid, List, Plus, X } from "lucide-react";
+import { KeyRound, LayoutGrid, List, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { accountService } from "@eachid/contracts";
 import {
@@ -30,11 +30,12 @@ const options = (items: Record<string, string>) =>
     </option>
   ));
 
-type Selection = { entry?: InventoryEntry; addPassword?: boolean };
+type Selection = { entry?: InventoryEntry; addPassword?: boolean; removePending?: boolean };
 
 function Editor({
   entry,
   addPassword,
+  removePending,
   close,
   refresh,
 }: Selection & {
@@ -48,7 +49,7 @@ function Editor({
     addPassword ? "password" : (entry?.method ?? "password"),
   );
   const [error, setError] = useState("");
-  const [removing, setRemoving] = useState(false);
+  const [removing, setRemoving] = useState(!!removePending);
   const [saving, setSaving] = useState(false);
   const normalized = accountService(service);
   const forwarding = entry?.isForwarding ?? mailbox?.isForwarding;
@@ -93,6 +94,8 @@ function Editor({
           getToken,
           "/v1/inventory/" + entry.id,
           "DELETE",
+          undefined,
+          entry.status === "pending" ? new URLSearchParams({ status: "pending" }) : undefined,
         );
         toast.success("Account removed from Vault");
       } else if (password && !entry?.hasPassword) {
@@ -161,20 +164,24 @@ function Editor({
         <Dialog.Content className="editor-dialog account-editor">
           <div className="ws-card" data-ph-no-capture>
             <Dialog.Title>
-              {removing
-                ? "Remove account from Vault?"
-                : addPassword
-                  ? "Add password"
-                  : entry
-                    ? "Edit account"
-                    : "Add account"}
+              {removePending
+                ? "Delete pending account?"
+                : removing
+                  ? "Remove account from Vault?"
+                  : addPassword
+                    ? "Add password"
+                    : entry
+                      ? "Edit account"
+                      : "Add account"}
             </Dialog.Title>
             <Dialog.Description>
-              {removing
-                ? "Your mailbox and the account on the website will stay unchanged."
-                : addPassword
-                  ? "Save your current login. The sign-in method will change to Password."
-                  : "Changes here apply only to Vault. Your account on the website stays unchanged."}
+              {removePending
+                ? "This removes the pending record from Vault. Your mailbox, messages and any account on the website will stay."
+                : removing
+                  ? "Your mailbox and the account on the website will stay unchanged."
+                  : addPassword
+                    ? "Save your current login. The sign-in method will change to Password."
+                    : "Changes apply only to Vault. Your website account stays unchanged."}
             </Dialog.Description>
             <form
               className="workspace-form"
@@ -184,10 +191,10 @@ function Editor({
               }}
             >
               {entry ? (
-                <div>
+                <div className="account-summary">
                   <strong>{entry.service}</strong>
-                  <br />
-                  <bdi>{entry.email}</bdi>
+                  <bdi>{entry.loginEmail ?? entry.email}</bdi>
+                  {entry.accountLabel && <span>{entry.accountLabel}</span>}
                 </div>
               ) : (
                 <>
@@ -345,9 +352,7 @@ function Editor({
                           placeholder={
                             forwarding
                               ? "Defaults to original email"
-                              : (entry?.email ??
-                                mailbox?.email ??
-                                "Defaults to mailbox email")
+                              : (mailbox?.email ?? "Defaults to mailbox email")
                           }
                         />
                         {forwarding && (
@@ -389,31 +394,34 @@ function Editor({
                 </>
               )}
               {error && <p role="alert">{error}</p>}
-              <button
-                className="primary"
-                disabled={saving || !identityId || !normalized}
-              >
-                {removing
-                  ? "Confirm removal"
-                  : addPassword
-                    ? "Save password"
-                    : entry
-                      ? "Save changes"
-                      : "Add account"}
-              </button>
-              {entry && !entry.hasPassword && !addPassword && (
+              <div className="account-actions">
+                {entry && !entry.hasPassword && !addPassword && (
+                  <button
+                    type="button"
+                    className={removing ? "secondary" : "account-remove"}
+                    disabled={saving}
+                    onClick={() => {
+                      if (removePending) return close();
+                      setError("");
+                      setRemoving(!removing);
+                    }}
+                  >
+                    {!removing && <Trash2 size={15} aria-hidden />}
+                    {removePending ? "Cancel" : removing ? "Go back" : "Remove from Vault"}
+                  </button>
+                )}
                 <button
-                  type="button"
-                  className="secondary"
-                  disabled={saving}
-                  onClick={() => {
-                    setError("");
-                    setRemoving(!removing);
-                  }}
+                  type="submit"
+                  className={removing ? "secondary account-confirm" : "primary"}
+                  disabled={saving || !identityId || !normalized}
                 >
-                  {removing ? "Go back" : "Remove from Vault"}
+                  {saving ? (removing ? "Removing…" : "Saving…")
+                    : removePending ? "Delete pending account"
+                    : removing ? "Confirm removal"
+                    : addPassword ? "Save password"
+                    : entry ? "Save changes" : "Add account"}
                 </button>
-              )}
+              </div>
             </form>
             <Dialog.Close
               className="mail-icon"
@@ -576,7 +584,9 @@ function Inventory() {
               accounts={list.items}
               api={api}
               getToken={getToken}
-              edit={(entry, addPassword) => setEditor({ entry, addPassword })}
+              edit={(entry, action) => setEditor({
+                entry, addPassword: action === "password", removePending: action === "removePending",
+              })}
               refresh={refresh}
             />
           </div>

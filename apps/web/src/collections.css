@@ -1219,7 +1219,56 @@
 .vault-mailbox .ws-link { justify-self: start }
 .vault-details { display: flex; gap: 12px; flex-wrap: wrap }
 .vault-details label { flex: 1 1 145px }
-.account-editor .workspace-form { grid-template-columns: minmax(0, 1fr) }
+.editor-dialog.account-editor { width: min(472px, 100% - 24px) }
+.account-editor .ws-card { padding: clamp(16px, 4vw, 26px) }
+.account-editor .ws-card > p { margin: 8px 0 0; line-height: 1.5 }
+.account-editor .workspace-form { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 20px }
+.account-editor .account-summary {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.account-summary strong { font-size: 15px; color: var(--ink); font-weight: 570 }
+.account-editor .account-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.account-actions > :only-child { margin-left: auto }
+.account-editor .account-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #ffa69d;
+  background: transparent;
+}
+.account-editor .account-remove:hover { background: #ff837614 }
+.account-editor .account-actions .account-confirm { background: #ffa69d; color: #280905; border-color: transparent }
+.account-editor .account-actions .account-confirm:hover { background: #ffbbb4 }
+.account-editor .workspace-form input { font-weight: 400 }
+@media (max-width: 390px) {
+  .account-editor .account-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 14px }
+  .account-editor .account-actions button { width: 100%; margin-left: 0 }
+  .account-actions .primary { grid-row: 1 }
+  .account-editor .workspace-form { gap: 12px; margin-top: 14px }
+}
 .account-editor small { color: var(--muted); font: 400 12px/1.5 "Geist Variable", sans-serif }
 .account-editor [role="alert"] { color: #ffa69d }
 @container (min-width: 420px) and (max-width: 639px) {

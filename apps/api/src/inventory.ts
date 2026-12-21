@@ -14,6 +14,7 @@ import {
   inventoryInput,
 } from "@eachid/contracts";
 import {
+  browserJobs as jobs,
   identities as inbox,
   inventory as records,
   vaultEntries as vault,
@@ -289,11 +290,21 @@ export function inventoryRoutes(db: Database) {
     const row = await db.transaction(async (tx) => {
       // The Vault trigger also locks this row, serializing concurrent saves.
       const [locked] = await tx
-        .select({ identityId: records.identityId })
+        .select({ identityId: records.identityId, status: records.status,
+          serviceKey: records.serviceKey, slot: records.slot })
         .from(records)
         .where(where)
         .for("update");
       if (!locked) return;
+      if (c.req.query("status") === "pending" && locked.status !== "pending")
+        return { error: "This account is no longer pending. Refresh Vault before removing it." };
+      // A Cloud signup reserves a pending row before submitting credentials.
+      // Keep the reservation through verification, including for Forward slots.
+      const running = await tx.select({ id: jobs.id, target: jobs.target }).from(jobs)
+        .where(and(eq(jobs.workspaceId, c.get("workspaceId")), eq(jobs.identityId, locked.identityId),
+          eq(jobs.mode, "cloud"), eq(jobs.task, "signup"), eq(jobs.status, "running")));
+      if (running.some(job => locked.slot ? job.id === locked.slot : accountService(job.target)?.key === locked.serviceKey))
+        return { error: "Signup is still running. Wait for it to finish before removing this account." };
       const [match] = await tx
         .select({ hasPassword: sql<boolean>`${vault.id} is not null` })
         .from(records)
@@ -304,6 +315,7 @@ export function inventoryRoutes(db: Database) {
       return { ...match, ...locked };
     });
     if (!row) return c.json(missing, 404);
+    if ("error" in row) return c.json(row, 409);
     c.set("activityIds", [row.identityId]);
     if (row.hasPassword)
       return c.json(

@@ -154,6 +154,7 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
     }
     if (path === "/v1/inventory/new") {
       if (req.method() === "DELETE") {
+        expect(url.searchParams.get("status")).toBe(entries[1].status === "pending" ? "pending" : null);
         entries.pop();
         return json({ id: "new" });
       }
@@ -218,7 +219,19 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
   await expect(added).toContainText("Passwordless");
   await page.getByLabel("Filter by status").selectOption("pending");
   await expect(saved).toHaveCount(0);
+  const trash = added.getByRole("button", { name: /Delete pending account other/ });
+  await trash.click();
+  await expect(dialog.getByRole("heading")).toHaveText("Delete pending account?");
+  await expect(dialog).toContainText(email);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(added).toBeVisible();
   await added.getByRole("button", { name: /Edit other/ }).click();
+  for (const width of [320, 395, 1200]) {
+    await page.setViewportSize({ width, height: 750 });
+    expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    if (process.env.EACHID_UI_PREVIEWS)
+      await dialog.screenshot({ path: process.env.EACHID_UI_PREVIEWS + "/edit-" + width + ".png" });
+  }
   await dialog.getByLabel("Account status").selectOption("active");
   await dialog.getByLabel("Sign-in method").selectOption("sso");
   await dialog.getByRole("button", { name: "Save changes" }).click();
@@ -227,11 +240,27 @@ test("Vault tracks sign-in methods, passwordless accounts and forwarded logins",
   ).toBeVisible();
   await page.getByLabel("Filter by status").selectOption("");
   await expect(added).toContainText("Single sign-on");
+  await expect(trash).toHaveCount(0);
   await added.getByRole("button", { name: /Edit other/ }).click();
   await dialog.getByText("Remove from Vault").click();
   await dialog.getByText("Confirm removal").click();
   await expect(added).toHaveCount(0);
   await expect(saved).toBeVisible();
+  await page.getByRole("button", { name: "Add account" }).click();
+  await dialog.getByLabel("Service or website").fill("other.test");
+  await dialog.getByLabel("Account mailbox").click();
+  await page.getByRole("button", { name: /Research.*research.workspace/ }).click();
+  await dialog.getByLabel("Account status").selectOption("pending");
+  await dialog.getByLabel("Sign-in method").selectOption("passwordless");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await trash.click();
+  if (process.env.EACHID_UI_PREVIEWS)
+    await dialog.screenshot({ path: process.env.EACHID_UI_PREVIEWS + "/pending.png" });
+  await dialog.getByRole("button", { name: "Delete pending account" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(added).toHaveCount(0);
+  await expect(saved).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 750 });
   await page.getByRole("button", { name: "Add account" }).click();
   await dialog
     .getByLabel("Service or website")

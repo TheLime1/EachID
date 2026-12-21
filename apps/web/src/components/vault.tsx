@@ -52,7 +52,7 @@ export const statuses = {
   suspended: "Suspended",
   closed: "Closed",
 };
-type Edit = (account: InventoryEntry, addPassword?: boolean) => void;
+type Edit = (account: InventoryEntry, action?: "password" | "removePending") => void;
 
 function AccountRow({
   entry,
@@ -250,7 +250,7 @@ function AccountRow({
               type="button"
               className="vault-add-password"
               aria-label={"Add password for " + account.service}
-              onClick={() => edit?.(account, true)}
+              onClick={() => edit?.(account, "password")}
             >
               <Plus size={13} /> Add password
             </button>
@@ -314,6 +314,18 @@ function AccountRow({
               }}
             >
               <Pencil size={15} />
+            </button>
+          )}
+          {account?.status === "pending" && !account.hasPassword && !entry && (
+            <button
+              type="button"
+              className="vault-remove"
+              disabled={pending}
+              aria-label={"Delete pending account " + label + " for " + account.email}
+              title="Delete pending account"
+              onClick={() => edit?.(account, "removePending")}
+            >
+              <Trash2 size={16} aria-hidden />
             </button>
           )}
           {entry && (

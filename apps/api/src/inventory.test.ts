@@ -163,6 +163,14 @@ describe.skipIf(!url)("Account inventory", () => {
       const update = { method: "sso", status: "suspended" };
       expect((await rest(item, "PATCH", update, "other")).status).toBe(404);
       expect((await rest(item, "DELETE", undefined, "other")).status).toBe(404);
+      const [job] = await db.insert(schema.browserJobs).values({
+        workspaceId, identityId: inbox, email, requestKey: uuid(),
+        mode: "cloud", task: "signup", phase: "verify", target: "https://" + service + "/signup",
+        status: "running", meter: { version: "test", calls: [], sessions: [] },
+      }).returning();
+      expect((await rest(item + "?status=pending", "DELETE")).status).toBe(409);
+      expect((await rest(item, "DELETE")).status).toBe(409);
+      await db.update(schema.browserJobs).set({ status: "failed" }).where(eq(schema.browserJobs.id, job.id));
       expect(
         (await (await rest(path, "GET", undefined, "other")).json()).total,
       ).toBe(0);
@@ -217,7 +225,10 @@ describe.skipIf(!url)("Account inventory", () => {
       });
       expect((await tool(list, { service })).items[0].credentialId).toBeNull();
       await save("new.test");
+      expect((await rest(item + "?status=pending", "DELETE")).status).toBe(409);
       expect((await rest(item, "DELETE")).status).toBe(200);
+      const retry = await (await rest(path, "POST", input)).json();
+      expect((await rest(path + "/" + retry.id + "?status=pending", "DELETE")).status).toBe(200);
       const final = await (await rest(path + "?page=1&size=10")).json();
       expect(final.total).toBe(1);
       expect(final.items[0]).toMatchObject({
