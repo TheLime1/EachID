@@ -116,8 +116,14 @@ test("feature switch and model accounting", () => {
     }).usd,
   ).toBeCloseTo(0.001845, 9);
 });
-test("Browser Use CAPTCHA solving stays isolated to the benchmark and rejects unsupported settings", async () => {
-  for (const value of [undefined, "0", "1", "", "true"]) {
+test("SOLVE_CAPTCHAS controls Browser Use CAPTCHA solving for the benchmark or all sites and rejects unsupported settings", async () => {
+  for (const [value, expected] of [
+    [undefined, [true, false, false]],
+    ["0", [true, false, false]],
+    ["1", [true, true, true]],
+    ["", [false, false, false]],
+    ["true", [false, false, false]],
+  ] as const) {
     const settings = cloudConfig({
       CLOUD_BROWSER_ENABLED: "true", CLOUD_OWNER_CLERK_USER_ID: owner,
       BROWSER_USE_API_KEY: "fake", OPENAI_API_KEY: "fake", SOLVE_CAPTCHAS: value,
@@ -130,7 +136,7 @@ test("Browser Use CAPTCHA solving stays isolated to the benchmark and rejects un
     await provider.start(uuid(), "signup", true);
     await provider.start(uuid(), "signup", false);
     await provider.start(uuid(), "signin", false);
-    expect(sent).toEqual([value === undefined || value === "0", false, false]);
+    expect(sent).toEqual([...expected]);
   }
 });
 test.skipIf(!process.env.CHROMIUM_PATH)("signup never reuses unrelated controls or accepts an edited or cross-origin form", async () => {

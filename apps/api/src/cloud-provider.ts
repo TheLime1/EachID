@@ -61,7 +61,7 @@ export type CloudConfig = {
   users: string[];
   concurrency: number;
   proxyCountry: string;
-  benchmarkCaptchas?: boolean;
+  captchaSolving?: "benchmark" | "all" | "none";
 };
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 // Only fixed, non-sensitive diagnostics may leave the provider boundary.
@@ -148,7 +148,9 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
             timeout: browserTimeoutMinutes,
             proxyCountryCode: config.proxyCountry,
             enableRecording: false,
-            solveCaptchas: benchmark && config.benchmarkCaptchas !== false,
+            solveCaptchas:
+              config.captchaSolving === "all" ||
+              (benchmark && config.captchaSolving !== "none"),
             metadata: { job: id, phase },
           }),
         );
