@@ -47,6 +47,10 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
     users: [...new Set([owner, ...additional])],
     openaiKey,
     browserKey,
+    // SOLVE_CAPTCHAS=0 (default) permits solving on EachID's benchmark only.
+    // Proposed 1 = all websites, including third parties. This mode is NOT implemented.
+    // An unsupported value disables solving. It never expands the set of sites.
+    benchmarkCaptchas: (env.SOLVE_CAPTCHAS ?? "0") === "0",
     concurrency:
       Number.isInteger(limit) && limit >= 1
         ? Math.min(limit, maxBrowsers)

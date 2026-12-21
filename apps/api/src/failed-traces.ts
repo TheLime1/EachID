@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Phase } from "@eachid/contracts/browser";
+import type { AccountState } from "./cloud-provider";
 import { browserJobs as jobs, workspaces } from "./schema";
 import type { Database } from "./types";
 
@@ -13,7 +14,9 @@ type Event = {
     | "Verification message matched" | "Verification entered" | "Verification confirmed"
     | "No unique verification message" | "Verification response missing" | "Verification response unconfirmed" | "Verification response"
     | "Controls" | "Model input" | "Model decision" | "Field filled" | "Signup form"
-    | "Submit requested" | "Click completed" | "Worker failed" | "Browser error";
+    | "Submit requested" | "Click completed" | "Worker failed" | "Browser error"
+    | "CAPTCHA required" | "Account navigation";
+  state?: AccountState;
   controls?: string[];
   action?: string;
   step?: number;

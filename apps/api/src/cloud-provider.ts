@@ -61,10 +61,18 @@ export type CloudConfig = {
   users: string[];
   concurrency: number;
   proxyCountry: string;
+  benchmarkCaptchas?: boolean;
 };
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 // Only fixed, non-sensitive diagnostics may leave the provider boundary.
 export class ProviderError extends Error {}
+export type AccountState = {
+  goal: "signup" | "signin";
+  fields: { email: number; password: number; handle: number };
+  submitted: boolean;
+  emailStepComplete: boolean;
+  recentActions: string[];
+};
 const allocation = z.object({
   id: z.uuid(),
   cdpUrl: z.unknown().optional(),
@@ -130,7 +138,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
   return {
     find,
     charges,
-    async start(id: string, phase: Phase, test: boolean) {
+    async start(id: string, phase: Phase, benchmark: boolean) {
       // Allocate a browser for this job. Never attach a shared profile or reuse
       // another job's cookies or proxy session. A lost response can still mean
       // a live browser, so recover only this job and phase without another POST.
@@ -140,7 +148,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
             timeout: browserTimeoutMinutes,
             proxyCountryCode: config.proxyCountry,
             enableRecording: false,
-            solveCaptchas: test,
+            solveCaptchas: benchmark && config.benchmarkCaptchas !== false,
             metadata: { job: id, phase },
           }),
         );
@@ -178,6 +186,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       signal: AbortSignal,
       benchmark = false,
       onPrompt?: (model: string, instructions: string) => void,
+      state?: AccountState,
     ) {
       function encodeDecision<T extends { model: string; instructions: string }>(request: T) {
         onPrompt?.(request.model, request.instructions);
@@ -199,11 +208,13 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
           instructions: [
             benchmark
               ? "You are testing EachID's own disposable practice account form. The owner approved this test: sign up, verify the test email, sign out, then sign in to that same account in a clean session."
-              : "Choose one next UI action for the named phase of a user-approved account task.",
+              : "Complete the approved account goal on the current site. Use only the offered actions and the structured page state. Reassess after every step. For signup open registration, and for signin open login. Prefer the email method. Fill the login, required handle and password fields before advancing. A second password field confirms the first. An email step only advances to the password form. After submission use the account menu if offered to confirm the result. Never repeat a submission or switch goals. Stop if ambiguous or a personal challenge is needed.",
             "Controls are available actions. The browser has a protected input service. A fill action instructs that service to enter the assigned email, password or email code privately. All values are supplied by EachID and intentionally hidden from you. Never provide or request a value.",
-            "Select exactly one listed action. Fill empty fields before submitting, starting with email when offered. If no fill is offered, the required fields are complete; select the matching click for this phase. Choose stop for ambiguity or when there is no suitable action.",
+            benchmark
+              ? "Select exactly one listed action. Fill empty fields before submitting, starting with email when offered. If no fill is offered, the required fields are complete; select the matching click for this phase. Choose stop for ambiguity or when there is no suitable action."
+              : "Select exactly one listed action. Fill empty fields before submitting, starting with email when offered. Choose stop for ambiguity or when there is no suitable action.",
           ].join(" "),
-          input: JSON.stringify({ phase, controls }),
+          input: JSON.stringify({ phase, controls, state }),
           text: {
             format: {
               type: "json_schema",

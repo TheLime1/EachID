@@ -9,11 +9,12 @@ import { activeInbox, checkBrowserLogin, site, digest, newGrant, type Job } from
 import { decryptValue } from "./crypto";
 import { protectCredential, revealCredential } from "./vault-export";
 import { signupVerification } from "./signup-verification";
-import { ProviderError, type providers } from "./cloud-provider";
+import { ProviderError, type providers, type AccountState } from "./cloud-provider";
 import { handleAgreement } from "./cloud-agreements";
 import { fillBirthday, profileBirthday } from "./cloud-birthday";
 import { record } from "./failed-traces";
-import { verifyWavedash } from "./wavedash-verification";
+import { publicLogin, verifySignupEmail } from "./cloud-verification";
+import { accountActions, matchingAccount } from "./cloud-actions";
 
 export class TaskFailed extends Error {}
 export type Driver = {
@@ -32,7 +33,7 @@ const inputs = {
   email:
     "input[type=email],input[autocomplete=email],input[name=email],input[autocomplete=username]",
   password: "input[type=password]",
-  code: "input[autocomplete=one-time-code],input[name=code],input[name=otp]",
+  code: "input[autocomplete=one-time-code],input[name=code i],input[name=otp i],input[name=verificationCode i],input[name=verification_code i]",
 };
 const buttons = {
   signup: /^(sign up|create account|register|get started|join)$/i,
@@ -75,41 +76,6 @@ async function controls(page: Page, phase: Phase) {
       map.set("click " + action, found);
   }
   return map;
-}
-
-// Read the specific form associated with the submit button. Never send the
-// expected password to a second page context to make this comparison.
-async function matchesSignup(
-  control: Locator,
-  username: string,
-  password: string,
-) {
-  const form = await control.evaluate((button, emailSelector) => {
-    if (
-      !(
-        button instanceof HTMLButtonElement ||
-        button instanceof HTMLInputElement
-      ) ||
-      button.type !== "submit" ||
-      !button.form
-    )
-      return null;
-    const fields = Array.from(button.form.elements).filter(
-      (el): el is HTMLInputElement =>
-        el instanceof HTMLInputElement && !el.matches(":disabled"),
-    );
-    return {
-      username: fields.find((el) => el.matches(emailSelector))?.value,
-      passwords: fields
-        .filter((el) => el.type === "password")
-        .map((el) => el.value),
-    };
-  }, inputs.email);
-  return (
-    form?.username === username &&
-    form.passwords.length > 0 &&
-    form.passwords.every((value) => value === password)
-  );
 }
 
 async function getBenchmarkCode(d: Driver) {
@@ -163,6 +129,7 @@ export async function drive(
     origin = new URL(target).origin;
   const service = accountService(target)!;
   const birthday = task === "signup" ? profileBirthday() : undefined;
+  const handle = "user" + randomBytes(5).toString("hex");
   let password = randomBytes(24).toString("base64url") + "aA1!",
     username = job.email;
   const inbox = await activeInbox(db, workspaceId, identityId);
@@ -277,10 +244,13 @@ export async function drive(
             throw new TaskFailed("Browser navigation failed");
           });
         const submitted = new Set<Phase>();
-        let openedSignup = false;
+        let emailStepComplete = false;
+        let idleSteps = 0;
+        const recentActions: string[] = [];
         let filledPassword = false;
         let submittedPassword = false;
         let signupSentAt: Date | undefined;
+        let loginLink: string | undefined;
         let verifiedSignup = false;
         let agreementWaits = 0;
         for (let step = 0; step < 24; step++) {
@@ -296,6 +266,12 @@ export async function drive(
           }
           if (new URL(page.url()).origin !== origin)
             throw new TaskFailed("Review the destination");
+          if (!bench && await page.getByRole("heading", { name: /captcha|verify (?:that )?you(?: are|'re) (?:a )?human|are you (?:a )?(?:human|robot)/i })
+            .or(page.locator('iframe[title*="captcha challenge" i],iframe[title*="challenge expires" i]'))
+            .filter({visible: true}).count()) {
+            record(job, { phase, step, event: "CAPTCHA required" });
+            throw new TaskFailed("The site requires a CAPTCHA. Complete it privately.");
+          }
           if (
             await page
               .locator("[role=alert]:visible")
@@ -329,12 +305,12 @@ export async function drive(
             }
             if (needsCode) {
               record(job, { phase, event: "Verification required", step });
-              if (origin !== "https://wavedash.com" || task !== "signup" || !submittedPassword ||
+              if (task !== "signup" || !submittedPassword ||
                   !signupSentAt || inbox.isForwarding || inbox.domainId || verifiedSignup)
                 throw new TaskFailed("The site requires a verification code. Cloud stopped without reading your mail.");
-              verifiedSignup = await verifyWavedash(d, page, signupSentAt, inputs.code);
+              verifiedSignup = await verifySignupEmail(d, page, signupSentAt, inputs.code, loginLink);
               if (!verifiedSignup)
-                throw new TaskFailed("Cloud could not confirm the Wavedash email challenge. Check the pending registration.");
+                throw new TaskFailed("Cloud could not confirm the signup verification code. Check the pending registration.");
               continue;
             }
             // Updated agreements can cover a page that already shows the
@@ -418,7 +394,12 @@ export async function drive(
               if (result === "filled") continue;
             }
           }
-          const options = await controls(page, phase);
+          const accountState: AccountState | undefined = task === "benchmark" ? undefined : {
+            goal: task, fields: { email: 0, password: 0, handle: 0 }, submitted: submitted.size > 0,
+            emailStepComplete, recentActions: recentActions.slice(-8),
+          };
+          let account = accountState ? await accountActions(page, accountState) : undefined;
+          const options = account?.options ?? await controls(page, phase);
           // Never offer submission while a supported field is still blank.
           if ([...options.keys()].some((key) => key.startsWith("fill "))) {
             agreementWaits = 0;
@@ -433,17 +414,18 @@ export async function drive(
           }
           if (!options.size) {
             record(job, { phase, event: "Controls", step, controls: [] });
-            if (step > 6)
+            if (++idleSteps > 6)
               throw new TaskFailed("The site requires an unsupported step");
             await sleep(500);
             continue;
           }
-          // Only the normalized action names go to the model. No page text, screenshots, URLs or values.
-          record(job, { phase, event: "Model input", step, controls: [...options.keys()] });
+          idleSteps = 0;
+          // Only normalized actions and state go to the model. No site text, URLs or values.
+          record(job, { phase, event: "Model input", step, controls: [...options.keys()], state: accountState });
           const { action, usage, reason } = await d.provider
             .decide(phase, [...options.keys()], d.signal, bench, (model, instructions) => {
               if (job.meter.trace) Object.assign(job.meter.trace, { model, instructions });
-            })
+            }, accountState)
             .catch(async (err) => {
               job.meter.incomplete = true;
               await d.saveMeter();
@@ -452,7 +434,7 @@ export async function drive(
           job.meter.calls.push(usage);
           record(job, { phase, event: "Model decision", step, action: options.has(action) ? action : "stop" });
           await d.saveMeter();
-          const control = options.get(action);
+          let control = options.get(action);
           if (!control) {
             if (reason === "Model response could not be read" || reason === "Model response incomplete")
               throw new ProviderError(reason);
@@ -463,40 +445,41 @@ export async function drive(
           await d.check();
           if (new URL(page.url()).origin !== origin)
             throw new TaskFailed("Review the destination");
-          if (action.startsWith("fill ")) {
+          // Hydration or navigation may have replaced the form during the
+          // model call. Recompute the authorized locator before using it.
+          if (accountState) {
+            account = await accountActions(page, { ...accountState, fields: { ...accountState.fields } });
+            control = account.options.get(action);
+            if (!control) continue;
+          }
+          recentActions.push(action);
+          if (account && (action.startsWith("open ") || action === "choose email" || action === "advance email")) {
+            if (action === "advance email" &&
+                !await matchingAccount(control, account.fields, username, undefined, handle, false))
+              throw new TaskFailed("Could not confirm the email step.");
+            await control.click();
+            if (action === "advance email") emailStepComplete = true;
+            record(job, { phase, step, event: "Account navigation", action });
+          } else if (action.startsWith("fill ")) {
             await control.fill(
               action === "fill email"
                 ? username
                 : action === "fill password"
                   ? password
-                  : code!,
+                  : action === "fill handle" ? handle : code!,
             );
             if (action === "fill password") filledPassword = true;
             record(job, { phase, step, event: "Field filled", action });
           } else {
             if (submitted.has(phase))
               throw new TaskFailed("Submission could not be confirmed. Check the site before retrying.");
-            // A landing-page Sign up button opens the form. It is not a
-            // credential submission and must not reserve an inventory slot.
-            if (task === "signup" && action === "click signup" && !openedSignup && !filledPassword &&
-                !await page.locator("input:visible:not([type=search],[type=button],[type=submit])").count() &&
-                await control.evaluate(el =>
-                  (el instanceof HTMLButtonElement && el.type === "button" && !el.form) ||
-                  (el instanceof HTMLAnchorElement && el.origin === location.origin && !el.download &&
-                    (!el.target || el.target === "_self") && !el.closest("form"))
-                )) {
-              openedSignup = true;
-              record(job, { phase, step, event: "Signup link" });
-              await control.click();
-              continue;
-            }
             // A signed-in page alone cannot prove a password was used. Only
             // save after a matching, unedited signup form was actually clicked.
-            const matchingForm =
-              task === "signup" &&
-              phase === "signup" &&
-              filledPassword &&
-              (await matchesSignup(control, username, password));
+            const matches = account && filledPassword &&
+              await matchingAccount(control, account.fields, username, password, handle, emailStepComplete);
+            const matchingForm = task === "signup" && phase === "signup" && matches;
+            if (task === "signin" && !matches)
+              throw new TaskFailed("Could not confirm the login. Sign-in was not submitted.");
             if (task === "signup") record(job, { phase, step, event: "Signup form",
               result: matchingForm ? "match" : filledPassword ? "mismatch" : "missing password" });
             // Do not create a passwordless or edited account that Cloud
@@ -518,6 +501,7 @@ export async function drive(
               method: "password", status: "pending",
             };
             if (matchingForm) {
+              loginLink = await publicLogin(page, origin);
               // Lock the same mailbox as Vault saves. Two approved jobs must
               // never submit the same address before either records a login.
               await db.transaction(async tx => {

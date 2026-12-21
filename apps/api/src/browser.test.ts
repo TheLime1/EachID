@@ -14,6 +14,8 @@ import type { Database, AppEnv } from "./types";
 import { browserRoutes, site, startJobCleanup } from "./browser";
 import { drive, TaskFailed, type Driver } from "./cloud-drive";
 import { handleAgreement } from "./cloud-agreements";
+import { accountActions, matchingAccount } from "./cloud-actions";
+import { publicLogin } from "./cloud-verification";
 import { chromium } from "playwright-core";
 import { credits, type BrowserRun } from "@eachid/contracts/browser";
 import * as schema from "./schema";
@@ -114,6 +116,54 @@ test("feature switch and model accounting", () => {
     }).usd,
   ).toBeCloseTo(0.001845, 9);
 });
+test("Browser Use CAPTCHA solving stays isolated to the benchmark and rejects unsupported settings", async () => {
+  for (const value of [undefined, "0", "1", "", "true"]) {
+    const settings = cloudConfig({
+      CLOUD_BROWSER_ENABLED: "true", CLOUD_OWNER_CLERK_USER_ID: owner,
+      BROWSER_USE_API_KEY: "fake", OPENAI_API_KEY: "fake", SOLVE_CAPTCHAS: value,
+    })!;
+    const sent: boolean[] = [];
+    const provider = providers(settings, async (_, init) => {
+      sent.push(JSON.parse(String(init.body)).solveCaptchas);
+      return Response.json({ id: uuid(), cdpUrl: "wss://example.invalid" });
+    });
+    await provider.start(uuid(), "signup", true);
+    await provider.start(uuid(), "signup", false);
+    await provider.start(uuid(), "signin", false);
+    expect(sent).toEqual([value === undefined || value === "0", false, false]);
+  }
+});
+test.skipIf(!process.env.CHROMIUM_PATH)("signup never reuses unrelated controls or accepts an edited or cross-origin form", async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const page = await browser.newPage({ serviceWorkers: "block" });
+    const origin = "https://example.org";
+    await page.route("**/*", route => route.fulfill({ contentType: "text/html", body: `
+      <a href="https://other.example.org/login">Sign in</a><a href="/login?token=test">Login</a>
+      <a href="/auth/sign-in">Sign in</a>
+      <form><input name=email value="fixture@example.org"><input type=password value="test">
+        <button formaction="https://other.example.org/">Register</button></form>` }));
+    await page.goto(origin);
+    expect(await publicLogin(page, origin)).toBe(origin + "/auth/sign-in");
+    const state = { goal: "signup" as const, fields: { email: 0, handle: 0, password: 0 },
+      submitted: false, emailStepComplete: false, recentActions: [] };
+    const { fields, options } = await accountActions(page, state);
+    expect(state.fields).toEqual({ email: 1, handle: 0, password: 1 });
+    const matches = () => matchingAccount(options.get("click signup")!, fields, "fixture@example.org", "test", "", false);
+    expect(await matches()).toBe(false);
+    await page.locator("button").evaluate(el => el.removeAttribute("formaction"));
+    expect(await matches()).toBe(true);
+    await page.locator("form").evaluate(el => el.insertAdjacentHTML("beforeend", '<input hidden type=password value=other>'));
+    expect(await matches()).toBe(false);
+    await page.setContent("<button>Account menu</button><button>Register</button>");
+    const after = await accountActions(page, { ...state, submitted: true });
+    expect([...after.options.keys()]).toEqual(["open account menu"]);
+    const done = await accountActions(page, { ...state, submitted: true, recentActions: ["open account menu"] });
+    expect(done.options.size).toBe(0);
+  } finally {
+    await browser.close();
+  }
+}, 15000);
 test("only normalized actions reach the model, with standalone browser billing", async () => {
   const calls: { url: string; body: any; method: string }[] = [];
   const remote = uuid();
@@ -906,7 +956,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
   test.skipIf(!process.env.CHROMIUM_PATH)(
     "Cloud signup requires a confirmed saved password and immediately closes on external verification",
     async () => {
-      for (const flow of ["passwordless", "edited", "code", "password"]) {
+      for (const flow of ["passwordless", "edited", "code", "captcha", "password"]) {
         const forward = flow === "password";
         const inbox = forward
           ? (await post("identities?q=forward&page=1")).items[0]
@@ -980,7 +1030,8 @@ describe.skipIf(!url)("isolated browser jobs", () => {
                   if (document.querySelector('#offers')?.checked) return;
                   const email = form.querySelector('[type=email]').value;
                   window.finish = () => { form.innerHTML = '<p>'+email+'</p><button>Logout</button>'; };
-                  if ('${flow}' === 'code') form.innerHTML = '<input name="otp">';
+                  if ('${flow}' === 'captcha') form.innerHTML = '<h1>Verify you are human</h1>';
+                  else if ('${flow}' === 'code') form.innerHTML = '<input name="otp">';
                   else window.finish();
                   if ('${flow}' === 'password') {
                     const dialog = document.createElement('dialog');
@@ -1024,6 +1075,10 @@ describe.skipIf(!url)("isolated browser jobs", () => {
             expect(failure.trace.events.find((e: any) => e.event === "Model decision").action).toBe("fill email");
             expect(JSON.stringify(failure)).not.toContain(job.email);
             expect(JSON.stringify(failure)).not.toContain("wss://");
+            if (flow === "captcha") {
+              expect(result.reason).toContain("CAPTCHA");
+              expect(failure.trace.events).toContainEqual(expect.objectContaining({ event: "CAPTCHA required" }));
+            }
             if (flow === "edited") expect(failure.trace.events).toContainEqual(expect.objectContaining({
               event: "Signup form", result: "mismatch",
             }));
@@ -1067,13 +1122,14 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     45000,
   );
   test.skipIf(!process.env.CHROMIUM_PATH)(
-    "Wavedash signup verifies one fresh inbox challenge, requires server confirmation and never traces codes",
+    "Cloud signup verifies fresh challenges across sites, requires server confirmation and never traces codes",
     async () => {
-      for (const flow of ["auto", "manual", "ambiguous", "rejected", "navigation", "unconfirmed"]) {
+      for (const flow of ["auto", "manual", "ambiguous", "rejected", "navigation", "unconfirmed", "split"]) {
+        const domain = flow === "split" ? "example.org" : "wavedash.com";
         const inbox = await allocate();
         const proposal = await post("browser", {
           identityId: inbox.id, mode: "cloud", task: "signup",
-          website: "https://wavedash.com/auth/sign-up", idempotencyKey: uuid(),
+          website: "https://" + domain + "/auth/sign-up", idempotencyKey: uuid(),
         });
         await start(proposal);
         const provider = providers(config, async (_, init) => init.method === "POST"
@@ -1093,8 +1149,8 @@ describe.skipIf(!url)("isolated browser jobs", () => {
             const id = uuid();
             await db.insert(schema.messages).values({
               id, identityId: inbox.id, deliveryId: uuid(), receivedAt,
-              sender: "bounce@example.test", fromAddress: "team@updates.wavedash.com",
-              subject: "Your Wavedash verification code: " + code, truncated: false,
+              sender: "bounce@example.test", fromAddress: "team@updates." + domain,
+              subject: "Your verification code: " + code, truncated: false,
               ...(await encryptValue(kek, d.job.workspaceId, id, "Enter " + code + " to verify", "message")),
             });
           };
@@ -1118,14 +1174,25 @@ describe.skipIf(!url)("isolated browser jobs", () => {
               <form><input name=email><input type=password><button>Create account</button></form>
               <script>
               const form = document.querySelector('form');
+              if ('${flow}' === 'split') {
+                form.innerHTML = '<button type=button>Continue with email</button>';
+                form.firstChild.onclick = () => {
+                  form.innerHTML = '<input aria-label="Email address"><input required name=username><button type=button>Next</button>';
+                  form.lastChild.onclick = () => {
+                    if (!form.elements[0].value || !form.elements[1].value) return;
+                    form.innerHTML = '<input type=password><button>Register</button>';
+                  };
+                };
+              }
               form.onsubmit = async e => {
                 e.preventDefault();
                 await fetch('/auth/signup',{method:'POST'});
-                form.innerHTML='<input name=code autocomplete=one-time-code><button>Verify email</button>';
+                form.innerHTML='<input name=code autocomplete=one-time-code>'.repeat('${flow}' === 'split' ? 5 : 1)+'<button>Verify email</button>';
                 const input = form.querySelector('input');
                 form.onsubmit = async event => {
                   event.preventDefault();
-                  await fetch('/auth/verify', {method:'POST',body:'code='+input.value});
+                  const value = Array.from(form.querySelectorAll('input')).map(el => el.value).join('');
+                  await fetch('/auth/verify', {method:'POST',body:'code='+value});
                   form.remove();
                   if ('${flow}' === 'navigation') document.body.innerHTML = '<button>Account menu</button>';
                 };
@@ -1139,7 +1206,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         expect(job.id).toBe(proposal.id);
         await pool.processJob(job);
         const result = await post("browser/" + job.id);
-        const success = flow === "auto" || flow === "manual" || flow === "navigation";
+        const success = flow === "auto" || flow === "manual" || flow === "navigation" || flow === "split";
         expect(result.status).toBe(success ? "success" : "failed");
         expect(result.credentialSaved).toBe(success);
         expect(attempts).toBe(flow === "ambiguous" ? 0 : 1);
