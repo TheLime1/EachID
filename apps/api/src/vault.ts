@@ -4,6 +4,7 @@ import {
   accountService,
   inventoryStatus,
 } from "@eachid/contracts";
+import { mcpTools } from "@eachid/contracts/mcp";
 import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -31,8 +32,8 @@ type Env = AppEnv & {
   Bindings: {
     session?: { recentlyVerified?: boolean };
     mcp?: boolean;
+    tool?: string;
     vaultReveal?: boolean;
-    localBot?: boolean;
   };
 };
 const mailboxLink = and(
@@ -99,8 +100,44 @@ const vaultMetadata = {
 
 export function vaultRoutes(db: Database, credentialKek: CryptoKey) {
   const api = new Hono<Env>();
+  // Only the scoped MCP dispatcher supplies both bindings. Session and
+  // API-token callers cannot use this route or select a different workspace.
+  api.post("/mcp-login", async (c) => {
+    if (!c.env.mcp || c.env.tool !== "read_saved_login") return c.notFound();
+    c.header("Cache-Control", "private, no-store");
+    const { service, credentialId } = await readJson(c.req.raw, mcpTools.read_saved_login.schema);
+    const target = accountService(service);
+    if (!target || /[:/@?#\\%]/.test(service.normalize("NFKC")))
+      return c.json({ error: "Invalid service" }, 400);
+    const rows = await db
+      .select({ entry: vaultEntries, mailbox: identities.email, identityId: identities.id })
+      .from(vaultEntries)
+      .innerJoin(identities, mailboxLink)
+      .innerJoin(inventory, accountLink)
+      .where(and(
+        eq(vaultEntries.workspaceId, c.get("workspaceId")),
+        eq(vaultEntries.serviceKey, target.key),
+        credentialId ? eq(vaultEntries.id, credentialId) : undefined,
+      ))
+      .orderBy(vaultEntries.id)
+      .limit(100);
+    const [match] = rows;
+    if (!match || accountService(match.entry.label)?.key !== target.key)
+      return c.json({ status: "No matching saved login." });
+    if (rows.length > 1)
+      return c.json({
+        status: "Specify a credentialId for the requested account.",
+        choices: rows.map(({ entry, mailbox }) => ({ credentialId: entry.id, mailbox })),
+      });
+    const login = await revealCredential(credentialKek, match.entry);
+    if (!("password" in login)) return c.json({ status: "No matching saved login." });
+    const { username, password } = login;
+    c.set("activityIds", [match.identityId]);
+    return c.json({ service: match.entry.label, username, password });
+  });
+
   api.use("*", async (c, next) => {
-    // Hosted tools can look up linked mailboxes but never read credentials.
+    // All other hosted Vault calls are limited to metadata.
     const metadata = c.req.method === "GET" && c.req.path === "/v1/vault";
     if (
       (c.env.mcp && !metadata) ||
@@ -117,8 +154,6 @@ export function vaultRoutes(db: Database, credentialKek: CryptoKey) {
     if (!parsed.success || Object.values(raw).some((v) => v.length !== 1))
       return c.json({ error: "Invalid Vault filters" }, 400);
     const { page, size, standalone, id, accountId, q } = parsed.data;
-    if (c.env.localBot && (!parsed.data.service || standalone))
-      return c.json({ error: "Specify a single login service" }, 403);
     const where = and(
       selection(c.get("workspaceId"), parsed.data),
       standalone ? isNull(vaultEntries.identityId) : undefined,
@@ -165,11 +200,6 @@ export function vaultRoutes(db: Database, credentialKek: CryptoKey) {
 
   api.post("/reveal", async (c) => {
     const filters = await readJson(c.req.raw, reveal);
-    if (
-      c.env.localBot &&
-      (!filters.service || filters.credentialIds?.length !== 1)
-    )
-      return c.json({ error: "Choose one login for this service" }, 403);
     const { credentialIds, accountIds, after, size = maxBatch } = filters;
     const requested = credentialIds ?? accountIds;
     // A single explicit ID has the same access as GET /:id. A filtered

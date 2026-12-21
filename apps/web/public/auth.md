@@ -22,9 +22,11 @@ Public documentation is available without an account. Choose the credential that
 
 Follow [Codex setup](https://eachid.dev/docs#codex-setup) or the [client setup guide](https://eachid.dev/docs#harness-setup). The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) guides an assistant through the same process.
 
-Review the client name and [permissions](https://eachid.dev/docs#agent-permissions) in the browser. A new connection requests inbox management, workspace-wide mail access, domain setup and account metadata access together. Hosted MCP tools cannot save or retrieve Vault passwords. Cloud supports the login benchmark only and requires approval.
+Review the client name and [six permissions](https://eachid.dev/docs#agent-permissions) in one browser consent screen. These cover listing and managing inboxes, reading all workspace mail, setting up domains, tracking accounts and reading saved passwords.
 
-Ask the assistant to call `list_identities` with `verifySetup: true` to verify all five permissions and report only the count. Zero confirms access to an empty workspace. See [sign-in help](https://eachid.dev/docs#sign-in-help) for connection issues.
+**Only approve a client you trust with your passwords.** With `vault:read`, the hosted `read_saved_login` tool returns one username and password for an exact service at a time. The client can make repeated requests for any saved login linked to a mailbox. Tool history may retain the results.
+
+Ask the assistant to call `list_identities` with `verifySetup: true` to verify all six permissions and report only the count. This check reads no passwords or mail. Zero confirms access to an empty workspace. See [sign-in help](https://eachid.dev/docs#sign-in-help) for connection issues.
 
 ### Implement an MCP client
 

@@ -12,7 +12,7 @@ import { codexConfig, codexLogin, containsInternalDetails } from "../../../tests
 import type { ClerkClient } from "@clerk/backend";
 
 const origin = "https://eachid.dev";
-const expectedScopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"];
+const expectedScopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save", "vault:read"];
 const challengeHeader =
   'Bearer resource_metadata="https://api.eachid.dev/.well-known/oauth-protected-resource/mcp", scope="' +
   expectedScopes.join(" ") + '"';
@@ -95,15 +95,15 @@ test("a remote MCP client discovers and reads every published document without a
     expect<unknown>(tools).toEqual(staticCard.tools);
     expect(tools.filter((tool) => !tool.annotations?.readOnlyHint).map((tool) => tool.name).sort()).toEqual([
       "cancel_browser_task", "create_agent", "get_otp", "get_verification_link", "prepare_domain",
-      "provision_inboxes", "read_message", "record_account", "request_browser_task", "submit_feedback",
+      "provision_inboxes", "read_message", "read_saved_login", "record_account", "request_browser_task", "submit_feedback",
       "update_agent", "verify_domain",
     ]);
-    for (const name of ["read_message", "get_otp", "get_verification_link"])
+    for (const name of ["read_message", "read_saved_login", "get_otp", "get_verification_link"])
       expect(tools.find((tool) => tool.name === name)?.annotations?.readOnlyHint).toBe(false);
     expect(tools.find((tool) => tool.name === "verify_domain")?.annotations?.idempotentHint).toBe(false);
     expect(tools.map(({ name }) => name).sort()).toEqual([
       "cancel_browser_task", "check_account_mailboxes", "create_agent", "get_account_status", "get_browser_task", "get_documentation", "get_forwarding_setup", "get_otp", "get_verification_link",
-      "list_identities", "list_messages", "list_vault_accounts", "prepare_domain", "provision_inboxes", "read_message", "record_account", "request_browser_task",
+      "list_identities", "list_messages", "list_vault_accounts", "prepare_domain", "provision_inboxes", "read_message", "read_saved_login", "record_account", "request_browser_task",
       "resolve_account_context", "search_messages", "submit_feedback", "update_agent", "verify_domain", "wait_for_email",
     ]);
     const { resources } = await client.listResources();
@@ -372,6 +372,11 @@ test("clients can request OAuth on initialize without changing tool permissions"
   expect((await post("initialize", init, "read-only")).status).toBe(403);
   const check = { name: "list_identities", arguments: { page: 1, verifySetup: true } };
   expect((await post("tools/call", check, "read-only")).status).toBe(403);
+  const lookup = { name: "read_saved_login", arguments: { service: "private.example" } };
+  expect((await post("tools/call", lookup, "read-only")).status).toBe(403);
+  const invalid = await post("tools/call", { ...lookup, arguments: { ...lookup.arguments, password: "synthetic-password" } }, "full");
+  expect((await invalid.json()).error.code).toBe(-32602);
+  expect(invalid.headers.get("Cache-Control")).toContain("no-store");
   const connected = await post("initialize", init, "full");
   expect((await connected.json()).result.serverInfo).toEqual(staticCard.serverInfo);
   const mail = { name: "list_messages" };
@@ -404,6 +409,9 @@ test("Clerk accepts signed-in feedback while analytics excludes arguments and re
   for (let i = 0; i < 50 && !analytics().includes('"type":"tool_call"'); i++) await Bun.sleep(20);
   expect(analytics()).toContain('"type":"tool_call"');
   expect(analytics()).toContain('"tool_name":"submit_feedback"');
+  expect(analytics()).not.toContain("read_saved_login");
+  expect(analytics()).not.toContain("private.example");
+  expect(analytics()).not.toContain("synthetic-password");
   expect(analytics()).not.toContain(args.description);
   expect(analytics()).not.toContain("feedback_test");
   expect(analytics()).not.toContain("read-only");

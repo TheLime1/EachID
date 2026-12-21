@@ -75,6 +75,8 @@ test("guide navigation, Markdown and setup prompts stay in sync", async ({
   await copy.click();
   expect(await clipboard()).toContain("https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md");
   expect(await clipboard()).not.toContain("codex mcp login");
+  expect(await clipboard()).toContain("vault:read");
+  expect(await clipboard()).toContain("Do not read mail or passwords for this task");
   expect(await clipboard()).toMatch(
     /mail.example.com[\s\S]*prepare_domain[\s\S]*MX[\s\S]*verify_domain/,
   );

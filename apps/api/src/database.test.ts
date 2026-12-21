@@ -735,7 +735,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}}),
     });
     const noVault="mcp-owner,inboxes:read,inboxes:write,mail:read,domains:write";
-    const full=noVault+",vault:save";
+    const previous=noVault+",vault:save";
+    const full=previous+",vault:read";
     const run=async(name:string,args:object={},token=full)=>{
       const res=await tool(token,name,args);
       expect(res.status).toBe(200);
@@ -784,6 +785,37 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(saved).toMatchObject({ identityId: agent.id, label: "example.com" });
     expect(await data("check_account_mailboxes",{service:"Example.com"},consent)).toEqual({linkedMailboxIds:[agent.id]});
     expect(await data("check_account_mailboxes",{service:"example.com"},"mcp-other,vault:save")).toEqual({linkedMailboxIds:[]});
+    const setup = await data("list_identities", { page: 1, verifySetup: true });
+    expect(setup).toEqual({ total: expect.any(Number) });
+    const read = "read_saved_login";
+    const lookup = { service: "example.com" };
+    const exact = { ...lookup, credentialId: saved.id };
+    for (const token of [consent, previous]) {
+      expect((await tool(token, read, exact)).status).toBe(403);
+      expect((await tool(token, "list_identities", { verifySetup: true })).status).toBe(403);
+    }
+    expect((await request("/v1/vault/mcp-login","owner","POST",exact,{})).status).toBe(404);
+    for (const args of [{}, { credentialId: saved.id }, { service: login.service },
+        { ...lookup, credentialIds: [saved.id] }, { ...lookup, workspaceId: "other" }])
+      expect((await (await tool(full, read, args)).json()).error.code).toBe(-32602);
+    const missing = { status: "No matching saved login." };
+    expect(await data(read, exact, "mcp-other,vault:read")).toEqual(missing);
+    expect(await data(read, { ...exact, service: "sub.example.com" })).toEqual(missing);
+    expect(await data(read, { ...lookup, credentialId: crypto.randomUUID() })).toEqual(missing);
+    const single = await tool("mcp-owner,vault:read", read, lookup);
+    expect(single.headers.get("Cache-Control")).toContain("no-store");
+    const credentials = { ...lookup, username: agent.email, password: login.password };
+    expect(JSON.parse((await single.json()).result.content[0].text)).toEqual(credentials);
+    const otherAgent = await data("create_agent", {
+      ...args, name: "Other", email: "other@" + name, idempotencyKey: crypto.randomUUID(),
+    });
+    const secondLogin = await (await request("/v1/vault", "owner", "POST",
+      { ...body, identityId: otherAgent.id, username: otherAgent.email }, {})).json();
+    const ambiguous = await data(read, lookup);
+    expect(ambiguous.choices).toHaveLength(2);
+    expect(JSON.stringify(ambiguous)).not.toContain(login.password);
+    expect(await data(read, exact)).toEqual(credentials);
+    expect((await request("/v1/vault/" + secondLogin.id,"owner","DELETE",undefined,{})).status).toBe(204);
     const savedPath="/v1/vault/"+saved.id;
     for (const [toolName, path, id] of [
       ["delete_account", savedPath, saved.id],

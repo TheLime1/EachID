@@ -17,13 +17,13 @@ const client = "https://chatgpt.com/oauth/codex/client.json";
 // Never execute arbitrary instructions or load unrelated configuration from Markdown.
 assert.equal(config, `[mcp_servers.eachid]
 url = "${endpoint}"
-scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save", "vault:read"]
 http_headers = { "EachID-Require-Auth" = "true" }
 
 [mcp_servers.eachid.oauth]
 client_id = "${client}"
 callback_url = "http://127.0.0.1/callback"`);
-const expectedScopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"];
+const expectedScopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save", "vault:read"];
 assert.equal(command, "codex mcp login eachid --scopes " + expectedScopes.join(","));
 assert.doesNotMatch(guide, /codex mcp add|--oauth-resource/);
 

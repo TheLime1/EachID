@@ -11,7 +11,6 @@ type Key = {
   name: string;
   suffix: string;
   reveal: boolean;
-  localBot?: boolean;
   save: boolean;
   expiresAt: string;
   lastUsedAt: string | null;
@@ -114,7 +113,6 @@ export function VaultKeys() {
     >
       {list.data?.map((key) => {
         const expired = Date.parse(key.expiresAt) <= Date.now();
-        const pending = key.localBot && !key.reveal;
         return (
           <article key={key.id} className="integration-row">
             <div>
@@ -123,9 +121,7 @@ export function VaultKeys() {
                 <code>••••{key.suffix}</code>
               </h3>
               <p>
-                {key.localBot
-                  ? pending ? "Waiting for connection" : "Read one password per request"
-                  : key.reveal ? "List logins · Read saved passwords" : "List logins"}
+                List logins{key.reveal && " · Read saved passwords"}
                 {key.save && " · Save new logins"}
               </p>
             </div>

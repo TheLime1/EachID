@@ -83,7 +83,7 @@ export function DomainPrompt() {
     connectionPrompt,
     "Use prepare_domain to show me the current mail servers, both TXT records and both MX records. Explain how routing affects existing mail and get my approval before making DNS changes.",
     "Guide me through adding the missing records with my provider. Use verify_domain to confirm ownership and routing. Tell me what remains if either check is pending.",
-    "Create an inbox only after I confirm the agent name and address. Do not read my email.",
+    "Create an inbox only after I confirm the agent name and address. Do not read mail or passwords for this task.",
   ].join("\n\n");
   return (
     <div className="guide-task">
@@ -92,8 +92,8 @@ export function DomainPrompt() {
         Connect with your AI assistant
       </strong>
       <p>
-        Copy a setup prompt for your assistant. You’ll review the DNS records
-        before anything changes.
+        You’ll review DNS records before anything changes. If you connect a new
+        agent, full access includes reading mail and saved passwords.
       </p>
       <div className="guide-fields">
         <input

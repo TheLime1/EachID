@@ -5,7 +5,7 @@ import { adminRoutes, type Directory } from "./admin";
 import { inventoryRoutes } from "./inventory";
 import { allocate, preferences } from "./provision";
 import { forwardMailbox, forwardingRoutes } from "./forwarding";
-import { exchangeLocalCode, vaultKeyAccess, vaultKeyManagement } from "./vault-keys";
+import { vaultKeyAccess, vaultKeyManagement } from "./vault-keys";
 import { vaultRoutes } from "./vault";
 import { readJson, idParam } from "./request";
 import { identityView, matches } from "./directory";
@@ -212,7 +212,6 @@ export function createApp({
     c.json(await exercise(db, kek, idParam(c.req.param("id")),
       c.req.header("Authorization"), await readJson(c.req.raw, z.unknown()))),
   );
-  app.post("/local-vault/exchange", (c) => exchangeLocalCode(db, c.req.raw));
   const keyApi = vaultKeyAccess(db, handleError, credentialKek);
   // The dashboard Worker authenticates separately from the personal Clerk session.
   // An API client with a session alone cannot enter the management router.

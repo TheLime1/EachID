@@ -3,13 +3,13 @@ const internalDetails = /\/internal\/|\/webhooks\/|\/health\b|EmailWorker|EmailD
 
 export const codexConfig = `[mcp_servers.eachid]
 url = "https://api.eachid.dev/mcp"
-scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save", "vault:read"]
 http_headers = { "EachID-Require-Auth" = "true" }
 
 [mcp_servers.eachid.oauth]
 client_id = "https://chatgpt.com/oauth/codex/client.json"
 callback_url = "http://127.0.0.1/callback"`;
-export const codexLogin = "codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save";
+export const codexLogin = "codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save,vault:read";
 
 export function containsInternalDetails(text: string) {
   // Codex's published OAuth callback may appear in Markdown or highlighted HTML.

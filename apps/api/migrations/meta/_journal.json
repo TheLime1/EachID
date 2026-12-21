@@ -169,6 +169,13 @@
       "when": 1797886400000,
       "tag": "0023_account_vault",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797972800000,
+      "tag": "0024_retire_local_vault",
+      "breakpoints": true
     }
   ]
 }

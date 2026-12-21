@@ -266,46 +266,19 @@ test("unread reader keeps both neighbors through read receipts, then closes on d
   await expect(rows.last()).toContainText("middle");
 });
 
-test("local Codex pairing hands the callback a code only after explicit approval", async ({ page }) => {
-  const state = "a".repeat(43);
-  const challenge = "b".repeat(43);
-  const code = "c".repeat(43);
-  const callback = "http://127.0.0.1:49152/callback";
-  const requests: unknown[] = [];
-  const callbacks: string[] = [];
-  await page.route(origin + "/workspace/keys", route => {
-    const request = route.request();
-    expect(request.method()).toBe("POST");
-    expect(request.headers().authorization).toBe("Bearer fixture");
-    requests.push(request.postDataJSON());
-    return route.fulfill({ status: 201, json: { code } });
-  });
-  await page.route(callback + "**", route => {
-    callbacks.push(route.request().url());
-    return route.fulfill({ contentType: "text/plain", body: "Connected" });
-  });
-  const url = "/workspace?view=API&connect=49152." + state + "." + challenge;
-  await page.goto(url);
-  await expect(page.getByRole("heading", { name: "Connect local Codex" })).toBeVisible();
-  await expect(page.getByText(/Passwords can appear in AI history/)).toBeVisible();
-  expect(requests).toEqual([]);
-  expect(callbacks).toEqual([]);
-  await page.getByRole("button", { name: "Connect to EachID" }).click();
-  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
-  expect(requests).toEqual([{ challenge }]);
-  expect(callbacks).toEqual([callback + "?code=" + code + "&state=" + state]);
-});
-
-test("local Codex pairing rejects invalid requests before authorization", async ({ page }) => {
-  const requests: string[] = [];
-  page.on("request", req => {
-    if (req.url().includes("/workspace/keys") || req.url().includes("/callback"))
-      requests.push(req.url());
-  });
-  await page.goto("/workspace?view=API&connect=1023." + "a".repeat(43) + "." + "b".repeat(43));
-  await expect(page.getByRole("alert")).toContainText("Invalid connection request");
-  await expect(page.getByRole("button", { name: "Connect to EachID" })).toHaveCount(0);
-  expect(requests).toEqual([]);
+test("workspace explains password access before copying the hosted setup prompt", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/workspace?view=Messages");
+  await page.getByRole("button", { name: "Connect an agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect an agent" });
+  await expect(dialog.getByText(/read mail and saved passwords/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Copy agent setup" }).click();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toContain("https://api.eachid.dev/mcp");
+  expect(prompt).toContain("vault:read");
+  expect(prompt).toContain("read_saved_login");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
 });
 
 test("a signed-in user can open and reopen Vault without setup or a separate key", async ({ page }) => {

@@ -29,10 +29,7 @@ export function FreshSessionProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError(false);
     const view = new URLSearchParams(window.location.search).get("view");
-    const target = new URLSearchParams({ view: view === "API" || view === "Domains" ? view : "Vault" });
-    const pairing = new URLSearchParams(window.location.search).get("connect");
-    if (view === "API" && pairing && pairing.length <= 96) target.set("connect", pairing);
-    const redirectUrl = "/workspace?" + target;
+    const redirectUrl = "/workspace?view=" + (view === "API" || view === "Domains" ? view : "Vault");
     try {
       await signOut({ sessionId, redirectUrl });
     } catch {
@@ -51,8 +48,7 @@ export function FreshSessionProvider({ children }: { children: ReactNode }) {
         <div className="ws-card workspace-form">
           <Dialog.Title>Sign in again with GitHub</Dialog.Title>
           <Dialog.Description>
-            This change needs a recent sign-in.
-            You’ll return here to retry the action. Unsaved changes will be cleared.
+            This change needs a recent sign-in. You’ll return here to retry the action. Unsaved changes will be cleared.
           </Dialog.Description>
           {error && <p role="alert">Couldn’t sign out. Please try again.</p>}
           <button className="primary" disabled={busy} onClick={restart}>Sign out and continue</button>

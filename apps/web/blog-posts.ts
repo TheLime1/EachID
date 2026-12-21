@@ -439,14 +439,15 @@ export const posts: Post[] = [
       {
         heading: "Sign in and verify the inbox count",
         paragraphs: [
-          "Use the login command in the Codex setup guide. Check the client name and permissions in your browser before approving access.",
-          "Ask Codex to call list_identities with verifySetup=true to check all five permissions and report only the inbox count. A count of zero confirms that you’re connected to an empty workspace.",
+          "Use the login command in the Codex setup guide. Review all six permissions in one browser prompt. Approve only a client you trust with saved passwords.",
+          "Ask Codex to call list_identities with verifySetup=true and report only the inbox count. This checks the permissions without reading mail or passwords. A count of zero confirms that you’re connected to an empty workspace.",
         ],
       },
       {
         heading: "What you approve at sign-in",
         paragraphs: [
-          "The same grant lets Codex list inboxes, create a mailbox, verify its domain, read a signup message and record account metadata. Save the login privately in Vault. Mail access covers the whole workspace even if your prompt names only one inbox. If you prefer a narrower grant, the tools outside it will still require consent.",
+          "The same grant lets Codex list and manage inboxes, verify domains, read all workspace mail and record account metadata. Save new passwords privately in Vault.",
+          "With vault:read, Codex can request a saved username and password for an exact website. When several logins match, use the credential ID to select one. The client can repeat the request for any mailbox login. Tool history may retain plaintext passwords.",
         ],
         table: [
           ["Task", "Tool example", "Permission"],
@@ -456,6 +457,7 @@ export const posts: Post[] = [
           ["Create an inbox", "create_agent", "inboxes:write"],
           ["Verify a domain", "verify_domain", "domains:write"],
           ["Record account metadata", "record_account", "vault:save"],
+          ["Read a saved password", "read_saved_login", "vault:read"],
         ],
       },
       {

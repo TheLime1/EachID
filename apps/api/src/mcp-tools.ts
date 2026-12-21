@@ -219,6 +219,8 @@ export async function callWorkspaceTool(
         );
         return { linkedMailboxIds: [...new Set(rows.map((row) => row.identityId))] };
       }
+      case "read_saved_login":
+        return request("vault/mcp-login", "POST", parse(mcpTools[name].schema, input));
       case "list_vault_accounts": {
         const args = parse(mcpTools[name].schema, input);
         const query = new URLSearchParams();

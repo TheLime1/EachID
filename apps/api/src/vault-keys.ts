@@ -25,29 +25,6 @@ const definition = z.strictObject({
   save: z.boolean().default(false),
 });
 
-const proof = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const approval = z.strictObject({ challenge: proof });
-const pendingDigest = (code: string, challenge: string) =>
-  digest("local-codex:" + code + ":" + challenge);
-
-// The browser receives only a short-lived code. The loopback client must
-// prove that it initiated the request. One atomic update consumes the code.
-export async function exchangeLocalCode(db: Database, request: Request) {
-  const { code, verifier } = await readJson(request, z.strictObject({ code: proof, verifier: proof }));
-  const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const token = "eid_vlt_" + randomBytes(32).toString("base64url");
-  const [grant] = await db.update(keys).set({
-    digest: digest(token), suffix: token.slice(-4), reveal: true,
-    expiresAt: sql`now() + interval '90 days'`,
-  }).where(and(
-    eq(keys.digest, pendingDigest(code, challenge)), eq(keys.localBot, true),
-    eq(keys.reveal, false), eq(keys.save, false), gt(keys.expiresAt, sql`now()`),
-  )).returning({ expiresAt: keys.expiresAt });
-  const headers = { "Cache-Control": "private, no-store" };
-  return grant ? Response.json({ token, ...grant }, { headers }) :
-    Response.json({ error: "Pairing expired or invalid" }, { status: 400, headers });
-}
-
 export function vaultKeyManagement(db: Database) {
   const api = new Hono<Management>();
   api.use("*", async (c, next) => {
@@ -64,7 +41,6 @@ export function vaultKeyManagement(db: Database) {
           id: keys.id,
           name: keys.name,
           suffix: keys.suffix,
-          localBot: keys.localBot,
           reveal: keys.reveal,
           save: keys.save,
           createdAt: keys.createdAt,
@@ -77,15 +53,11 @@ export function vaultKeyManagement(db: Database) {
     ),
   );
   api.post("/", async (c) => {
-    const input = await readJson(c.req.raw, z.union([definition, approval]));
-    const challenge = "challenge" in input ? input.challenge : null;
-    const { days, ...settings } = "challenge" in input
-      ? { days: 90, localBot: true, name: "Local Codex", reveal: false, save: false }
-      : input;
+    const { days, ...settings } = await readJson(c.req.raw, definition);
     if (!c.env.session.recentlyVerified)
       return c.json(reverificationError("strict"), 403);
     const workspaceId = c.get("workspaceId");
-    const token = (challenge ? "" : "eid_vlt_") + randomBytes(32).toString("base64url");
+    const token = "eid_vlt_" + randomBytes(32).toString("base64url");
     const created = await db.transaction(async (tx) => {
       await tx
         .select({ id: workspaces.id })
@@ -107,9 +79,9 @@ export function vaultKeyManagement(db: Database) {
         .values({
           workspaceId,
           ...settings,
-          digest: challenge ? pendingDigest(token, challenge) : digest(token),
-          suffix: challenge ? "----" : token.slice(-4),
-          expiresAt: new Date(Date.now() + (challenge ? 120_000 : days * 86400000)),
+          digest: digest(token),
+          suffix: token.slice(-4),
+          expiresAt: new Date(Date.now() + days * 86400000),
         })
         .returning({ id: keys.id, expiresAt: keys.expiresAt });
       return row;
@@ -119,7 +91,7 @@ export function vaultKeyManagement(db: Database) {
         { error: "Revoke an active key before creating another." },
         409,
       );
-    return challenge ? c.json({ code: token }, 201) : c.json({ ...created, token }, 201);
+    return c.json({ ...created, token }, 201);
   });
   api.delete("/:id", async (c) => {
     const [row] = await db
@@ -138,7 +110,7 @@ export function vaultKeyManagement(db: Database) {
 
 // Isolated router. A key never acquires a user session or enters the workspace router.
 export function vaultKeyAccess(db: Database, onError: ErrorHandler, credentialKek: CryptoKey) {
-  const api = new Hono<AppEnv & { Bindings: { vaultReveal?: boolean; localBot?: boolean } }>();
+  const api = new Hono<AppEnv & { Bindings: { vaultReveal?: boolean } }>();
   api.onError(onError);
   api.use("*", async (c, next) => {
     const token = c.req.header("Authorization")!.slice(7);
@@ -148,7 +120,6 @@ export function vaultKeyAccess(db: Database, onError: ErrorHandler, credentialKe
       .select({
         id: keys.id,
         workspace: keys.workspaceId,
-        localBot: keys.localBot,
         reveal: keys.reveal,
         save: keys.save,
       })
@@ -158,12 +129,11 @@ export function vaultKeyAccess(db: Database, onError: ErrorHandler, credentialKe
       );
     if (!key) return c.json({ error: "Invalid API token" }, 401);
     const { method, path } = c.req;
-    const list =
-      method === "GET" && path === "/v1/vault";
+    const list = method === "GET" && path === "/v1/vault";
     const read =
-      (!key.localBot && method === "GET" && /^\/v1\/vault\/[a-f0-9-]{36}$/i.test(path)) ||
+      (method === "GET" && /^\/v1\/vault\/[a-f0-9-]{36}$/i.test(path)) ||
       (method === "POST" && path === "/v1/vault/reveal");
-    const save = !key.localBot && method === "POST" && path === "/v1/vault";
+    const save = method === "POST" && path === "/v1/vault";
     if (
       (c.req.header("X-EachID-Workspace") &&
         c.req.header("X-EachID-Workspace") !== "personal") ||
@@ -175,7 +145,6 @@ export function vaultKeyAccess(db: Database, onError: ErrorHandler, credentialKe
       );
     c.set("workspaceId", key.workspace);
     c.env.vaultReveal = key.reveal;
-    c.env.localBot = key.localBot;
     await db
       .update(keys)
       .set({ lastUsedAt: new Date() })

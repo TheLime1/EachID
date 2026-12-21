@@ -21,7 +21,7 @@ const policies = {
       ],
       [
         "Agents and webhooks",
-        "A connected client can act within the permissions you approve. A client with permission to read logins can receive passwords without another prompt until you revoke access or it expires. Passwords may remain in your AI provider’s tool history. Mail access allows full message reads, even if the client usually requests a code alone. History records actions, client identifiers, mailbox references, results and times. A webhook you enable receives event, inbox and message identifiers and the receipt time. The receiving service and any AI client you use have their own data policies.",
+        "When you connect an agent, you review six permissions together. Approving password access lets the agent retrieve one saved username and password per request for a website. It can repeat requests without further prompts until you revoke access or authorization expires. The agent can read logins linked to a mailbox. Standalone secrets are excluded. Your AI provider may retain passwords in tool history. Mail access allows full message reads, even if the client usually requests a code alone. History records actions, client identifiers, mailbox references, results and times. A webhook you enable receives event, inbox and message identifiers and the receipt time. The receiving service and any AI client you use have their own data policies.",
       ],
       [
         "How we process your data",

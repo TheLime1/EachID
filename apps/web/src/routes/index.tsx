@@ -12,7 +12,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { DomainPreview } from "../components/domain-preview";
-import { AgentSetup } from "../components/agent-setup";
+import { AgentAccessNotice, AgentSetup } from "../components/agent-setup";
 import { HeroFingerprint } from "../components/hero-fingerprint";
 import { SignupDemo } from "../components/signup-demo";
 import { withIntegrationMarks } from "../components/integration-name";
@@ -139,6 +139,7 @@ function Home() {
             </a>
           </div>
           <div className="hero-actions">
+            <AgentAccessNotice />
             <AgentSetup className="landing-button" />
           </div>
         </section>

@@ -118,7 +118,10 @@ test("one copy action connects agents to the same server advertised by the skill
     "content",
     card.transport.endpoint,
   );
-  await page.getByRole("button", { name: "Copy agent setup" }).click();
+  const setup = page.getByRole("button", { name: "Copy agent setup" });
+  await expect(page.locator("#agent-access")).toBeVisible();
+  await expect(setup).toHaveAccessibleDescription(/read mail and saved passwords/);
+  await setup.click();
   await expect(
     page.getByRole("button", { name: "Copy agent setup" }),
   ).toHaveText("Paste into your agent");
@@ -129,6 +132,12 @@ test("one copy action connects agents to the same server advertised by the skill
   const downloaded = await request.get(new URL(download!).pathname);
   expect(await downloaded.text()).toBe(skill);
   expect(prompt).toContain("list_identities with page 1 and verifySetup=true");
+  expect(prompt).toContain("check all six permissions");
+  for (const scope of ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save", "vault:read"])
+    expect(prompt).toContain(scope);
+  expect(prompt).toContain("read_saved_login with the exact service");
+  expect(prompt).toContain("credentialId");
+  expect(prompt).toContain("Do not read messages or passwords");
   expect(prompt).toContain("Never ask me to paste an API token into chat");
   expect(prompt).toContain("Only use EachID Cloud for an explicitly requested login benchmark");
   expect(prompt).toContain("Preserve local edits");
@@ -136,6 +145,7 @@ test("one copy action connects agents to the same server advertised by the skill
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(prompt).not.toContain("codex mcp login");
   await page.goto("/docs");
+  await expect(page.locator("#agent-access")).toBeVisible();
   await page.getByRole("button", { name: "Copy skill", exact: true }).click();
   await expect(page.getByText("Skill copied")).toBeVisible();
   expect(

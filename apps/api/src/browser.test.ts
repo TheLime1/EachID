@@ -355,7 +355,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         verify: async (token) => ({
           userId: token === "full" ? owner : token,
           scopes: token === "full"
-            ? ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+            ? ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save", "vault:read"]
             : ["inboxes:write", "inboxes:read"],
           clientId: "test-client",
           id: "test-id",

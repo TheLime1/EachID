@@ -193,7 +193,7 @@ export function mcpRoutes(
     if (name === "save_account" || name === "update_password")
       return c.json({
         jsonrpc: "2.0", id: body.id ?? null,
-        error: { code: ErrorCode.InvalidParams, message: "Manage passwords in the EachID Vault. Hosted tools cannot access them." },
+        error: { code: ErrorCode.InvalidParams, message: "Manage passwords in the EachID Vault. Hosted tools cannot save or change them." },
       });
     const requiredScopes: Scope[] = signInOnConnect || setup
       ? [...scopes]
@@ -223,7 +223,7 @@ export function mcpRoutes(
       }
     }, {
       resourceUrl: resource,
-      reporting: auth?.telemetry ?? false,
+      reporting: name === "read_saved_login" ? false : auth?.telemetry ?? false,
       ...(get || signInOnConnect ? { discoverable: false as const } : {
         publicAccess: { tools: ["get_documentation"], resources: true },
       }),
@@ -239,6 +239,8 @@ export function mcpRoutes(
       },
     });
     const response = await handle(c);
+    if (name === "read_saved_login")
+      response.headers.set("Cache-Control", "private, no-store");
     // Keep the original consent bundle and order for clients caching challenges.
     if (response.status === 401 || response.status === 403) {
       const reason = c.get("mcpAuthFailure")?.reason;

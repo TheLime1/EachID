@@ -43,7 +43,6 @@ export const vaultKeys = pgTable("vault_keys", {
   name: text().notNull(),
   digest: text().notNull().unique(),
   suffix: text().notNull(),
-  localBot: boolean("local_bot").notNull().default(false),
   reveal: boolean().notNull().default(false),
   save: boolean().notNull().default(false),
   createdAt: createdAt(),

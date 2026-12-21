@@ -11,11 +11,11 @@ Connect your agent, choose where it runs and give it an inbox for website signup
 
 ## Connect via MCP
 
-Select **Copy agent setup** and paste the prompt into your assistant. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) guides you through sign-in and checks the inbox count. Zero means you’re connected to an empty workspace.
+Select **Copy agent setup** and paste the prompt into your assistant. Review all six permissions together in your browser. **The agent can read saved passwords** with `vault:read`. Approve only a client you trust. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) checks access by counting inboxes. Zero means you’re connected to an empty workspace.
 
 ```text Connection check
-Call EachID list_identities with page 1 and verifySetup=true to check all five permissions. Report only the total inbox count.
-Do not open messages, create inboxes or start a browser task.
+Call EachID list_identities with page 1 and verifySetup=true to check all six permissions. Report only the total inbox count.
+Do not read saved logins, open messages, create inboxes or start a browser task.
 ```
 
 For ChatGPT, add a [custom app](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). For manual setup, use `https://api.eachid.dev/mcp` with [Codex](#codex-setup) or [another client](#harness-setup).
@@ -27,7 +27,7 @@ Add this entry to `~/.codex/config.toml`.
 ```toml Codex
 [mcp_servers.eachid]
 url = "https://api.eachid.dev/mcp"
-scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save"]
+scopes = ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save", "vault:read"]
 http_headers = { "EachID-Require-Auth" = "true" }
 
 [mcp_servers.eachid.oauth]
@@ -38,12 +38,12 @@ callback_url = "http://127.0.0.1/callback"
 Sign in once, then ask Codex to check your inbox count.
 
 ```bash Codex login
-codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save
+codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save,vault:read
 ```
 
 ### Harness setup
 
-For Codex, follow [Codex setup](#codex-setup) above. For other clients, run the command in your terminal or merge the JSON into your existing settings. Keep other servers intact. After signing in, call `list_identities` with `verifySetup: true` to verify the connection without reading mail.
+For Codex, follow [Codex setup](#codex-setup) above. For other clients, run the command in your terminal or merge the JSON into your existing settings. Keep other servers intact. After signing in, call `list_identities` with `verifySetup: true` to verify the connection without reading mail or passwords.
 
 ```json Cursor | Merge into ~/.cursor/mcp.json for personal use.
 {
@@ -129,7 +129,7 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 
 ### Agent permissions
 
-Review the five permissions at first connection. The full setup check requires all five. Limited connections can still use individual tools. Mail access covers the entire workspace, including reset messages. Hosted MCP tools handle account metadata only in Vault. Keep passwords and API tokens out of chat.
+The setup check verifies all six permissions. A narrower grant still works for tools it covers. Mail access includes password reset messages across the workspace. The [saved login tool](#saved-logins-over-mcp) gives the agent plaintext passwords. Keep passwords and API tokens out of chat.
 
 | Permission | Tools |
 | --- | --- |
@@ -138,6 +138,7 @@ Review the five permissions at first connection. The full setup check requires a
 | `domains:write` | `prepare_domain`, `verify_domain` |
 | `inboxes:read` and `vault:save` | `resolve_account_context` |
 | `vault:save` | `list_vault_accounts`, `check_account_mailboxes`, `get_account_status`, `record_account` |
+| `vault:read` | `read_saved_login` |
 | `mail:read` | `list_messages`, `wait_for_email`, `search_messages`, `read_message`, `get_otp`, `get_verification_link` |
 
 ### Sign-in help
@@ -147,14 +148,14 @@ Review the five permissions at first connection. The full setup check requires a
 | `redirect_uri` mismatch | Check `codex --version` in the terminal running the login. Use a current CLI and the exact `callback_url` from [Codex setup](https://eachid.dev/docs#codex-setup). |
 | `invalid_target` | Let Codex discover the resource. Remove any `oauth_resource` override from the EachID entry. |
 | Multiple sign-in tabs | Cancel pending attempts and start one login from the terminal. |
-| Only inbox listing works | Reconnect once with all five permissions and reload the MCP connection. If your client keeps the old grant, open a new thread. |
+| Only inbox listing works or password access is missing | Review the new access, then reconnect once with all six permissions and reload the MCP connection. If your client keeps the old grant, open a new thread. |
 | Only public tools work | Check the approved workspace and scopes, then reload the connection. For clients that require a startup challenge, use **Sign in on connect**. |
 
 Keep authorization URLs, codes and tokens private.
 
 ## Local or Cloud
 
-Use your local browser for website signups, sign-ins and password changes. Enter credentials privately and save them in the Vault dashboard. Cloud supports the login benchmark only and requires separate approval.
+Use your local browser for website signups, sign-ins and password changes. For sign-in, your agent can retrieve a matching saved login if you granted access. Save new passwords privately in the Vault dashboard. Cloud supports the login benchmark only and requires separate approval.
 
 For signup, go straight to the registration form. Never search for, open or fetch the target site's terms of service or documentation. Handle required agreement controls on the form.
 
@@ -174,7 +175,7 @@ Check my EachID inbox for the matching email and confirm verification.
 ```
 ```text Sign in | Use your existing account in this browser.
 Use EachID Accounts in my local browser to sign in with my existing account.
-Let me enter my password privately if needed.
+Use my saved login for this exact site. Ask which account if several match. Keep my password out of chat.
 ```
 ```text Link | Review the permissions before connecting services.
 Use EachID Accounts in my local browser to link my work calendar to the open app.
@@ -282,11 +283,13 @@ Sign in to EachID and open Vault. Returning to the dashboard while signed in nee
 
 The dashboard loads account information first. Select **Show login** to retrieve one password. It hides again after 30 seconds or when you switch tabs. Mailbox addresses, service names, labels, routing addresses and inventory usernames remain readable as metadata. Keep private values out of those fields.
 
-### Local Codex access
+### Saved logins over MCP
 
-If you installed the local EachID Vault connector on Windows, open **EachID Vault Setup** on the PC you want to connect. Review the request in your signed-in browser. Approve it once to let the connector retrieve saved logins for 90 days or until you revoke access. Connecting another PC leaves existing connections active.
+The same hosted connection works on any supported device. Sign in to your client and review its permissions. The setup check never requests a password.
 
-The connector can retrieve one matching login per request and can make repeated requests. Passwords may remain in AI tool history. Revoke the connection under [API & Webhooks](https://eachid.dev/workspace?view=API) to stop future reads. Revocation cannot erase previous copies. Hosted MCP tools have no password access.
+For a requested sign-in, `read_saved_login` takes the exact website hostname as `service`. If several logins match, identify the account with `list_vault_accounts` and pass its `credentialId` alongside `service`. Each call returns one username and password linked to a mailbox. The tool cannot read standalone secrets, export the Vault or change passwords.
+
+**Password access applies across the workspace.** An approved client can repeat the call for different services and accounts. The model receives plaintext credentials and tool history may retain them. Revoking access stops future requests but cannot erase previous copies.
 
 ### Vault API keys
 

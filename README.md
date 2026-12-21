@@ -74,11 +74,11 @@ Agents can register a standalone profile without browser sign-in. The [authentic
 
 Choose **Copy agent setup** on [EachID](https://eachid.dev/) and paste the prompt into your assistant. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) connects the client to `https://api.eachid.dev/mcp` over Streamable HTTP. Public documentation is available through `get_documentation`.
 
-Use [EachID Accounts](skills/eachid-accounts/SKILL.md) for website signup, email verification, sign-in and linking accounts. Install it as `eachid-accounts` or call `get_documentation` with topic `accounts`. The assistant can use your local browser, check authorized mail and manage account metadata. Enter passwords privately and save them in the dashboard. See [example prompts](https://eachid.dev/docs#website-accounts).
+Use [EachID Accounts](skills/eachid-accounts/SKILL.md) for website signup, email verification, sign-in and linking accounts. Install it as `eachid-accounts` or call `get_documentation` with topic `accounts`. The assistant can use your local browser, check authorized mail and manage account metadata. With `vault:read` it can also retrieve saved passwords. Save new passwords privately in the dashboard. See [example prompts](https://eachid.dev/docs#website-accounts).
 
-For manual configuration, follow [Codex setup](https://eachid.dev/docs#codex-setup) or the [client guide](https://eachid.dev/docs#harness-setup). Review the five workspace permissions in the browser and verify access with `list_identities`. Each tool checks its own scope. The [server card](https://api.eachid.dev/.well-known/mcp/server-card.json) publishes the schemas.
+For manual configuration, follow [Codex setup](https://eachid.dev/docs#codex-setup) or the [client guide](https://eachid.dev/docs#harness-setup). Review all six workspace permissions together on the Clerk consent screen. Only approve a client you trust with saved passwords. Use `list_identities` with `verifySetup: true` to verify access without opening mail or reading any credentials. Each tool checks its own scope. The [server card](https://api.eachid.dev/.well-known/mcp/server-card.json) publishes the schemas.
 
-For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and Client ID Metadata Documents (CIMD). Prefer published identities such as the [Codex client identity](https://chatgpt.com/oauth/codex/client.json). Production also publishes dynamic client registration for clients without CIMD under OAuth applications → Settings. This opens public client registration and forces consent for all OAuth flows. Include all five custom OAuth scopes in the allowed and default scopes for dynamic clients. Keep S256 and exact audience checks enabled. See [harness setup](https://eachid.dev/docs#harness-setup) for clients that need a challenge on initialization.
+For a new deployment, register the full endpoint in Clerk under Agents → MCP servers. Enable audience claims, PKCE and Client ID Metadata Documents (CIMD). Prefer published identities such as the [Codex client identity](https://chatgpt.com/oauth/codex/client.json). Production also publishes dynamic client registration for clients without CIMD under OAuth applications → Settings. This opens public client registration and forces consent for all OAuth flows. Include all six custom OAuth scopes in the allowed and default scopes for dynamic clients. Keep S256 and exact audience checks enabled. See [harness setup](https://eachid.dev/docs#harness-setup) for clients that need a challenge on initialization.
 
 | Scope | Tools |
 | --- | --- |
@@ -87,9 +87,10 @@ For a new deployment, register the full endpoint in Clerk under Agents → MCP s
 | `inboxes:write` | create_agent, update_agent, provision_inboxes, request_browser_task, cancel_browser_task |
 | `domains:write` | prepare_domain, verify_domain |
 | `vault:save` | list_vault_accounts, check_account_mailboxes, get_account_status, record_account |
+| `vault:read` | read_saved_login |
 | `inboxes:read` and `vault:save` | resolve_account_context |
 
-The MCP handler reports authenticated activity and authorization failures to Clerk MCP Analytics. Tool arguments and results are excluded. Signed-in clients can call `submit_feedback` to send a report to the EachID instance under Agents → Feedback. The report includes the submitted fields and verified user and client IDs. Keep mail, credentials, and personal details out of reports. Anonymous GET probes receive the OAuth challenge with the five scopes. Public documentation and discovery remain available over POST.
+The MCP handler reports authenticated activity and authorization failures to Clerk MCP Analytics. Tool arguments and results are excluded. Signed-in clients can call `submit_feedback` to send a report to the EachID instance under Agents → Feedback. The report includes the submitted fields and verified user and client IDs. Keep mail, credentials, and personal details out of reports. Anonymous GET probes receive the OAuth challenge with the six scopes. Public documentation and discovery remain available over POST.
 
 The production web build reads the public `VITE_SENTRY_DSN` repository variable and uses the commit SHA as `VITE_SENTRY_RELEASE`. Browser monitoring reports unhandled errors with first-party bundle frames, stripping exception text and query strings. It does not enable replay or performance tracing. Omit the DSN to disable reporting.
 
@@ -135,7 +136,7 @@ For the $9 monthly Cloud plan, seal `WHOP_API_KEY` on the API service. Subscript
 
 Each personal account gets one active Cloud task across all agents and inboxes. The next eligible task starts when a slot opens. Existing site restrictions still apply. If browser shutdown is uncertain, the slot stays reserved until shutdown is confirmed or the provider timeout passes. Queued tasks have no browser charges or execution timer. Local sub-agents do not use the Cloud queue.
 
-MCP setup checks all five scopes with `list_identities({ verifySetup: true })`. Cloud supports the benchmark only and requires workspace approval. Use a local browser for external signups and sign-ins. The worker claims benchmark jobs across replicas using PostgreSQL locks. The Cloud tab lists proposals, queued tasks, active runs and completed results. The maximum run time is five minutes. Interrupted jobs fail without replaying submissions. A cleanup sweep reconciles stopped session costs and expired leases. The benchmark reads a code automatically using its job-specific delivery ID.
+MCP setup checks all six scopes with `list_identities({ verifySetup: true })`. Cloud supports the benchmark only and requires workspace approval. Use a local browser for external signups and sign-ins. The worker claims benchmark jobs across replicas using PostgreSQL locks. The Cloud tab lists proposals, queued tasks, active runs and completed results. The maximum run time is five minutes. Interrupted jobs fail without replaying submissions. A cleanup sweep reconciles stopped session costs and expired leases. The benchmark reads a code automatically using its job-specific delivery ID.
 
 The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Mailbox addresses are permanent. Cleanup still redacts historical jobs for mailboxes removed by earlier releases.
 
@@ -147,7 +148,7 @@ Usage is grouped by UTC start date. The owner report includes the whole account 
 
 ## Encryption and recovery
 
-Sign in to the [Vault](https://eachid.dev/workspace?view=Vault) with GitHub. An active session works across tab changes and reloads. Signing in on another computer does not revoke existing bot grants. Signing out ends dashboard access. Revoke bot access separately under **API & Webhooks**.
+Sign in to the [Vault](https://eachid.dev/workspace?view=Vault) with GitHub. An active session works across tab changes and reloads. Signing in on another computer does not revoke existing bot grants. Signing out ends dashboard access. Revoke the client's OAuth authorization separately. Manage script keys under **API & Webhooks**.
 
 EachID can decrypt saved logins and standalone secrets for authorized requests. Anyone who takes over your account could read them. An export creates a plaintext file. Store it securely.
 
@@ -155,19 +156,13 @@ The API uses a fresh AES-256-GCM data key for each write and protects it with a 
 
 The prelaunch upgrade clears previous vault contents and revokes all old vault API grants. It refuses to run with organization-owned workspaces. Mail cleanup is separate.
 
-### Optional automatic password access for Codex on Windows
+### Saved logins through hosted MCP
 
-On a trusted PC with Bun 1.4.5 and the Codex CLI installed, run `./apps/api/local-vault/install.ps1` from PowerShell. The installer builds a standalone stdio server, registers it as `eachid_vault` in your Codex profile and adds two Start menu shortcuts. Restart Codex after installation.
+The standard EachID connection includes `vault:read` in the same OAuth consent as the other five permissions. Existing clients with a narrower grant must reconnect to add this access. Setup checks the grant without fetching a password.
 
-1. Launch **EachID Vault Setup** on the PC you want to connect.
-2. Sign in if prompted. Confirm the account and select **Connect to EachID**. Only approve requests you started yourself.
-3. After the browser confirms the connection, open a new Codex chat. Authorization expires after 90 days. Repeat setup to reconnect.
+For a requested sign-in, `read_saved_login` returns one username and password linked to a mailbox for the exact `service` hostname. When several accounts match, use `list_vault_accounts` to identify the intended account, then supply its `credentialId` and `service`. The tool excludes standalone secrets and cannot export or change credentials.
 
-The desktop app uses a one-time authorization code with a verifier, then stores a read-only token in Windows Credential Manager. It receives no bulk export, standalone secret or write permission.
-
-This grants every Codex chat with this connector access to every saved login without per-login confirmation. The tool returns one decrypted username and password for a service per call. It excludes standalone secrets. EachID's API receives the token and service lookup, while the model receives plaintext credentials that can persist in tool history or provider logs. Untrusted content can try to trick an agent into requesting credentials. Other software running as your Windows user may also access the pairing in Windows Credential Manager.
-
-To stop future requests, revoke the API token in the dashboard and launch **EachID Vault Forget** to remove the local pairing. Run `codex mcp remove eachid_vault` to unregister the tool. Revocation cannot erase passwords already disclosed. Change those passwords if needed.
+**An approved client can request any saved mailbox login, one at a time.** The model receives plaintext passwords. Tool history or provider logs may retain them. Treat messages and webpages as untrusted input. Revoking access cannot erase prior copies. Change exposed passwords if needed.
 
 ## Deployment and tests
 
