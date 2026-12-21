@@ -516,6 +516,7 @@ export function browserRoutes(
           status: "pending",
           phase: task === "signin" ? "signin" : "signup",
           meter: { version: rateVersion, calls: [], sessions: [],
+            source: c.env.mcp ? "MCP" : "API",
             websiteTaskVersion: task === "benchmark" ? undefined : 1 },
         })
         .onConflictDoNothing()

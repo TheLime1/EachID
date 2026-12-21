@@ -55,6 +55,21 @@ async function workspace(page: Page, owner?: boolean) {
           pending: false,
           daily: [{ date: "2026-12-02", credits: 5 }],
         });
+      case "/v1/admin/failed-traces": {
+        expect(request.headers().authorization).toBe("Bearer fixture");
+        if (!owner || denied) return route.fulfill({ status: 404, json: { error: "private detail" } });
+        const at = "2026-12-14T11:35:42.000Z";
+        const item = {
+          id: "200f100d-0000-4000-9000-000000000001", task: "signup", phase: "signup",
+          mode: "cloud", target: "https://example.test/", owner: true, source: "MCP",
+          reason: "Signup was not submitted.", calls: [], sessions: [], createdAt: at, endedAt: at,
+          trace: { model: "test model", instructions: "Choose a control", events: [
+            { at, phase: "signup", event: "Model decision", action: "click signup", step: 0 },
+            { at, phase: "signup", event: "Signup form", result: "missing password", step: 0 },
+          ] },
+        };
+        return json({ items: [item, { ...item, id: "old-task", trace: null, owner: false }], more: false });
+      }
       case "/v1/admin/report": {
         const query = Object.fromEntries(url.searchParams);
         reports.push(query);
@@ -101,6 +116,31 @@ async function workspace(page: Page, owner?: boolean) {
     main: page.getByRole("main"),
   };
 }
+
+test("owner can inspect, export and refresh failed traces including historical summaries", async ({ page }) => {
+  const { admin, main, deny } = await workspace(page, true);
+  await page.goto("/workspace?view=Billing");
+  await admin.click();
+  await page.getByRole("link", { name: "Failed traces" }).click();
+  await expect(main.getByRole("heading", { name: "Failed traces" })).toBeVisible();
+  const rows = main.locator(".failure-row");
+  await expect(rows).toHaveCount(2);
+  await rows.first().locator("summary").first().click();
+  await expect(main.getByText("Model decision", { exact:true })).toBeVisible();
+  await expect(main.getByText(/missing password/).first()).toBeVisible();
+  await main.getByText(/Browser model instructions/).click();
+  await expect(main.getByText("Choose a control", { exact:true })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await main.getByRole("button", { name: "Download JSON" }).click();
+  expect((await download).suggestedFilename()).toContain("200f100d");
+  await rows.last().locator("summary").first().click();
+  await expect(main.getByText(/Only the task summary/)).toBeVisible();
+  deny();
+  await main.getByRole("button", { name: "Refresh" }).click();
+  await expect(main.getByRole("alert")).toBeVisible();
+  await expect(main).not.toContainText("private detail");
+  await expect(rows).toHaveCount(0);
+});
 
 test("owner sees Accounts and Money reports, month filters and paginated totals", async ({
   page,

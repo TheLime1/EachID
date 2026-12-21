@@ -145,11 +145,15 @@ test("only normalized actions reach the model, with standalone browser billing",
     solveCaptchas: false,
     proxyCountryCode: "us",
   });
+  let prompt = "";
   const result = await p.decide(
     "signup",
     ["fill email"],
     new AbortController().signal,
+    false,
+    (_, instructions) => { prompt = instructions; },
   );
+  expect(prompt).toBe(calls[1].body.instructions);
   expect(result.action).toBe("fill email");
   expect(calls[1].body).toMatchObject({
     model: "gpt-6-luna",
@@ -353,7 +357,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     );
     credentialKek = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]);
     app = createApp({
-      db, credentialKek,
+      db, credentialKek, ownerId: owner,
       kek,
       cloudUsers: config.users,
       ingestSecret: uuid(),
@@ -1007,6 +1011,23 @@ describe.skipIf(!url)("isolated browser jobs", () => {
           }, d => drive(d, async () => browser));
           await agent.processJob(job);
           const result = await post("browser/" + job.id);
+          expect(result).not.toHaveProperty("trace");
+          const traces = await post("admin/failed-traces?id=" + job.id);
+          if (flow === "password") {
+            expect(traces.items).toEqual([]);
+            const [saved] = await db.select().from(jobs).where(eq(jobs.id, job.id));
+            expect(saved.meter.trace).toBeUndefined();
+          } else {
+            const [failure] = traces.items;
+            expect(failure.owner).toBe(true);
+            expect(failure.trace.events.at(-1).event).toBe("Worker failed");
+            expect(failure.trace.events.find((e: any) => e.event === "Model decision").action).toBe("fill email");
+            expect(JSON.stringify(failure)).not.toContain(job.email);
+            expect(JSON.stringify(failure)).not.toContain("wss://");
+            if (flow === "edited") expect(failure.trace.events).toContainEqual(expect.objectContaining({
+              event: "Signup form", result: "mismatch",
+            }));
+          }
           expect(stopped).toBe(1);
           expect(result.status).toBe(flow === "password" ? "success" : "failed");
           expect(result.credentialSaved).toBe(flow === "password");
@@ -1072,7 +1093,8 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         const page = await browser.newPage({ serviceWorkers: "block" });
         await page.route("**/*", route => route.fulfill({
           contentType: "text/html",
-          body: `<form><input type="email" required><input type="password" required>
+          body: `${d.job.task === "signup" ? '<button type="button" onclick="document.querySelector(\'form\').hidden=false">Sign up</button><form hidden>' : '<form>'}
+            <input type="email" required><input type="password" required>
             ${d.job.task === "signup" ? `
               <input type="password" name="confirmPassword" required>
               <fieldset><legend>Birthday</legend>

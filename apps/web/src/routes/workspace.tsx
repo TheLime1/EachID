@@ -61,6 +61,7 @@ import {
 } from "../components/domain-connection";
 import type { Domain } from "../components/domain-connection";
 import { Admin } from "../components/admin";
+import { FailedTraces } from "../components/failed-traces";
 import { WorkspaceEditor } from "../components/workspace-editor";
 import { WorkspaceGate as Gate } from "../components/workspace-gate";
 import { WorkspaceOverview } from "../components/workspace-overview";
@@ -86,7 +87,7 @@ function sectionTitle(view: Section) {
 }
 type WorkspaceSearch = {
   view: Section;
-  tab?: "Accounts" | "Money";
+  tab?: "Accounts" | "Money" | "Failed traces";
   inbox?: string;
   domain?: string;
   task?: string;
@@ -131,7 +132,7 @@ export const Route = createFileRoute("/workspace")({
       delete search.domain;
     } else if (search.view === "Agents" && s.create === "new") search.create = "new";
     if (s.view === "Overview" && s.plan === "cloud") search.view = "Billing";
-    if (s.view==="Admin") search.tab=s.tab==="Money" ? "Money" : "Accounts";
+    if (s.view==="Admin") search.tab=s.tab==="Money" || s.tab==="Failed traces" ? s.tab : "Accounts";
     if (
       s.view === "Overview" &&
       typeof s.task === "string" &&
@@ -251,7 +252,7 @@ function DeveloperWorkspace() {
     </QueryClientProvider>
   );
 }
-function AdminShortcuts({active,money}:{active:boolean;money:boolean}) {
+function AdminShortcuts({active,selected}:{active:boolean;selected:WorkspaceSearch["tab"]}) {
   const [expanded,setExpanded] = useState(active);
   useEffect(()=>{if(active)setExpanded(true)},[active]);
   return (
@@ -261,10 +262,10 @@ function AdminShortcuts({active,money}:{active:boolean;money:boolean}) {
         Admin <ChevronRight size={14}/>
       </button>
       <div id="admin-reports" hidden={!expanded}>
-        {(["Accounts","Money"] as const).map(tab=>{
-          const Icon = tab==="Money" ? Wallet : Users;
+        {(["Accounts","Money","Failed traces"] as const).map(tab=>{
+          const Icon = tab==="Money" ? Wallet : tab==="Failed traces" ? CircleAlert : Users;
           return <Link key={tab} to="/workspace" search={{view:"Admin",tab}}
-            aria-current={active && money===(tab==="Money")?"page":undefined}>
+            aria-current={active && selected===tab?"page":undefined}>
             <Icon size={16}/>{tab}
           </Link>
         })}
@@ -339,7 +340,7 @@ function WorkspaceLayout() {
           })}
         </nav>
         <InboxShortcuts api={api} getToken={getToken} hideSpam={hideSpam} onOpen={setShortcutMessage} />
-        {prefix.data?.owner && <AdminShortcuts active={view==="Admin"} money={tab==="Money"} />}
+        {prefix.data?.owner && <AdminShortcuts active={view==="Admin"} selected={tab} />}
         <a
           className="ws-docs"
           href="/docs"
@@ -383,7 +384,7 @@ function WorkspaceLayout() {
           />
         </header>
         {task && <TaskReview key={task} id={task} />}
-        {view === "Billing" ? <BillingDashboard/> : view === "Usage" ? <UsageDashboard/> : view === "Admin" ? (prefix.data?.owner ? <Admin money={tab==="Money"}/> : <main className="ws-panel">{prefix.isPending ? "Loading…" : "Access unavailable."}</main>) : view === "Vault" ? (
+        {view === "Billing" ? <BillingDashboard/> : view === "Usage" ? <UsageDashboard/> : view === "Admin" ? (prefix.data?.owner ? (tab==="Failed traces" ? <FailedTraces/> : <Admin money={tab==="Money"}/>) : <main className="ws-panel">{prefix.isPending ? "Loading…" : "Access unavailable."}</main>) : view === "Vault" ? (
           <AccountInventory />
         ) : view === "Cloud" ? (
           <CloudDashboard />

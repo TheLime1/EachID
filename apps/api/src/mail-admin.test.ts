@@ -128,6 +128,9 @@ describe.skipIf(!url)("Dashboard controls", () => {
       expect((await api("admin/report", "other")).status).toBe(404);
       expect((await api("admin/report?view=money", "other")).status).toBe(404);
       expect((await api("admin/report?month=bad")).status).toBe(400);
+      expect((await api("admin/failed-traces", "other")).status).toBe(404);
+      expect((await api("admin/failed-traces?id=bad")).status).toBe(400);
+      expect((await api("admin/failed-traces?page=0")).status).toBe(400);
       const send = async (sender: string, letter: string) => {
         const res = await rest(
           "/internal/email",
@@ -242,6 +245,26 @@ describe.skipIf(!url)("Dashboard controls", () => {
       const money = await (await api("admin/report?view=money")).json();
       expect(money.browser).toBeGreaterThanOrEqual(0.012);
       expect(money.paying).toBeNull();
+      const [second] = await db.select().from(workspaces).where(eq(workspaces.clerkUserId, other));
+      const failures = await db.insert(schema.browserJobs).values([workspaceId, second.id].map(w => ({
+        workspaceId: w, identityId: uuid(), email, mode: "cloud" as const, task: "signup" as const,
+        target: "https://example.test/reset-token", requestKey: uuid(), phase: "signup" as const,
+        status: "failed" as const, startedAt: now, endedAt: now, reason: "Interrupted worker",
+        sessions: ["private-session"], passwordHash: "private-hash", grantHash: uuid(),
+        meter: { version: "test", calls: [], sessions: [] },
+      }))).returning();
+      const traces = await api("admin/failed-traces");
+      expect(traces.headers.get("cache-control")).toContain("no-store");
+      const body = await traces.json();
+      for (const [index, job] of failures.entries()) {
+        expect(body.items.find((item: any) => item.id === job.id)).toMatchObject({
+          owner: index === 0, trace: null, target: "https://example.test/…",
+        });
+        expect(JSON.stringify(body)).not.toContain(job.grantHash!);
+      }
+      expect(JSON.stringify(body)).not.toMatch(/private-session|private-hash|reset-token|@eachid.email|"passwordHash"/);
+      expect((await (await api("admin/failed-traces?id=" + failures[1].id)).json()).items).toHaveLength(1);
+      expect((await (await api("admin/failed-traces?id=" + uuid())).json()).items).toHaveLength(0);
       const keys = "/workspace/keys";
       const manage = (method: string, data?: object, token?: string, suffix = "") =>
         rest(keys + suffix, method, data, token, true);
@@ -275,6 +298,7 @@ describe.skipIf(!url)("Dashboard controls", () => {
         "history",
         "browser/usage",
         "admin/report",
+        "admin/failed-traces",
         "webhooks",
         "vault-keys",
         "inventory",

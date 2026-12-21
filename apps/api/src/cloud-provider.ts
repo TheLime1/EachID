@@ -177,7 +177,12 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
       controls: string[],
       signal: AbortSignal,
       benchmark = false,
+      onPrompt?: (model: string, instructions: string) => void,
     ) {
+      function encodeDecision<T extends { model: string; instructions: string }>(request: T) {
+        onPrompt?.(request.model, request.instructions);
+        return JSON.stringify(request);
+      }
       const res = await send("https://api.openai.com/v1/responses", {
         method: "POST",
         redirect: "error",
@@ -186,7 +191,7 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
           Authorization: "Bearer " + config.openaiKey,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
+        body: encodeDecision({
           model: "gpt-6-luna",
           reasoning: { effort: "high" },
           store: false,

@@ -1,4 +1,5 @@
 import type { BrowserTask, Meter, RunStatus, Phase } from "@eachid/contracts/browser";
+import type { BrowserTrace } from "./failed-traces";
 import { sql } from "drizzle-orm";
 import {
   jsonb, integer,
@@ -289,7 +290,11 @@ export const browserJobs = pgTable(
       .$type<Partial<Record<Phase, number>>>()
       .notNull()
       .default({}),
-    meter: jsonb().$type<Meter & { websiteTaskVersion?: 1 }>().notNull(),
+    meter: jsonb().$type<Meter & {
+      websiteTaskVersion?: 1;
+      source?: "MCP" | "API";
+      trace?: BrowserTrace;
+    }>().notNull(),
     lease: uuid(),
     leaseUntil: date("lease_until"),
     grantHash: text("grant_hash"),

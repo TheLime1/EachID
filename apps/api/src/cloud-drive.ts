@@ -12,6 +12,7 @@ import { signupVerification } from "./signup-verification";
 import { ProviderError, type providers } from "./cloud-provider";
 import { handleAgreement } from "./cloud-agreements";
 import { fillBirthday, profileBirthday } from "./cloud-birthday";
+import { record } from "./failed-traces";
 
 export class TaskFailed extends Error {}
 export type Driver = {
@@ -62,7 +63,13 @@ async function controls(page: Page, phase: Phase) {
   for (const action of [phase, "continue"] as const) {
     if (action === "complete" || (phase === "logout" && action === "continue"))
       continue;
-    const found = await button(page, buttons[action]);
+    let found = await button(page, buttons[action]);
+    if (action === "signup") {
+      // A modal can leave its launcher visible behind the actual form.
+      const submit = page.locator("form").filter({ has: page.locator("input[type=password]:visible") })
+        .getByRole("button", { name: buttons.signup }).filter({ visible: true });
+      if (await submit.count() === 1) found = submit;
+    }
     if ((await found.isVisible()) && (await found.isEnabled()))
       map.set("click " + action, found);
   }
@@ -202,6 +209,15 @@ export async function drive(
         const context = browser.contexts()[0];
         const page = context.pages()[0] ?? (await context.newPage());
         page.setDefaultTimeout(6000);
+        let phase: Phase = initial;
+        record(job, { phase, event: "Browser connected" });
+        page.on("response", response => {
+          const request = response.request();
+          if (new URL(response.url()).origin !== origin) return;
+          if (request.isNavigationRequest() || request.method() === "POST")
+            record(job, { phase, event: request.method() === "POST" ? "Form response" : "Document response",
+              status: response.status() });
+        });
         await context.route("**/*", (route) => {
           const req = route.request(),
             dest = new URL(req.url());
@@ -250,6 +266,7 @@ export async function drive(
             { origin, id: job.id, grant, email: job.email, phase: initial },
           );
         }
+        record(job, { phase, event: "Navigation" });
         await page
           .goto(bench ? target + "?id=" + job.id : target, {
             waitUntil: "domcontentloaded",
@@ -258,8 +275,8 @@ export async function drive(
           .catch(() => {
             throw new TaskFailed("Browser navigation failed");
           });
-        let phase: Phase = initial;
         const submitted = new Set<Phase>();
+        let openedSignup = false;
         let filledPassword = false;
         let submittedPassword = false;
         let agreementWaits = 0;
@@ -308,6 +325,7 @@ export async function drive(
               phase = "verify";
             }
             if (needsCode) {
+              record(job, { phase, event: "Verification required", step });
               // External From headers are display metadata. Only our benchmark
               // has a trusted delivery ID bound to the current challenge.
               throw new TaskFailed("The site requires a verification code. Cloud stopped without reading your mail.");
@@ -315,6 +333,7 @@ export async function drive(
             // Updated agreements can cover a page that already shows the
             // account and logout button. Resolve them before declaring success.
             const agreement = await handleAgreement(page);
+            if (agreement !== "none") record(job, { phase, event: "Agreement", result: agreement, step });
             if (agreement === "handled") {
               agreementWaits = 0;
               continue;
@@ -383,7 +402,8 @@ export async function drive(
               .filter({ has: page.locator(inputs.email).filter({ visible: true }) })
               .filter({ has: page.locator(inputs.password).filter({ visible: true }) });
             if (await form.count() === 1) {
-              const result = await fillBirthday(form, birthday).catch(() => "unsupported");
+              const result = await fillBirthday(form, birthday).catch(() => "unsupported" as const);
+              if (result !== "none") record(job, { phase, event: "Birthday", result, step });
               if (result === "private")
                 throw new TaskFailed("This signup requires a real birth date. Enter it privately.");
               if (result === "unsupported")
@@ -405,20 +425,25 @@ export async function drive(
             continue;
           }
           if (!options.size) {
+            record(job, { phase, event: "Controls", step, controls: [] });
             if (step > 6)
               throw new TaskFailed("The site requires an unsupported step");
             await sleep(500);
             continue;
           }
           // Only the normalized action names go to the model. No page text, screenshots, URLs or values.
+          record(job, { phase, event: "Model input", step, controls: [...options.keys()] });
           const { action, usage, reason } = await d.provider
-            .decide(phase, [...options.keys()], d.signal, bench)
+            .decide(phase, [...options.keys()], d.signal, bench, (model, instructions) => {
+              if (job.meter.trace) Object.assign(job.meter.trace, { model, instructions });
+            })
             .catch(async (err) => {
               job.meter.incomplete = true;
               await d.saveMeter();
               throw err;
             });
           job.meter.calls.push(usage);
+          record(job, { phase, event: "Model decision", step, action: options.has(action) ? action : "stop" });
           await d.saveMeter();
           const control = options.get(action);
           if (!control) {
@@ -440,9 +465,24 @@ export async function drive(
                   : code!,
             );
             if (action === "fill password") filledPassword = true;
+            record(job, { phase, step, event: "Field filled", action });
           } else {
             if (submitted.has(phase))
               throw new TaskFailed("Submission could not be confirmed. Check the site before retrying.");
+            // A landing-page Sign up button opens the form. It is not a
+            // credential submission and must not reserve an inventory slot.
+            if (task === "signup" && action === "click signup" && !openedSignup && !filledPassword &&
+                !await page.locator("input:visible:not([type=search],[type=button],[type=submit])").count() &&
+                await control.evaluate(el =>
+                  (el instanceof HTMLButtonElement && el.type === "button" && !el.form) ||
+                  (el instanceof HTMLAnchorElement && el.origin === location.origin && !el.download &&
+                    (!el.target || el.target === "_self") && !el.closest("form"))
+                )) {
+              openedSignup = true;
+              record(job, { phase, step, event: "Signup link" });
+              await control.click();
+              continue;
+            }
             // A signed-in page alone cannot prove a password was used. Only
             // save after a matching, unedited signup form was actually clicked.
             const matchingForm =
@@ -450,6 +490,8 @@ export async function drive(
               phase === "signup" &&
               filledPassword &&
               (await matchesSignup(control, username, password));
+            if (task === "signup") record(job, { phase, step, event: "Signup form",
+              result: matchingForm ? "match" : filledPassword ? "mismatch" : "missing password" });
             // Do not create a passwordless or edited account that Cloud
             // would be unable to save and sign back into.
             if (task === "signup" && !matchingForm)
@@ -482,13 +524,20 @@ export async function drive(
               });
               await d.check();
             }
+            record(job, { phase, step, event: "Submit requested", action });
             await control.click();
+            record(job, { phase, step, event: "Click completed", action });
             if (matchingForm) {
               submittedPassword = true;
             }
           }
         }
         throw new TaskFailed("Step limit reached");
+      } catch (error) {
+        if (!(error instanceof ProviderError || error instanceof TaskFailed))
+          record(job, { phase: job.meter.trace?.events.at(-1)?.phase ?? initial, event: "Browser error",
+            result: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unexpected" });
+        throw error;
       } finally {
         d.signal.removeEventListener("abort", close);
         await browser.close().catch(() => {});

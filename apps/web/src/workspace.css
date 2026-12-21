@@ -819,6 +819,23 @@ body:has(.account-backdrop) {
 }
 .admin-shortcuts a:hover {background:var(--hover)}
 .admin-shortcuts a[aria-current] {color:var(--lime); background:var(--highlight)}
+.failure-row {border-top:1px solid var(--line);padding:18px 0}
+.failure-row summary {cursor:pointer;font-size:14px}
+.failure-row > summary {display:grid;grid-template-columns:16px 1fr auto;gap:12px;align-items:baseline}
+.failure-row[open] > summary > svg {transform:rotate(90deg)}
+.failure-row > summary > span {font:500 12px var(--mono);color:#ffa99c;text-transform:uppercase}
+.ws-card .failure-row summary p {margin:5px 0;color:var(--ink)}
+.failure-row code {color:var(--muted)}
+.failure-body {margin:18px 0 0 28px}
+.failure-body ol {list-style:none;padding:0;margin:16px 0;font-size:14px}
+.failure-body li {display:flex;gap:16px;border-top:1px solid var(--line);padding:9px 0;line-height:1.6}
+.failure-body li > code {flex-shrink:0}
+@media(max-width:600px) {
+  .failure-row > summary {grid-template-columns:16px 1fr}
+  .failure-row > summary > span {grid-column:2}
+  .failure-body {margin-left:0}
+  .failure-body li {display:block}
+}
 @media (min-width:761px) {
   .ws-shell {--sidebar-width:232px}
   .ws-sidebar {
@@ -840,7 +857,7 @@ body:has(.account-backdrop) {
 }
 @media (max-width:760px) {
   .admin-shortcuts {grid-column:1/-1; grid-row:2; margin:0}
-  .admin-shortcuts > div:not([hidden]) {display:flex;gap:8px}
+  .admin-shortcuts > div:not([hidden]) {display:flex;gap:8px;flex-wrap:wrap}
   .ws-sidebar .admin-shortcuts .ws-kicker {margin:10px 0 0;width:100%}
   .ws-sidebar .api-long {display:none}
 }

@@ -5,6 +5,7 @@ import { browserJobs as jobs, workspaces as w } from "./schema";
 import { amounts, validMonth } from "./cloud-usage";
 import type { Database, AppEnv } from "./types";
 import type { Billing } from "./whop";
+import { failedTraces } from "./failed-traces";
 
 export type Directory = (
   users: string[],
@@ -26,6 +27,15 @@ export function adminRoutes(
     )
       return c.json({ error: "Not found" }, 404);
     await next();
+  });
+  api.get("/failed-traces", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const args = z.strictObject({
+      page: z.coerce.number().int().min(1).max(1000000).default(1),
+      id: z.uuid().optional(),
+    }).safeParse(c.req.query());
+    if (!args.success) return c.json({ error: "Invalid trace filter" }, 400);
+    return c.json(await failedTraces(db, c.env.session.userId, args.data.page, args.data.id));
   });
   return api.get("/report", async (c) => {
     const args = z

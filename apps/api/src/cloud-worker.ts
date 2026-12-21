@@ -15,6 +15,7 @@ import { browserJobs as jobs, workspaces } from "./schema";
 import { clearSecrets, type Job } from "./browser";
 import { creditsExhausted, depleted } from "./cloud-usage";
 import { drive, TaskFailed, type Driver } from "./cloud-drive";
+import { record } from "./failed-traces";
 import {
   providers,
   browserTimeoutMinutes,
@@ -139,6 +140,8 @@ export function worker(
     });
   }
   async function processJob(job: Job) {
+    job.meter.trace = { events: [] };
+    record(job, { phase: job.phase, event: "Worker started" });
     const signal = new AbortController(),
       where = and(eq(jobs.id, job.id), eq(jobs.lease, job.lease!));
     const check = async () => {
@@ -178,6 +181,8 @@ export function worker(
       await check();
       if (job.meter.sessions.some((s) => !s.stopped))
         throw new ProviderError("Previous browser shutdown not confirmed");
+      record(job, { phase, event: "Browser requested" });
+      await saveMeter();
       const remote = await provider
         .start(job.id, phase, job.task === "benchmark")
         .catch(async (err) => {
@@ -185,6 +190,7 @@ export function worker(
           await saveMeter();
           throw err;
         });
+      record(job, { phase, event: "Browser allocated" });
       const i = job.sessions.push(remote.id) - 1;
       job.meter.sessions.push(pending(phase));
       try {
@@ -197,6 +203,7 @@ export function worker(
         job.meter.sessions[i] = await provider
           .stop(remote.id, phase)
           .catch(() => pending(phase));
+        record(job, { phase, event: job.meter.sessions[i].stopped ? "Browser stopped" : "Shutdown pending" });
         await saveMeter();
       }
     };
@@ -237,6 +244,11 @@ export function worker(
         throw new TaskFailed("Could not confirm that the login was saved in Vault");
     } catch (e) {
       status = "failed";
+      record(job, {
+        phase: job.meter.trace?.events.at(-1)?.phase ?? job.phase, event: "Worker failed",
+        result: signal.signal.aborted ? "aborted" : e instanceof TaskFailed ? "task"
+          : e instanceof ProviderError ? "provider" : e instanceof Error && e.name === "TimeoutError" ? "timeout" : "unexpected",
+      });
       // Failed work never consumes the user's credits.
       // Preserve the original costs so the operator can still reconcile usage.
       job.meter.creditsWaived = true;
@@ -249,6 +261,7 @@ export function worker(
     } finally {
       clearInterval(heartbeat);
       clearTimeout(timer);
+      if (status === "success") delete job.meter.trace;
       await db.transaction(async (tx) => {
         await tx
           .update(jobs)
