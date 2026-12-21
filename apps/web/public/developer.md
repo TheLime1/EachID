@@ -129,7 +129,7 @@ copilot mcp add --transport http eachid https://api.eachid.dev/mcp
 
 ### Agent permissions
 
-Review the five permissions at first connection. The full setup check requires all five. Limited connections can still use individual tools. Mail access covers the entire workspace, including reset messages. Hosted MCP tools handle account metadata only in Vault. Keep passwords and your local Vault key private.
+Review the five permissions at first connection. The full setup check requires all five. Limited connections can still use individual tools. Mail access covers the entire workspace, including reset messages. Hosted MCP tools handle account metadata only in Vault. Keep passwords and API tokens out of chat.
 
 | Permission | Tools |
 | --- | --- |
@@ -227,7 +227,7 @@ Agents use `provision_inboxes` to reuse mailboxes across services. Specify a nam
 
 ### Forwarding
 
-Open [Forwarding](https://eachid.dev/workspace?view=Agents&forwarding=setup) to copy your destination. Choose your provider below.
+Open [Forwarding](https://eachid.dev/workspace?view=Agents&forwarding=setup) to copy your destination. If forwarding is off, select **Enable forwarding** to restore your mailbox. Check existing forwarding rules first, since delivery from your provider may resume immediately. Choose your provider below.
 
 Forwarding setup uses only your local browser. If your agent cannot find a required tab, it will ask you to open it and wait. Never use EachID Cloud or another remote browser for setup.
 
@@ -243,6 +243,8 @@ You can forward mail from two or more Outlook, Gmail or other addresses to the s
 **Agent workflow**
 
 Use `get_forwarding_setup` for setup and `resolve_account_context` for a website. Supply the hostname as `service`, the requested `action` and a known `loginEmail`. Use the original address on the website. Use the returned Forward inbox ID for mail. If several addresses match, ask which one to use and pass it as `loginEmail`. If multiple accounts still match, ask for the account label. Select the intended `accountId` to check status.
+
+If either tool returns `needs: enable_forwarding`, open the returned `setupUrl` and let the owner enable forwarding. For REST clients, `GET /v1/forwarding` returns a null destination while Forward is off. To restore it, send `POST /v1/forwarding/enable` with an empty JSON object and a signed-in session.
 
 Use your local browser for all Forward signups and sign-ins. Save passwords privately in the dashboard.
 
@@ -274,19 +276,23 @@ Verify the raw body with an SDK, deduplicate the event ID and respond with a 2xx
 
 [Vault](https://eachid.dev/workspace?view=Vault) tracks one account per website on ordinary mailboxes. Forward supports several logins per website. Agents can use `record_account` for registration metadata and `get_account_status` to check an account. Use **Add account** in the dashboard to save a password.
 
-### Set up encryption
+### Access on any device
 
-1. Open Vault on a trusted device. Generate a local key and save it in a separate password manager. **Losing the key means losing access to your encrypted credentials.** Signing in again cannot recover the key.
-2. Verify your identity and follow the dashboard steps to complete setup.
-3. Use the same local key when unlocking Vault on another trusted device. Keep it out of chat, logs, API headers and source control.
+Sign in to EachID and open Vault. Returning to the dashboard while signed in needs no extra unlock. EachID manages encryption and can decrypt saved logins and standalone secrets for authorized requests. Protect your sign-in and account recovery methods. Sign out when leaving a shared computer.
 
-The dashboard and updated TypeScript SDK encrypt usernames and passwords together on your device. They also encrypt standalone secrets. Mailbox addresses, service names, account labels, forwarding addresses, timestamps and usernames entered as inventory metadata remain readable. Keep private values out of these fields. Use a trusted browser with trusted extensions.
+The dashboard loads account information first. Select **Show login** to retrieve one password. It hides again after 30 seconds or when you switch tabs. Mailbox addresses, service names, labels, routing addresses and inventory usernames remain readable as metadata. Keep private values out of those fields.
+
+### Local Codex access
+
+If you installed the local EachID Vault connector on Windows, open **EachID Vault Setup** on the PC you want to connect. Review the request in your signed-in browser. Approve it once to let the connector retrieve saved logins for 90 days or until you revoke access. Connecting another PC leaves existing connections active.
+
+The connector can retrieve one matching login per request and can make repeated requests. Passwords may remain in AI tool history. Revoke the connection under [API & Webhooks](https://eachid.dev/workspace?view=API) to stop future reads. Revocation cannot erase previous copies. Hosted MCP tools have no password access.
 
 ### Vault API keys
 
-Only the signed-in dashboard can list, create or revoke API keys. Open [API & Webhooks](https://eachid.dev/workspace?view=API), choose **New key** and save the API key when it appears. Send the API key as a bearer token. Keys list metadata by default. Grant read access for encrypted records or save access for new encrypted logins. Keys cannot export, delete, change passwords or access other workspace features.
+For scripts, open [API & Webhooks](https://eachid.dev/workspace?view=API) and choose **New key**. Select an expiry and only the permissions your script needs. Store the token securely when it appears. Send it as a bearer token over HTTPS.
 
-An API key authorizes requests. The separate local Vault key encrypts and decrypts credentials. Sharing that local key gives its holder the ability to decrypt any Vault ciphertext they obtain, including copies kept after API access is revoked.
+Every key can list login metadata. Read access exposes passwords, including in batches, and allows individual reads of standalone secrets. Save access lets a script add new logins. Keys cannot export, delete, change passwords or access other workspace features. You can revoke a key from the dashboard at any time.
 
 ### Find logins for QA
 
@@ -294,37 +300,39 @@ Ask your agent to run `list_vault_accounts` with a `service` or mailbox ID (`inb
 
 - `GET /v1/inventory?service=qa.example.com` includes passwordless accounts. Filter by `inbox`, account `id` or credential `vaultId`.
 - `GET /v1/vault?service=qa.example.com&page=1` lists saved login metadata. Add `inbox` to narrow by mailbox ID or email. The credential ID is `id`.
-- `GET /v1/vault/{id}` returns one encrypted login or standalone secret.
-- `POST /v1/vault/reveal` returns encrypted logins for a service, mailbox, or up to 100 `credentialIds` or `accountIds`. ID batches succeed or fail together.
+- `GET /v1/vault/{id}` returns one username and password or standalone secret.
+- `POST /v1/vault/reveal` returns logins for a service, mailbox, or up to 100 `credentialIds` or `accountIds`. ID batches succeed or fail together.
 
-For batch reads, use an API key with read permission or a recently verified administrator session. Pass the local key to the TypeScript SDK on your trusted device. The following example assumes your application supplies `getToken` and a private local key reader.
+For batch reads, use an API key with read permission or a recently verified session. Supply a token provider as `getToken`.
 
 ```ts TypeScript
 const client = new EachID(getToken)
-await client.unlockVault(await readLocalVaultKey())
 const batch = await client.revealAccounts({
   service: "qa.example.com",
   confirmPlaintext: true,
 })
 ```
 
-The SDK decrypts the batch locally. Keep the result out of logs and chat. For the next page, pass `nextCursor` as `after` with the same filters. Stop when it’s null.
+The response contains passwords. Keep it out of logs and chat. For the next page, pass `nextCursor` as `after` with the same filters. Stop when it’s null.
 
 ### Save and export credentials
 
-After unlocking, use `client.saveAccount` with a mailbox ID, service, password and username. For Forward, select an existing `accountId` or provide a distinct `accountLabel` and the original `loginEmail`. You may omit the username when it matches that explicit email. The address is visible as routing metadata. To export, confirm the download in the dashboard. The browser downloads encrypted records, decrypts them and creates an unencrypted CSV or TXT file. Protect the file and remove it after use.
+Use `client.saveAccount` with a mailbox ID, service, password and username. For Forward, select an existing `accountId` or provide a distinct `accountLabel` and the original `loginEmail`. You may omit the username when it matches that explicit email. The address is visible as routing metadata.
+
+To export, confirm the download in the dashboard. This requires a recent sign-in. The browser creates an unencrypted CSV or TXT file. Protect the file and remove it after use.
 
 ### Password changes and recovery
 
-Use the website’s own recovery flow in your local browser. After the website accepts the change, use **Manage password** in Vault or call `client.updatePassword` with a recently verified administrator session. Refresh the login first to get its current revision. The SDK retains the username and encrypts the updated login locally.
+Use the website’s own recovery flow in your local browser. After the website accepts the change, use **Manage password** in Vault or call `client.updatePassword` with a signed-in session. Get the current revision from `client.listVault`. EachID keeps the username and encrypts the replacement password.
 
-### Encrypted REST requests
+### Vault REST requests
 
-Prefer the updated TypeScript SDK. If you maintain a REST integration, use [the OpenAPI schemas](https://eachid.dev/openapi.json) and the SDK as the reference implementation.
+Use HTTPS for every [REST request](https://eachid.dev/openapi.json). Keep credentials in request bodies and disable request and response body logging for Vault operations.
 
-- `GET /v1/vault/config` returns the workspace ID and key identifier. `keyId` is null before setup. `POST /v1/vault/unlock` registers or confirms the identifier with recent administrator verification. Send only the identifier, a lowercase SHA-256 hex digest of the raw 32-byte key.
-- `POST /v1/vault` takes a client-generated UUID, mailbox ID, service and `sealed` envelope. `PATCH /v1/vault/{id}/password` takes the current `revision`, `reason` and a replacement `sealed` envelope encrypted for the next revision. Never send plaintext passwords or the local Vault key.
-- `POST /v1/vault/export` takes `format` and `confirmPlaintext: true`. Deleting a Vault entry also requires a recently verified administrator session. Both export and batch reveal return ciphertext. Confirmation authorizes the client to produce plaintext locally.
+- `POST /v1/vault` takes `identityId`, `service`, `username` and `password`. The server assigns the credential ID.
+- `PATCH /v1/vault/{id}/password` takes the current `revision`, `reason` (`change` or `recovery`) and `password`.
+- `POST /v1/vault/export` takes `format` (`csv` or `txt`) and `confirmPlaintext: true`. It returns every saved login and standalone secret in JSON, or a 204 response for an empty Vault.
+- `DELETE /v1/vault/{id}` removes the credential. Its account record and the external account remain.
 
 ## REST API
 
@@ -341,7 +349,7 @@ const inboxes = await client.listIdentities()
 
 ### Python
 
-Use Python for inboxes and Vault metadata. The updated Python SDK blocks plaintext credential operations before making a request. Upgrade older installations and move credential access to the dashboard or the updated TypeScript SDK.
+Use Python for inboxes and Vault metadata. Use the dashboard or the TypeScript SDK to save or retrieve passwords.
 
 ```python Python
 from eachid import EachID

@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "2.1.0"
+  version: "2.2.0"
 description: Create, verify, sign in to or link website accounts in the browser. Guide the owner through password changes, recovery and private EachID Vault updates. Use eachid for mailbox and domain administration.
 ---
 
@@ -21,7 +21,7 @@ Default to Local. Use EachID Cloud only when the user explicitly requests it. A 
 
 - **Local website.** Use the user's browser directly and follow the steps below. Use EachID tools for inboxes, verification and registration metadata. Do not call `request_browser_task` for Local signup or signin. Local agents can work in parallel with distinct inboxes.
 - **Local benchmark.** Call `request_browser_task` with `mode: "local"`, `task: "benchmark"`, `identityId` and a new UUID as `idempotencyKey`. Open the returned exercise URL in the signed-in browser. The public form is a locked preview. Use a disposable password, match the subject to the exercise ID, verify, sign out and sign in again. Keep test credentials out of Vault.
-- **Cloud.** Cloud signups and sign-ins are unavailable because the server cannot unlock end-to-end encrypted Vault credentials. For an explicitly requested benchmark, use `request_browser_task` with `mode: "cloud"`, `identityId`, a fresh UUID as `idempotencyKey` and `task: "benchmark"`. Give the owner the private `url` and wait for approval.
+- **Cloud.** Cloud signups and sign-ins are unavailable. For an explicitly requested benchmark, use `request_browser_task` with `mode: "cloud"`, `identityId`, a fresh UUID as `idempotencyKey` and `task: "benchmark"`. Give the owner the private `url` and wait for approval.
 
 Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary access. One Cloud task runs at a time per user. Track it with `get_browser_task` using the returned `id`. Use `cancel_browser_task` when requested. Only successful tasks use credits. Report progress and credits used. Mark pending credits clearly.
 
@@ -118,14 +118,14 @@ Choose **Sign in** and use the original sign-in method. Prefer password manager 
 
 ## Find Vault account IDs
 
-For a requested Vault handoff, call `list_vault_accounts` with the exact `service` or `inbox` UUID. Use `page` and `size` for more results. Share only the requested `accountId`, `credentialId` and mailbox `identityId` with the owner. A null `credentialId` means no password is saved. The API supplies ciphertext. Only an authorized client with the separate local Vault key can decrypt it. Never ask for tokens or put passwords in chat.
+For a requested Vault handoff, call `list_vault_accounts` with the exact `service` or `inbox` UUID. Use `page` and `size` for more results. Share only the requested `accountId`, `credentialId` and mailbox `identityId` with the owner. A null `credentialId` means no password is saved. Hosted MCP provides account metadata only. The local connector needs separate approval to retrieve a saved login. Never ask for tokens or put passwords in chat.
 
 ## Change a password or recover a login
 
 Use the local browser for a password change or recovery. Respect the user’s requested browser mode. If they requested Cloud, explain that this flow needs a local browser and wait for their choice.
 
 1. **Identify the login.** Confirm the owner’s request, the official service, account and original mailbox before requesting a reset. An inbox address is permanent. Never create a substitute account. Match the existing Vault entry with `check_account_mailboxes` and `list_identities`. For a federated login, use the original identity provider and confirm its account separately.
-2. **Keep credentials local.** The owner unlocks Vault privately. Never ask for passwords, recovery secrets or the Vault key in chat. Never send them through MCP.
+2. **Keep credentials local.** The owner signs in to Vault privately. Never ask for passwords or recovery secrets in chat. Never send them through MCP.
 3. **Change a known password.** Check the signed-in identity on the official HTTPS site. Open security settings and choose **Change password**. Use password manager autofill or private entry for the current password. If rejected, stop unless recovery was explicitly requested.
 4. **Recover a lost password.** On the official sign-in page choose **Forgot password** and submit once for the confirmed account. Let the owner check the recipient, time and exact destination in their private inbox and complete the challenge privately. Never read reset mail into a transcript, use signup extraction tools for recovery or collect signed links, codes or recovery keys. Resume only from a confirmed browser state.
 5. **Retain the replacement.** Use a protected generator or password manager and keep the replacement available to the owner. Submit on the site once. After the site confirms the change, have the owner use **Manage password** in [Vault](https://eachid.dev/workspace?view=Vault). Never delete an entry to replace a password.

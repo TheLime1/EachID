@@ -21,7 +21,6 @@ export function adminRoutes(
   api.use("*", async (c, next) => {
     if (
       !owner ||
-      !c.get("isPersonal") ||
       c.env.mcp ||
       owner !== c.env.session.userId
     )
@@ -42,7 +41,6 @@ export function adminRoutes(
     const end = from
       ? new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1))
       : null;
-    const scope = and(isNotNull(w.clerkUserId));
     const runs = and(
       eq(jobs.workspaceId, w.id),
       eq(jobs.mode, "cloud"),
@@ -66,14 +64,12 @@ export function adminRoutes(
         users: sql<number>`count(*)::int`,
         linked: sql<number>`count(${w.whopUserId})::int`,
       })
-      .from(w)
-      .where(scope);
+      .from(w);
     if (view === "money") {
       const [amount] = await db
         .select(fields)
         .from(w)
-        .leftJoin(jobs, runs)
-        .where(scope);
+        .leftJoin(jobs, runs);
       return c.json({ ...count, ...amount, paying: paid?.size ?? null });
     }
     const size = 25;
@@ -81,7 +77,6 @@ export function adminRoutes(
       .select({ ...fields, user: w.clerkUserId, buyer: w.whopUserId })
       .from(w)
       .leftJoin(jobs, runs)
-      .where(scope)
       .groupBy(w.id)
       .orderBy(
         desc(
@@ -92,7 +87,7 @@ export function adminRoutes(
       .limit(size)
       .offset((page - 1) * size);
     const emails = rows.length
-      ? await directory?.(rows.map((r) => r.user!)).catch(() => null)
+      ? await directory?.(rows.map((r) => r.user)).catch(() => null)
       : null;
     return c.json({
       total: count.users,
@@ -101,7 +96,7 @@ export function adminRoutes(
       items: rows.map(({ buyer, user, ...usage }) => ({
         ...usage,
         user,
-        email: emails?.get(user!) ?? null,
+        email: emails?.get(user) ?? null,
         owner: user === owner,
         plan: !buyer
           ? "Unlinked"

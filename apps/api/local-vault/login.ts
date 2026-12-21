@@ -4,7 +4,6 @@ import { z } from "zod";
 
 export const pairing = z.strictObject({
   token: z.string().regex(/^eid_vlt_[a-zA-Z0-9_-]{43}$/),
-  secret: z.string().regex(/^eid_local_[A-Za-z0-9+/]{43}=$/),
 });
 
 export const lookup = z.strictObject({
@@ -19,14 +18,8 @@ export async function withVault<T>(
   // Tests can supply a loopback server. The MCP interface has no origin option.
   origin?: string,
 ) {
-  const { token, secret } = pairing.parse(input);
-  const api = new EachID(token, origin);
-  try {
-    await api.unlockVault(secret, { requireReadOnlyToken: true });
-    return await operation(api);
-  } finally {
-    api.lockVault();
-  }
+  const { token } = pairing.parse(input);
+  return operation(new EachID(token, origin));
 }
 
 export async function readLogin(api: EachID, input: z.infer<typeof lookup>) {
@@ -51,8 +44,7 @@ export async function readLogin(api: EachID, input: z.infer<typeof lookup>) {
     credentialIds: [z.uuid().parse(row.id)], service: target.key, confirmPlaintext: true,
   });
   const login = result.items[0];
-  // Check the authenticated fields after local decryption. Never trust listing
-  // metadata or the API's service filter alone to choose a password.
+  // Verify the exact service and mailbox again before returning a login.
   if (result.items.length !== 1 || !login || login.id !== row.id ||
       login.identityId !== row.identityId || login.service !== row.label ||
       accountService(login.service)?.key !== target.key)

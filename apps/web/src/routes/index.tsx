@@ -84,7 +84,7 @@ const features = [
   {
     Icon: KeyRound,
     title: "Encrypted vault",
-    text: "Store logins with each mailbox. Your device encrypts usernames and passwords with your local key.",
+    text: "Save logins with each mailbox. Sign in to EachID to access them on any device.",
     href: "/docs#vault",
     preview: (
       <>

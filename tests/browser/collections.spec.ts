@@ -1,4 +1,4 @@
-import { prepareVault } from "./vault-fixture";
+import { baseURL as origin } from "../fixtures/origin";
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -50,7 +50,7 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     const req = route.request(),
       url = new URL(req.url()),
       path = url.pathname;
-    if (url.origin !== "http://127.0.0.1:3000") return route.abort();
+    if (url.origin !== origin) return route.abort();
     if (path === "/workspace")
       return route.fulfill({
         contentType: "text/html",
@@ -61,7 +61,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       });
     if (path === "/fixture.js")
       return route.fulfill({ contentType: "text/javascript", body: bundle });
-    if (!path.startsWith("/v1/")) return route.continue();
+    if (/^\/assets\/[\w.-]+\.(css|woff2)$/.test(path))
+      return route.fulfill({ path: "apps/web/dist/client" + path });
+    if (!path.startsWith("/v1/")) return route.abort();
     const json = (value: unknown) => route.fulfill({ json: value });
     if (path === "/v1/browser/notifications") return json({ items: [] });
     if (path === "/v1/browser/usage") return json({
@@ -120,9 +122,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       const id = path.split("/").at(-1)!;
       const agent = agents.find(a => a.id === id)!;
       const row = { id, identityId: id === "agent2" ? null : id, label: "Account " + agent.name, revision: 1 };
-      return json(await vault.encrypt(row, id === "agent2"
+      return json({ ...row, ...(id === "agent2"
         ? { value: "legacy-fixture" }
-        : { username: "demo-user", password: id === "agent1" ? "test".repeat(90) : "demo-only-123" }));
+        : { username: "demo-user", password: id === "agent1" ? "test".repeat(90) : "demo-only-123" }) });
     }
     if (path === "/v1/inboxes/preferences")
       return json({
@@ -142,14 +144,9 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       expect(body).toEqual({ format: expect.stringMatching(/^(csv|txt)$/), confirmPlaintext: true });
       exportsRequested.push(body.format);
       return json([
-        await vault.encrypt(
-          { id: "agent0", identityId: "agent0", label: "example.test", revision: 1 },
-          { username: 'a,"b"', password: "fixture-download" },
-        ),
-        await vault.encrypt(
-          { id: "agent2", identityId: null, label: "Legacy", revision: 1 },
-          { value: "legacy-fixture" },
-        ),
+        { id: "agent0", identityId: "agent0", label: "example.test", revision: 1,
+          username: 'a,"b"', password: "fixture-download" },
+        { id: "agent2", identityId: null, label: "Legacy", revision: 1, value: "legacy-fixture" },
       ]);
     }
     const size = Number(url.searchParams.get("size")),
@@ -204,7 +201,6 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
       );
     return route.abort();
   });
-  const vault = await prepareVault(page);
   await page.goto("/workspace?view=Agents");
   await expect(page.getByRole("heading", { name: "Mailboxes", exact: true })).toBeVisible();
   const sections = page.getByRole("navigation", { name: "Workspace sections" });
@@ -350,7 +346,6 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   await capture("inbox");
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Vault", exact: true }).click();
-  await vault.unlock();
   await expect(page.locator(".vault-row")).toHaveCount(25);
   await expect(layout("List")).toHaveAttribute("aria-pressed", "true");
   await capture("vault");
@@ -476,7 +471,6 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     }
     await capture("mobile-" + view);
     if (view === "Vault") {
-      await vault.unlock();
       await expect(layout("List")).toHaveAttribute("aria-pressed", "true");
       await reveal.click();
       await expect(first.getByText("demo-only-123")).toBeVisible();

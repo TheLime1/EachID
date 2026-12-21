@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "EachID workspace API",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Manage permanent inboxes, incoming mail, verified domains, account records and saved logins. Review activity, subscribe to mail events and track Cloud tasks and usage. Independent agent profiles have no workspace access."
   },
   "servers": [
@@ -42,7 +42,7 @@
       "vaultKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Scoped bearer token from API & Webhooks. Encrypted reads and saves require separate permissions. Keep the local encryption key off the network."
+        "description": "Scoped API token from API & Webhooks. Grant separate permissions to read passwords and save new logins."
       }
     },
     "schemas": {
@@ -337,8 +337,7 @@
           "id",
           "label",
           "identityId",
-          "revision",
-          "sealed"
+          "revision"
         ],
         "properties": {
           "id": {
@@ -359,10 +358,63 @@
             "type": "integer",
             "minimum": 1
           },
-          "sealed": {
-            "$ref": "#/components/schemas/SealedCredential"
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "format": "password"
+          },
+          "value": {
+            "type": "string"
           }
-        }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "identityId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "username",
+              "password"
+            ],
+            "not": {
+              "required": [
+                "value"
+              ]
+            }
+          },
+          {
+            "properties": {
+              "identityId": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "username"
+                  ]
+                },
+                {
+                  "required": [
+                    "password"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
       },
       "NewIdentity": {
         "type": "object",
@@ -472,17 +524,11 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "id",
           "service",
           "identityId",
-          "sealed"
+          "password"
         ],
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "Fresh client-generated credential ID. Encrypt the login for this ID and revision 1."
-          },
           "service": {
             "type": "string",
             "minLength": 1,
@@ -513,10 +559,30 @@
             "format": "uuid",
             "description": "Existing inventory registration receiving its first credential."
           },
-          "sealed": {
-            "$ref": "#/components/schemas/SealedCredential"
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "format": "password"
           }
-        }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "username"
+            ]
+          },
+          {
+            "required": [
+              "loginEmail"
+            ]
+          }
+        ]
       },
       "InboxIcon": {
         "type": "string",
@@ -1212,10 +1278,11 @@
           "label",
           "identityId",
           "revision",
-          "sealed",
           "accountId",
           "email",
-          "service"
+          "service",
+          "username",
+          "password"
         ],
         "properties": {
           "id": {
@@ -1233,9 +1300,6 @@
             "type": "integer",
             "minimum": 1
           },
-          "sealed": {
-            "$ref": "#/components/schemas/SealedCredential"
-          },
           "accountId": {
             "type": "string",
             "format": "uuid"
@@ -1247,67 +1311,17 @@
           },
           "service": {
             "type": "string"
-          }
-        }
-      },
-      "VaultKeyId": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$",
-        "description": "Lowercase hexadecimal SHA-256 digest of the raw 32-byte random Vault key. Never send the key itself."
-      },
-      "VaultConfig": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "workspaceId",
-          "keyId"
-        ],
-        "properties": {
-          "workspaceId": {
+          },
+          "username": {
             "type": "string",
-            "format": "uuid"
+            "minLength": 1,
+            "maxLength": 254
           },
-          "keyId": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/VaultKeyId"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        }
-      },
-      "SealedCredential": {
-        "description": "Use the TypeScript SDK to encrypt locally with AES-256-GCM. Authenticated data binds the workspace, key ID, entry ID, revision, mailbox ID and label.",
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "version",
-          "keyId",
-          "iv",
-          "ciphertext"
-        ],
-        "properties": {
-          "version": {
-            "type": "integer",
-            "const": 2
-          },
-          "keyId": {
-            "$ref": "#/components/schemas/VaultKeyId"
-          },
-          "iv": {
+          "password": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9+/]{16}$",
-            "description": "Fresh random 12-byte nonce in standard Base64. Never reuse a nonce with the same key."
-          },
-          "ciphertext": {
-            "type": "string",
-            "minLength": 24,
-            "maxLength": 240000,
-            "contentEncoding": "base64",
-            "description": "Base64 ciphertext with the 128-bit authentication tag appended."
+            "minLength": 1,
+            "maxLength": 8192,
+            "format": "password"
           }
         }
       }
@@ -1714,7 +1728,7 @@
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
-            "description": "Administrator access or a fresh identity verification is required. Complete verification in the workspace."
+            "description": "Complete identity verification in the workspace."
           },
           "404": {
             "description": "No such domain in this workspace"
@@ -2213,7 +2227,7 @@
           {
             "name": "forService",
             "in": "query",
-            "description": "With page, include whether each mailbox already has a Vault login for this service. Requires a workspace administrator session.",
+            "description": "With page, include whether each mailbox already has a Vault login for this service. Requires a signed-in session.",
             "schema": {
               "type": "string"
             }
@@ -2806,7 +2820,7 @@
           "Messages"
         ],
         "summary": "Delete one received message",
-        "description": "Permanently remove this message from the workspace. Requires an owner or administrator session. The mailbox stays connected. Unavailable through MCP.",
+        "description": "Permanently remove this message from the workspace. Requires an owner session. The mailbox stays connected. Unavailable through MCP.",
         "responses": {
           "204": {
             "description": "Message removed"
@@ -2829,7 +2843,7 @@
     "/v1/vault": {
       "get": {
         "summary": "List saved accounts",
-        "description": "Filter by exact service, mailbox, account ID or credential ID. Filters intersect. No passwords or login names. Supply page or size for items and total. Otherwise returns the legacy array.",
+        "description": "Filter by exact service, mailbox, account ID or credential ID. Filters intersect. No passwords or login names. Supply page or size for items and total. Otherwise returns the legacy array. A paired local bot must specify the service and cannot query standalone secrets.",
         "responses": {
           "200": {
             "description": "Success",
@@ -3000,8 +3014,8 @@
         ]
       },
       "post": {
-        "summary": "Save a client-encrypted login",
-        "description": "Encrypt the username and password together on a trusted device. For Forward, select an accountId or supply a distinct accountLabel and the original loginEmail. These routing fields are readable. Vault API keys require permission to save.",
+        "summary": "Save a login",
+        "description": "EachID encrypts the username and password before storage. Supply username or use loginEmail as the username. For Forward, select an accountId or supply a distinct accountLabel and the original loginEmail. These routing fields are readable. Vault API keys require permission to save.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3036,7 +3050,7 @@
             "description": "Mailbox not found in this workspace."
           },
           "409": {
-            "description": "Existing login, conflicting account selection or mismatched Vault key identifier."
+            "description": "Existing login or conflicting account selection."
           },
           "413": {
             "$ref": "#/components/responses/TooLarge"
@@ -3076,8 +3090,8 @@
         "tags": [
           "Vault"
         ],
-        "summary": "Fetch selected encrypted logins",
-        "description": "Requires a recently verified administrator session or a Vault API key with read permission. Select a website or mailbox, or up to 100 unique account IDs or credential IDs. Exact ID batches fail together if any login is missing. Standalone secrets and passwordless accounts are excluded. Confirm that the client may decrypt locally.",
+        "summary": "Read selected logins",
+        "description": "Requires a recently verified session or a Vault API key with read permission. Send confirmPlaintext set to true. Select a service or mailbox, or up to 100 unique account IDs or credential IDs. Exact ID batches fail together if any login is missing. A paired local bot must supply the service and exactly one credential ID. Standalone secrets and passwordless accounts are excluded.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3209,7 +3223,7 @@
         },
         "responses": {
           "200": {
-            "description": "Encrypted logins. A null nextCursor ends pagination.",
+            "description": "Logins with plaintext usernames and passwords. A null nextCursor ends pagination.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3245,7 +3259,7 @@
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
-            "description": "Workspace administrator permission or recent identity verification required"
+            "description": "Check read permissions, the selection and recent sign-in."
           },
           "404": {
             "description": "At least one requested ID does not match a saved login in the selection."
@@ -3272,8 +3286,8 @@
         "tags": [
           "Vault"
         ],
-        "summary": "Fetch every encrypted entry for local export",
-        "description": "Requires a recently verified administrator session. Choose the intended format and confirm local plaintext export. The dashboard decrypts the returned JSON and creates the CSV or TXT file on your device. Includes all pages and standalone secrets.",
+        "summary": "Export all saved credentials",
+        "description": "Requires a recently verified session. Choose the intended file format and confirm plaintext export. The response includes all pages and standalone secrets. The dashboard converts the JSON to a CSV or TXT file.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3304,7 +3318,7 @@
         },
         "responses": {
           "200": {
-            "description": "Encrypted Vault entries.",
+            "description": "Unencrypted Vault entries.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3326,7 +3340,7 @@
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
-            "description": "Workspace administrator permission or recent identity verification required"
+            "description": "Recent sign-in required."
           },
           "500": {
             "$ref": "#/components/responses/ServiceError"
@@ -3351,7 +3365,7 @@
           "Vault"
         ],
         "summary": "Replace a saved password after a change or recovery",
-        "description": "Use a recently verified administrator session after the service accepts the change. Read and decrypt the current login locally. Keep the username and encrypt the replacement for the next revision. Submit the current revision for conflict detection.",
+        "description": "Use your signed-in session once the service accepts the new password. Submit the current revision to prevent conflicting updates. EachID retains the username and encrypts the replacement password.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3360,9 +3374,9 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "sealed",
                   "reason",
-                  "revision"
+                  "revision",
+                  "password"
                 ],
                 "properties": {
                   "reason": {
@@ -3376,8 +3390,11 @@
                     "type": "integer",
                     "minimum": 1
                   },
-                  "sealed": {
-                    "$ref": "#/components/schemas/SealedCredential"
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192,
+                    "format": "password"
                   }
                 }
               }
@@ -3421,13 +3438,13 @@
             "$ref": "#/components/responses/InvalidSession"
           },
           "403": {
-            "description": "Workspace administrator permission or recent identity verification required"
+            "description": "Signed-in session required."
           },
           "404": {
             "description": "No matching login"
           },
           "409": {
-            "description": "Revision or key identifier mismatch, or a sign-in is already running."
+            "description": "The revision changed or a sign-in is already running."
           },
           "500": {
             "$ref": "#/components/responses/ServiceError"
@@ -3448,8 +3465,8 @@
         }
       ],
       "get": {
-        "summary": "Fetch one encrypted Vault entry",
-        "description": "Returns a sealed login or standalone secret for local decryption. Vault API keys require read permission.",
+        "summary": "Read one Vault entry",
+        "description": "Returns a username and password or a standalone secret. Requires a signed-in session or a Vault API key with read permission. Paired bots use the reveal endpoint instead.",
         "responses": {
           "200": {
             "description": "Success",
@@ -3498,7 +3515,7 @@
       },
       "delete": {
         "summary": "Remove a saved login",
-        "description": "Requires a recently verified administrator session. Removes only this Vault entry. The external account and mailbox remain unchanged.",
+        "description": "Requires a signed-in session. Removes only this Vault entry. The external account and mailbox remain unchanged.",
         "responses": {
           "204": {
             "description": "Deleted"
@@ -3534,7 +3551,7 @@
     "/v1/inbox-prefix": {
       "get": {
         "summary": "Get your assigned eachid.email prefix",
-        "description": "Reserves the verified username in lowercase on first use. Returns null without a linked account or outside a personal workspace. Reserving a prefix creates the protected prefix.forward@eachid.email inbox.",
+        "description": "Reserves the verified username in lowercase on first use. Returns null without a linked account. The first reservation creates the protected prefix.forward@eachid.email inbox. Reading a saved prefix does not restore a disabled inbox.",
         "tags": [
           "Agents"
         ],
@@ -4763,9 +4780,13 @@
                   ],
                   "properties": {
                     "destination": {
-                      "type": "string",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "email",
-                      "maxLength": 254
+                      "maxLength": 254,
+                      "description": "Null when the reserved prefix has no active Forward inbox."
                     },
                     "sources": {
                       "type": "array",
@@ -4855,6 +4876,9 @@
               }
             }
           },
+          "409": {
+            "description": "Enable forwarding first."
+          },
           "default": {
             "description": "The request was rejected.",
             "content": {
@@ -4897,6 +4921,9 @@
         "responses": {
           "204": {
             "description": "Success"
+          },
+          "409": {
+            "description": "Enable forwarding first."
           },
           "default": {
             "description": "The request was rejected.",
@@ -5488,6 +5515,9 @@
               }
             }
           },
+          "409": {
+            "description": "Enable forwarding first."
+          },
           "default": {
             "description": "The request was rejected.",
             "content": {
@@ -5501,48 +5531,13 @@
         }
       }
     },
-    "/v1/vault/config": {
-      "get": {
-        "tags": [
-          "Vault"
-        ],
-        "summary": "Read the Vault encryption configuration",
-        "description": "A null keyId means setup is required. Use the dashboard to set up encryption.",
-        "security": [
-          {
-            "workspaceSession": []
-          },
-          {
-            "vaultKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Workspace and encryption key identifier.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VaultConfig"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/InvalidSession"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        }
-      }
-    },
-    "/v1/vault/unlock": {
+    "/v1/forwarding/enable": {
       "post": {
+        "summary": "Restore the Forward mailbox",
+        "description": "Requires a signed-in owner. Send an empty JSON object. Existing forwarding rules at your email provider may start delivering to the restored address again.",
         "tags": [
-          "Vault"
+          "Agents"
         ],
-        "summary": "Register or confirm the Vault key identifier",
-        "description": "Requires a recently verified workspace administrator session. The first call registers the identifier. Subsequent calls must match. Decryption takes place locally.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5550,25 +5545,27 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": [
-                  "keyId"
-                ],
-                "properties": {
-                  "keyId": {
-                    "$ref": "#/components/schemas/VaultKeyId"
-                  }
-                }
+                "properties": {}
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Workspace and encryption key identifier.",
+            "description": "Active Forward mailbox.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VaultConfig"
+                  "type": "object",
+                  "required": [
+                    "destination"
+                  ],
+                  "properties": {
+                    "destination": {
+                      "type": "string",
+                      "format": "email"
+                    }
+                  }
                 }
               }
             }
@@ -5583,10 +5580,10 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "The workspace already has a different key identifier."
+            "description": "The Forward address is unavailable."
           },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedContent"
+          "422": {
+            "description": "Connect GitHub to reserve a prefix."
           }
         }
       }
@@ -5611,7 +5608,7 @@
     },
     {
       "name": "Vault",
-      "description": "Track accounts and store end-to-end encrypted credentials. Set up the local key in the dashboard and use the updated TypeScript SDK. Never send plaintext passwords or the local Vault key."
+      "description": "Track accounts and store encrypted credentials. EachID manages encryption and can decrypt credentials for authorized requests. Use HTTPS and keep tokens and passwords out of logs."
     },
     {
       "name": "Agent accounts",

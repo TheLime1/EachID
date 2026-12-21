@@ -1,10 +1,10 @@
+import { baseURL as origin } from "../fixtures/origin";
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 
 test.use({ launchOptions: { executablePath: process.env.CHROMIUM_PATH } });
 
 test("Domains shows scheduled checks and confirms verified disconnection by exact name", async ({ page }) => {
-  const origin = "http://127.0.0.1:3000";
   const bundle = execFileSync("bun", ["tests/fixtures/workspace-bundle.ts"], {
     maxBuffer: 8 * 1024 * 1024,
   });

@@ -128,11 +128,13 @@ export async function callWorkspaceTool(
         const key = service && accountService(service)?.key;
         if (service && !key?.includes(".")) throw new WorkspaceError("Invalid service name or website");
         const setup = await request<{
-          destination: string;
+          destination: string | null;
           vaultLogin?: string;
           multipleAccounts?: boolean;
           sources: { email: string; services: string[]; provider: string; testedAt?: string }[];
         }>("forwarding" + (key ? "?service=" + encodeURIComponent(key) : ""));
+        const setupUrl = "https://eachid.dev/workspace?view=Agents&forwarding=setup";
+        if (!setup.destination) return { needs: "enable_forwarding", setupUrl };
         const matches = setup.sources.filter((row) => key && row.services.includes(key));
         const mapped = matches.length === 1 ? matches[0].email : null;
         const conflict =
@@ -204,7 +206,7 @@ export async function callWorkspaceTool(
           ...setup,
           loginEmail: setup.multipleAccounts || conflict ? null : (setup.vaultLogin ?? mapped),
           conflict: conflict || undefined,
-          setupUrl: "https://eachid.dev/workspace?view=Agents&forwarding=setup",
+          setupUrl,
           guideUrl: "https://eachid.dev/docs#forwarding",
         };
       }

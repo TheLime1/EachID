@@ -1,9 +1,8 @@
 import { toast } from "sonner";
 import { useAuth } from "@clerk/react";
 import { useVerifiedAction } from "./fresh-session";
-import { apiOrigin, openCredential, type EncryptedEntry } from "@eachid/sdk";
+import { apiOrigin, type VaultEntry } from "@eachid/sdk";
 import { accountService } from "@eachid/contracts";
-import { useVault } from "./vault-lock";
 import {
   Download,
   FileSpreadsheet,
@@ -25,7 +24,6 @@ export function VaultExport({
   api: string;
   disabled: boolean;
 }) {
-  const vault = useVault();
   const { getToken, userId } = useAuth();
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<Format>("csv");
@@ -59,19 +57,18 @@ export function VaultExport({
           "application/json"
       )
         throw new Error();
-      const rows: EncryptedEntry[] = await response.json();
+      const rows: VaultEntry[] = await response.json();
       const csv = kind === "csv";
       const quote = (field: string) => '"' + field.replaceAll('"', '""') + '"';
       const parts: string[] = csv ? ["website,username,password\r\n"] : [];
       for (const row of rows) {
         if (signal.aborted) throw new Error();
-        const login = await openCredential(vault, row);
         const service = accountService(row.label);
         const website = service?.key.includes(".")
           ? "https://" + service.key
           : row.label;
-        const username = "username" in login ? login.username : "";
-        const password = "password" in login ? login.password : login.value;
+        const username = "username" in row ? row.username : "";
+        const password = "password" in row ? row.password : row.value;
         parts.push(
           csv
             ? [website, username, password].map(quote).join(",") + "\r\n"

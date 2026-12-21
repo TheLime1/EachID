@@ -56,11 +56,6 @@ const missing = { error: "Account not found" };
 
 export function inventoryRoutes(db: Database) {
   const api = new Hono<AppEnv>();
-  api.use("*", async (c, next) => {
-    if (!c.get("isAdmin"))
-      return c.json({ error: "Administrator required" }, 403);
-    await next();
-  });
   api.get("/", async (c) => {
     const parsed = filters.safeParse(c.req.query());
     if (!parsed.success)

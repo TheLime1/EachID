@@ -14,7 +14,7 @@ Public documentation is available without an account. Choose the credential that
 | Task | Credential |
 | --- | --- |
 | Connect an assistant to your workspace | OAuth authorization through your MCP client |
-| Use the Vault from a script | An expiring API key from [API & Webhooks](https://eachid.dev/workspace?view=API) plus a separate local encryption key for credentials |
+| Use the Vault from a script | An expiring API key from [API & Webhooks](https://eachid.dev/workspace?view=API) with the required read or save permissions |
 | Call the workspace REST API | A short-lived session token from [EachID](https://eachid.dev/workspace) |
 | Read or close an independent agent profile | Client credentials with the `agent:profile` scope |
 

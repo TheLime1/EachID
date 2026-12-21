@@ -4,27 +4,53 @@ import { and, eq, or, gte, isNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { forwardingSources as sources, inboxPrefixes,inventory,identities,messages } from "./schema";
+import { forwardingSources as sources, inventory, identities, messages } from "./schema";
 import type { AppEnv, Database } from "./types";
 
 const email = z.email().max(254).toLowerCase().refine(value => !value.endsWith("@" + sharedDomain));
 const source = z.strictObject({ email, services: z.array(z.string().max(2048)).max(100) });
+
+export function forwardMailbox(workspaceId: string, prefix: string) {
+  return {
+    workspaceId, email: prefix + ".forward@" + sharedDomain, isForwarding: true,
+    name: "Forward", agent: "Forward", icon: "inbox",
+  };
+}
+
 export function forwardingRoutes<E extends AppEnv & { Bindings: { mcp?: boolean } }>(
   db: Database, prefix: (c: Context<E>) => Promise<string | null>,
 ) {
   const app = new Hono<E>();
-  async function destination(c: Context<E>) {
-    if (!c.get("isPersonal") || (c.env.mcp && c.req.method !== "GET"))
-      throw new HTTPException(403, { message: "Use your personal workspace" });
+  async function mailbox(c: Context<E>) {
+    if (c.req.method !== "GET" && c.env.mcp)
+      throw new HTTPException(403, { message: "Owner session required" });
     const assigned = await prefix(c);
     if (!assigned) throw new HTTPException(422, { message: "Connect GitHub to enable forwarding" });
-    return assigned + ".forward@" + sharedDomain;
+    return forwardMailbox(c.get("workspaceId"), assigned);
+  }
+  // A reserved prefix can outlive its Forward inbox. Never reactivate it on a read.
+  async function destination(c: Context<E>) {
+    const { workspaceId, email } = await mailbox(c);
+    const [row] = await db.select({ email: identities.email }).from(identities).where(
+      and(eq(identities.workspaceId, workspaceId), eq(identities.isForwarding, true), eq(identities.email, email)),
+    );
+    if (!row && c.req.method !== "GET")
+      throw new HTTPException(409, { message: "Enable forwarding first" });
+    return row?.email ?? null;
   }
   const owned = (id: string, address: string) =>
     and(eq(sources.workspaceId, id), eq(sources.email, address));
 
+  app.post("/enable", async (c) => {
+    const row = await mailbox(c);
+    await read(c.req.raw, z.strictObject({}));
+    await db.insert(identities).values(row).onConflictDoNothing();
+    return c.json({ destination: await destination(c) });
+  });
+
   app.get("/", async (c) => {
     const target = await destination(c);
+    if (!target) return c.json({ destination: null, sources: [] });
     const list = await db
       .select({
         email: sources.email,

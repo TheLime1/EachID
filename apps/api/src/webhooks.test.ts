@@ -49,8 +49,6 @@ test.skipIf(!testUrl)("owner webhook tests are signed, isolated, rate limited ac
     const app = new Hono<Fixture>();
     app.use("*", async (c, next) => {
       c.set("workspaceId", c.env.workspace);
-      c.set("isPersonal", true);
-      c.set("isAdmin", true);
       return next();
     });
     app.route("/v1/webhooks", webhookRoutes(db, kek, receiver));

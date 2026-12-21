@@ -193,7 +193,7 @@ export function mcpRoutes(
     if (name === "save_account" || name === "update_password")
       return c.json({
         jsonrpc: "2.0", id: body.id ?? null,
-        error: { code: ErrorCode.InvalidParams, message: "Use the end-to-end encrypted Vault on your own device." },
+        error: { code: ErrorCode.InvalidParams, message: "Manage passwords in the EachID Vault. Hosted tools cannot access them." },
       });
     const requiredScopes: Scope[] = signInOnConnect || setup
       ? [...scopes]

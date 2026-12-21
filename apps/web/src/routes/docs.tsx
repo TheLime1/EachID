@@ -14,7 +14,7 @@ export const Route = createFileRoute("/docs")({
     const head = publicHead(
       "/docs",
       "Agent Email API and MCP Developer Guide · EachID",
-      "Connect your agent to EachID, create inboxes, verify local signups and encrypt credentials on your device. Includes MCP prompts and REST API examples.",
+      "Connect your agent to EachID, create inboxes, verify local signups and manage saved logins in Vault. Includes MCP prompts and REST API examples.",
       "/developer.md",
     );
     return {

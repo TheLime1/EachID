@@ -1,10 +1,8 @@
-import { prepareVault } from "./vault-fixture";
-import { generateVaultSecret, importVaultSecret } from "../../packages/sdk/vault";
+import { baseURL as origin } from "../fixtures/origin";
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 
-const origin = "http://127.0.0.1:3000";
 const agent = {
   id: "agent1",
   name: "Research",
@@ -141,6 +139,25 @@ test("Inbox can mark a selected mailbox or every mailbox as read", async ({ page
   await expect.poll(() => requests).toEqual([{ inbox: agent.id }, {}]);
 });
 
+test("visiting forwarding settings leaves a reset mailbox disabled until the owner enables it", async ({ page }) => {
+  let enabled = false;
+  const destination = "demo.forward@eachid.email";
+  await page.route(origin + "/v1/forwarding", route =>
+    route.fulfill({ json: { destination: enabled ? destination : null, sources: [] } }));
+  await page.route(origin + "/v1/forwarding/enable", route => {
+    expect(route.request().method()).toBe("POST");
+    enabled = true;
+    return route.fulfill({ json: { destination } });
+  });
+  await page.goto("/workspace?view=Agents&forwarding=setup");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Forwarding is off");
+  await expect(dialog).not.toContainText(destination);
+  expect(enabled).toBe(false);
+  await dialog.getByRole("button", { name: "Enable forwarding" }).click();
+  await expect(dialog).toContainText(destination);
+});
+
 test("Forward keeps provider setup separate from website logins", async ({ page }) => {
   const destination = "demo.forward@eachid.email";
   const mailbox = { ...agent, name: "Forward", email: destination, isForwarding: true };
@@ -249,74 +266,88 @@ test("unread reader keeps both neighbors through read receipts, then closes on d
   await expect(rows.last()).toContainText("middle");
 });
 
-test("Vault setup sends only the fingerprint and offers GitHub sign-in for a stale session", async ({ page }) => {
-  const workspaceId = crypto.randomUUID();
-  const posts: unknown[] = [];
-  await page.route(origin + "/v1/vault**", route => {
-    if (route.request().method() === "POST") {
-      posts.push(route.request().postDataJSON());
-      return route.fulfill({ status: 403, json: { clerk_error: { reason: "reverification-error" } } });
-    }
-    return route.fulfill({ json: { workspaceId, keyId: null } });
+test("local Codex pairing hands the callback a code only after explicit approval", async ({ page }) => {
+  const state = "a".repeat(43);
+  const challenge = "b".repeat(43);
+  const code = "c".repeat(43);
+  const callback = "http://127.0.0.1:49152/callback";
+  const requests: unknown[] = [];
+  const callbacks: string[] = [];
+  await page.route(origin + "/workspace/keys", route => {
+    const request = route.request();
+    expect(request.method()).toBe("POST");
+    expect(request.headers().authorization).toBe("Bearer fixture");
+    requests.push(request.postDataJSON());
+    return route.fulfill({ status: 201, json: { code } });
   });
-  await page.goto("/workspace?view=Vault");
-  await page.getByRole("button", { name: "Generate Vault key" }).click();
-  const generated = await page.getByLabel("Save this key now").inputValue();
-  await page.getByRole("button", { name: "I saved my key" }).click();
-  await page.getByLabel("Re-enter your saved key to confirm").fill(generated);
-  await page.getByRole("button", { name: "Create encrypted Vault" }).click();
-  await expect(page.getByRole("dialog", { name: "Sign in again with GitHub" })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out and continue" }).click();
-  await expect.poll(() => page.evaluate(() => Reflect.get(window, "__fixtureRedirect"))).toBe("/workspace?view=Vault");
-  expect(posts).toEqual([{ keyId: (await importVaultSecret(generated)).keyId }]);
+  await page.route(callback + "**", route => {
+    callbacks.push(route.request().url());
+    return route.fulfill({ contentType: "text/plain", body: "Connected" });
+  });
+  const url = "/workspace?view=API&connect=49152." + state + "." + challenge;
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "Connect local Codex" })).toBeVisible();
+  await expect(page.getByText(/Passwords can appear in AI history/)).toBeVisible();
+  expect(requests).toEqual([]);
+  expect(callbacks).toEqual([]);
+  await page.getByRole("button", { name: "Connect to EachID" }).click();
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  expect(requests).toEqual([{ challenge }]);
+  expect(callbacks).toEqual([callback + "?code=" + code + "&state=" + state]);
 });
 
-test("Vault setup confirms a backup locally and rejects a wrong key before sending anything", async ({ page }) => {
-  const workspaceId = crypto.randomUUID();
-  const fingerprints: string[] = [];
-  let keyId: string | null = null;
+test("local Codex pairing rejects invalid requests before authorization", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", req => {
+    if (req.url().includes("/workspace/keys") || req.url().includes("/callback"))
+      requests.push(req.url());
+  });
+  await page.goto("/workspace?view=API&connect=1023." + "a".repeat(43) + "." + "b".repeat(43));
+  await expect(page.getByRole("alert")).toContainText("Invalid connection request");
+  await expect(page.getByRole("button", { name: "Connect to EachID" })).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
+test("a signed-in user can open and reopen Vault without setup or a separate key", async ({ page }) => {
+  const requests: string[] = [];
   const empty = { items: [], total: 0 };
   await page.route(origin + "/v1/inventory**", route => route.fulfill({ json: empty }));
   await page.route(origin + "/v1/vault**", route => {
     const req = route.request();
-    if (new URL(req.url()).pathname === "/v1/vault") return route.fulfill({ json: empty });
-    if (req.method() === "POST") {
-      expect(req.url()).toBe(origin + "/v1/vault/unlock");
-      expect(req.postDataJSON()).toEqual({ keyId: expect.stringMatching(/^[0-9a-f]{64}$/) });
-      fingerprints.push(req.postDataJSON().keyId);
-      keyId ??= fingerprints[0];
-    }
-    return route.fulfill({ json: { workspaceId, keyId } });
+    requests.push(req.method() + " " + new URL(req.url()).pathname);
+    return route.fulfill({ json: empty });
   });
   await page.goto("/workspace?view=Vault");
-  await page.getByRole("button", { name: "Generate Vault key" }).click();
-  const generated = await page.getByLabel("Save this key now").inputValue();
-  const expected = await importVaultSecret(generated);
-  await page.getByRole("button", { name: "I saved my key" }).click();
-  const confirm = page.getByLabel("Re-enter your saved key to confirm");
-  const create = page.getByRole("button", { name: "Create encrypted Vault" });
-  await confirm.fill(generateVaultSecret());
-  await create.click();
-  await expect(page.getByText(/Check the saved Vault key/)).toBeVisible();
-  expect(fingerprints).toEqual([]);
-  await confirm.fill(generated);
-  await create.click();
-  const lock = page.getByRole("button", { name: "Lock Vault", exact: true });
-  await expect(lock).toBeVisible();
-  expect(fingerprints).toEqual([expected.keyId]);
+  const emptyState = page.getByText("Add your first account to Vault.");
+  await expect(emptyState).toBeVisible();
   await page.reload();
-  const input = page.getByLabel("Vault key", { exact: true });
-  await expect(input).toHaveValue("");
-  await input.fill(generateVaultSecret());
-  const unlock = page.getByRole("button", { name: "Unlock Vault", exact: true });
-  await unlock.click();
-  await expect(page.getByText(/Check the saved Vault key/)).toBeVisible();
-  expect(fingerprints).toEqual([expected.keyId]);
-  await input.fill(generated);
-  await unlock.click();
-  await expect(lock).toBeVisible();
-  expect(fingerprints).toEqual([expected.keyId]);
-  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(generated);
+  await expect(emptyState).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add account" })).toBeEnabled();
+  expect(requests).toEqual(["GET /v1/vault", "GET /v1/vault"]);
+});
+
+test("export still requires a fresh session without setting up a key", async ({ page }) => {
+  let attempts = 0;
+  await page.route(origin + "/v1/inventory**", route =>
+    route.fulfill({ json: { items: [], total: 0 } }));
+  await page.route(origin + "/v1/vault**", route => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { items: [
+        { id: "secret", identityId: null, label: "Example", revision: 1 },
+      ], total: 1 } });
+    expect(route.request().url()).toBe(origin + "/v1/vault/export");
+    attempts++;
+    return route.fulfill({ status: 403, json: { clerk_error: { reason: "reverification-error" } } });
+  });
+  await page.goto("/workspace?view=Vault");
+  await page.getByRole("button", { name: "Export all" }).click();
+  const dialog = page.getByRole("dialog", { name: "Export all Vault entries" });
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Download CSV" }).click();
+  await expect(page.getByRole("dialog", { name: "Sign in again with GitHub" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out and continue" }).click();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "__fixtureRedirect"))).toBe("/workspace?view=Vault");
+  expect(attempts).toBe(1);
 });
 
 test("Vault picker refreshes after both save and removal inside the cache lifetime", async ({
@@ -347,9 +378,10 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
   await page.route(origin + "/v1/vault**", async (route) => {
     switch (route.request().method()) {
       case "POST":
-        login.id = await vault.checkSave(route.request(), {
+        expect(route.request().postDataJSON()).toEqual({
           service: "Demo", identityId: agent.id, status: "active",
-        }, agent.email, "fictional-form-test");
+          username: agent.email, password: "fictional-form-test",
+        });
         recorded = true;
         linked = true;
         return route.fulfill({ json: login, status: 201 });
@@ -363,9 +395,7 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
         });
     }
   });
-  const vault = await prepareVault(page);
   await page.goto("/workspace?view=Vault");
-  await vault.unlock();
   const open = page.getByRole("button", { name: "Add account", exact: true });
   const choice = page.getByRole("button", { name: /Research/ });
   async function showChoices() {

@@ -6,6 +6,7 @@ import type { AppEnv, Database } from "./types";
 
 // Only server-defined operation names. Never persist arguments, searches, response data or URLs.
 const actions: Record<string, string> = {
+  "POST forwarding/enable": "enable_forwarding",
   "POST forwarding/test": "test_forwarding",
   "POST forwarding/sources": "connect_forwarding",
   "DELETE forwarding/sources": "disconnect_forwarding",
@@ -18,7 +19,6 @@ const actions: Record<string, string> = {
   "GET messages/:id": "read_message",
   "DELETE messages/:id": "delete_message",
   "GET vault/:id": "reveal_login",
-  "POST vault/unlock": "unlock_vault",
   "POST vault": "save_account",
   "POST inventory": "record_account",
   "PATCH inventory/:id": "update_account_status",
@@ -68,8 +68,6 @@ export async function recordActivity<E extends AppEnv>(
 
 export function historyRoutes(db: Database) {
   return new Hono<AppEnv>().get("/", async (c) => {
-    if (!c.get("isAdmin"))
-      return c.json({ error: "Administrator required" }, 403);
     const parsed = z
       .object({
         page: z.coerce.number().int().min(1).max(1000000).default(1),

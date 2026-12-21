@@ -19,6 +19,7 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/agents": "post",
     "/v1/inbox-prefix": "get",
     "/v1/forwarding": "get",
+    "/v1/forwarding/enable": "post",
     "/v1/forwarding/test": "post",
     "/v1/forwarding/sources": "delete post",
     "/v1/inboxes/provision": "post",
@@ -48,8 +49,6 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/messages/wait":"post",
     "/v1/messages/{id}": "delete get",
     "/v1/vault": "get post",
-    "/v1/vault/config": "get",
-    "/v1/vault/unlock": "post",
     "/v1/vault/reveal": "post",
     "/v1/vault/export": "post",
     "/v1/vault/{id}": "delete get",
@@ -61,18 +60,20 @@ test("OpenAPI advertises only supported customer operations", () => {
   }
 });
 
-test("OpenAPI credential operations require encrypted envelopes", () => {
-  const { NewAccount, VaultLogin, VaultValue } = spec.components.schemas;
+test("OpenAPI distinguishes login metadata from authorized password operations", () => {
+  const { NewAccount, VaultEntry, VaultLogin, VaultValue } = spec.components.schemas;
   const patch = spec.paths["/v1/vault/{id}/password"].patch.requestBody.content["application/json"].schema;
+  expect(VaultEntry.properties).not.toHaveProperty("password");
   for (const schema of [NewAccount, VaultLogin, VaultValue, patch]) {
     expect(schema.additionalProperties).toBe(false);
-    expect(schema.required).toContain("sealed");
-    expect(schema.properties.sealed.$ref).toBe("#/components/schemas/SealedCredential");
-    for (const field of ["password", "username", "value"])
-      expect(schema.properties).not.toHaveProperty(field);
+    expect(schema.properties).not.toHaveProperty("sealed");
+    expect(schema.properties.password.maxLength).toBe(8192);
   }
-  expect(spec.paths["/v1/vault/unlock"].post.requestBody.content["application/json"].schema)
-    .toMatchObject({ additionalProperties: false, required: ["keyId"] });
+  expect(NewAccount.required).toEqual(["service", "identityId", "password"]);
+  expect(NewAccount.anyOf).toEqual([{ required: ["username"] }, { required: ["loginEmail"] }]);
+  expect(VaultLogin.required).toContain("password");
+  expect(VaultValue.oneOf.map(entry => entry.required)).toEqual([["username", "password"], ["value"]]);
+  expect(patch.required).toEqual(["reason", "revision", "password"]);
   expect(spec.paths["/v1/vault/export"].post.responses[200].content["application/json"].schema)
     .toEqual({ type: "array", items: { $ref: "#/components/schemas/VaultValue" } });
 });

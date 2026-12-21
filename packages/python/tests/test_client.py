@@ -212,7 +212,7 @@ class ClientTests(unittest.TestCase):
 
     def test_cloud(self):
         for task in ("signup", "signin"):
-            with self.assertRaisesRegex(NotImplementedError, "end-to-end"):
+            with self.assertRaisesRegex(NotImplementedError, "Cloud tasks cannot"):
                 self.client.request_browser_task(ID, mode="cloud", task=task, idempotency_key=KEY)
         self.assertFalse(self.server.calls)
         self.client.request_browser_task(ID, mode="cloud", task="benchmark", idempotency_key=KEY)

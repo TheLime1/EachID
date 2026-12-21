@@ -109,7 +109,7 @@ export async function activeInbox(
   return row;
 }
 
-export const localOnly = "Use your local browser for website signups and sign-ins. Cloud cannot access end-to-end encrypted Vault credentials.";
+export const localOnly = "Use your local browser for website signups and sign-ins. Cloud tasks cannot access saved passwords.";
 
 export async function expireJobs(db: Database) {
   await db
@@ -246,11 +246,6 @@ export function browserRoutes(
       (job.mode === "local"
         ? "/benchmark?id=" + job.id
         : "/workspace?view=Overview&task=" + job.id),
-  });
-  api.use("*", async (c, next) => {
-    if (!c.get("isPersonal"))
-      return c.json({ error: "Use your personal workspace" }, 403);
-    return next();
   });
   api.post("/subscription", async (c) => {
     if (c.env.mcp) return deny("Workspace approval required");

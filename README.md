@@ -45,11 +45,11 @@ Set the following in ignored `.env.local` files in the respective app directorie
 | `apps/web` | `VITE_CLERK_PUBLISHABLE_KEY` from the development Clerk instance and `VITE_EACHID_API_URL=http://127.0.0.1:3100`. Both are public build settings. |
 | `apps/web` and `apps/api` | For dashboard key management, set the same server-only `DASHBOARD_SECRET` in both apps. Generate a separate random value of at least 32 bytes. The local Vite proxy only forwards it to a loopback API. In production set it on the Railway API and as the GitHub Actions secret of the same name before deploying the frontend Worker. Never prefix this secret with `VITE_`. |
 | `apps/api` | `DATABASE_URL` for the development database, `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from the same instance, and `CLERK_AUTHORIZED_PARTIES=http://localhost:3000`. The authorized parties are a comma-separated list of exact frontend origins. |
-| `apps/api` | `VAULT_KEK_BASE64` containing 32 cryptographically random bytes encoded as standard base64 and `EMAIL_INGEST_SECRET` containing a separate random bearer credential of at least 32 characters. |
+| `apps/api` | `VAULT_KEK_BASE64` and `CREDENTIAL_KEK_V1_BASE64`, each containing 32 cryptographically random bytes encoded as standard base64 and `EMAIL_INGEST_SECRET` containing a separate random bearer credential of at least 32 characters. |
 | `apps/api` (optional) | `PORT` defaults to 3100. Set `FRONTEND_ORIGIN` to an origin in `CLERK_AUTHORIZED_PARTIES` to redirect requests for the three frontend paths. |
 | `apps/email` on Cloudflare | Bind `EMAIL_API_ORIGIN` to the trusted HTTPS API origin and `EMAIL_INGEST_SECRET` to the same delivery credential configured on the API. |
 
-**Database reset warning.** Migration `0022_client_vault` deletes all existing Vault credentials, standalone secrets and Vault API keys. It is intended for prelaunch databases with disposable records. Confirm the target database and stop the old API and Cloud workers before applying it or deploying the API.
+**Database reset warning.** Migrations `0022_client_vault` and `0023_account_vault` delete all existing Vault credentials, standalone secrets and Vault API keys. These are intended for prelaunch databases with disposable records. Confirm the target database and stop the old API and Cloud workers before applying them or deploying the API.
 
 From the root, run the migration once, then start the API and frontend in separate terminals.
 
@@ -66,7 +66,7 @@ Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` o
 
 ## Developer clients
 
-Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research","email":"research@example.com"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Personal and organization records have separate owners. API callers can select their active Clerk organization with `X-EachID-Workspace: organization`.
+Use the developer's Clerk bearer token with `POST /v1/agents` and a JSON body such as `{"name":"Research","email":"research@example.com"}` to create an agent and its inbox. Supply the same UUID in the `Idempotency-Key` header when retrying the same creation request. Workspaces belong to individual Clerk users. Requests that select an organization are rejected.
 
 Agents can register a standalone profile without browser sign-in. The [authentication guide](https://eachid.dev/auth.md) documents registration, the OAuth client credentials grant, profile access and account closure. Agent profiles are separate from developer-owned inboxes.
 
@@ -111,9 +111,9 @@ The documentation agent fetches the public blog index using the [IETF draft](htt
 
 ### Website password changes and recovery
 
-Confirm the service and login in your local browser. Complete any reset privately on the official site. Once the service accepts the new password, use **Manage password** in Vault or `updatePassword` in the unlocked TypeScript SDK. Keep passwords, reset tokens and the local Vault key out of agent prompts and logs.
+Confirm the service and login in your local browser. Complete any reset privately on the official site. Once the service accepts the new password, use **Manage password** in Vault or `updatePassword` in the TypeScript SDK. Keep passwords and reset tokens out of agent prompts and logs.
 
-With a recently verified administrator session, the client fetches the encrypted login, decrypts it locally, preserves the username and encrypts the replacement for the next revision. `PATCH /v1/vault/{id}/password` receives the current `revision`, `reason` (`change` or `recovery`) and `sealed` envelope. Refresh the record after a revision conflict. See [password changes and recovery](https://eachid.dev/docs#password-changes-and-recovery).
+With your signed-in session, send the new `password`, current `revision` and `reason` (`change` or `recovery`) to `PATCH /v1/vault/{id}/password`. The API preserves the username and encrypts the replacement. Refresh the record after a revision conflict.
 
 ## Publishing skill updates
 
@@ -147,21 +147,23 @@ Usage is grouped by UTC start date. The owner report includes the whole account 
 
 ## Encryption and recovery
 
-The dashboard generates a random 256-bit Vault key on the user's device. Store a recovery copy in a separate password manager before completing setup. The server stores a SHA-256 key identifier and cannot recover a lost key. Treat anyone holding the key and a copy of the ciphertext as able to read the entire Vault. A Vault API token authorizes selected API calls and must stay separate from the local key.
+Sign in to the [Vault](https://eachid.dev/workspace?view=Vault) with GitHub. An active session works across tab changes and reloads. Signing in on another computer does not revoke existing bot grants. Signing out ends dashboard access. Revoke bot access separately under **API & Webhooks**.
 
-The dashboard and TypeScript SDK encrypt usernames and passwords together with Web Crypto AES-256-GCM. Each write uses a fresh 96-bit nonce and authenticates the workspace, key ID, record ID, revision, mailbox ID and service label. Standalone values use the same protection. Service labels, timestamps, mailbox details, routing addresses, account labels and inventory usernames remain readable. Exports create plaintext files on the user's device. Protect them separately.
+EachID can decrypt saved logins and standalone secrets for authorized requests. Anyone who takes over your account could read them. An export creates a plaintext file. Store it securely.
 
-Upgrade clients before using the new API. Open [Vault](https://eachid.dev/workspace?view=Vault) to initialize a new key. The prelaunch reset discards previous entries. Older database backups may still contain server-decryptable data. End-to-end encryption depends on a trusted client and device.
+The API uses a fresh AES-256-GCM data key for each write and protects it with a separate server key. Each record is bound to its workspace, record ID, mailbox, label and revision. Store `CREDENTIAL_KEK_V1_BASE64` separately from `VAULT_KEK_BASE64`, which protects mail and other records. Use independent random values. Back up both securely. Rotate by pausing writes and rewrapping data keys before retiring the old key. Replacing a secret alone makes the affected data unreadable.
 
-Keep `VAULT_KEK_BASE64` as a sealed Railway variable with a separate recovery copy for encrypted mail and other server-managed data. Replacing the variable alone makes those records unreadable. For rotation, pause writes, back up the database, rewrap server-managed data keys offline with both keys and verify reads before retiring the old key. Clerk manages user authentication.
+The prelaunch upgrade clears previous vault contents and revokes all old vault API grants. It refuses to run with organization-owned workspaces. Mail cleanup is separate.
 
 ### Optional automatic password access for Codex on Windows
 
 On a trusted PC with Bun 1.4.5 and the Codex CLI installed, run `./apps/api/local-vault/install.ps1` from PowerShell. The installer builds a standalone stdio server, registers it as `eachid_vault` in your Codex profile and adds two Start menu shortcuts. Restart Codex after installation.
 
-1. Create or unlock your [Vault](https://eachid.dev/workspace?view=Vault). Keep a separate backup of the local key.
-2. In [API & Webhooks](https://eachid.dev/workspace?view=API), choose **New key**, **Use local Codex settings**, then **Create key**. If requested, sign in again with GitHub and retry.
-3. Launch **EachID Vault Setup** from Start. Paste the read-only API token and local Vault key into the hidden prompts. Never enter either into a chat. Repeat when the token expires (90 days with the preset).
+1. Launch **EachID Vault Setup** on the PC you want to connect.
+2. Sign in if prompted. Confirm the account and select **Connect to EachID**. Only approve requests you started yourself.
+3. After the browser confirms the connection, open a new Codex chat. Authorization expires after 90 days. Repeat setup to reconnect.
+
+The desktop app uses a one-time authorization code with a verifier, then stores a read-only token in Windows Credential Manager. It receives no bulk export, standalone secret or write permission.
 
 This grants every Codex chat with this connector access to every saved login without per-login confirmation. The tool returns one decrypted username and password for a service per call. It excludes standalone secrets. EachID's API receives the token and service lookup, while the model receives plaintext credentials that can persist in tool history or provider logs. Untrusted content can try to trick an agent into requesting credentials. Other software running as your Windows user may also access the pairing in Windows Credential Manager.
 
@@ -182,7 +184,7 @@ bunx playwright install chromium
 bun run test:browser
 ```
 
-Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It applies the migrations and checks personal and legacy organization isolation, domain revocation, duplicate delivery handling, mailbox forwarding and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser.
+Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to run the API integration suite. It applies the migrations and checks personal account isolation and rejection of stale organization requests, domain revocation, duplicate delivery handling, mailbox forwarding and encrypted storage. Set `CHROMIUM_PATH` to use a preinstalled browser.
 
 ## Connect a domain
 
@@ -198,7 +200,7 @@ History shows workspace activity, including the MCP tool, client ID and affected
 
 ## Client packages
 
-Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. After setup in the dashboard, call `await client.unlockVault(secret)` with the same local Vault key before using credential methods. Supply a username or explicit Forward `loginEmail` when saving a login.
+Build the standalone TypeScript client with `bun run --cwd packages/sdk build`, then install the generated `packages/sdk/dist` directory in your consumer. Pass a fresh token provider to `new EachID(getToken)`. Use a signed-in session or a freshly authorized API token with the required permissions. Supply a username or explicit Forward `loginEmail` when saving a login.
 
 Install Python with `python -m pip install ./packages/python` and use `from eachid import EachID`. Both clients cover mail, permanent inboxes, Vault metadata, domains, benchmarks, history and webhook verification. The [Python client](packages/python/README.md) refuses plaintext credential operations locally. Use the dashboard or TypeScript SDK for encrypted credentials. Registry publishing is separate.
 

@@ -41,6 +41,10 @@ const clerk = createClerkClient({
 });
 const db = drizzle(postgres(required("DATABASE_URL"), { max: 8 }), { schema });
 const kek = await importVaultKey(required("VAULT_KEK_BASE64"));
+const credentialKey = required("CREDENTIAL_KEK_V1_BASE64");
+if (credentialKey === required("VAULT_KEK_BASE64"))
+  throw new Error("Vault and mail encryption require separate keys");
+const credentialKek = await importVaultKey(credentialKey);
 const cloud = cloudConfig(process.env);
 const billing = cloud && process.env.WHOP_API_KEY
   ? whopBilling(process.env.WHOP_API_KEY, async (id) => {
@@ -78,6 +82,7 @@ const app = createApp({
   origins,
   frontendOrigin: process.env.FRONTEND_ORIGIN?.replace(/\/$/, ""),
   kek,
+  credentialKek,
   ingestSecret: required("EMAIL_INGEST_SECRET"),
   dashboardSecret: process.env.DASHBOARD_SECRET,
   entri:
@@ -101,8 +106,6 @@ const app = createApp({
     return auth?.userId
       ? {
           userId: auth.userId,
-          orgId: auth.orgId,
-          orgRole: auth.orgRole,
           domainVerified: auth.has({ reverification: { level: "multi_factor", afterMinutes: 1 } }),
           recentlyVerified: auth.has({ reverification: "strict" }),
         }

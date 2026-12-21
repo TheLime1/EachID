@@ -1,9 +1,9 @@
+import { baseURL as origin } from "../fixtures/origin";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 test("rename keeps the address, History finds MCP events and webhooks can target one or all mailboxes", async ({ page }) => {
-  const origin = "http://127.0.0.1:3000";
   const bundle = execFileSync("bun", ["tests/fixtures/workspace-bundle.ts"], {
     maxBuffer: 8 * 1024 * 1024,
   });
@@ -165,17 +165,11 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await preview("empty");
   await page.setViewportSize({width:375,height:812});
   await page.getByRole("button", {name:"New key"}).click();
-  await expect(page.getByLabel(/Read encrypted logins/)).not.toBeChecked();
-  await expect(page.getByLabel("Save new logins")).not.toBeChecked();
-  await page.getByLabel("Save new logins").check();
-  await page.getByRole("button", { name: "Use local Codex settings" }).click();
-  await expect(page.getByLabel("Key name")).toHaveValue("Codex on this PC");
-  await expect(page.getByLabel("Expires in")).toHaveValue("90");
-  await expect(page.getByLabel(/Read encrypted logins/)).toBeChecked();
+  await expect(page.getByLabel(/Read saved passwords/)).not.toBeChecked();
   await expect(page.getByLabel("Save new logins")).not.toBeChecked();
   await page.getByLabel("Key name").fill("QA host");
   await page.getByLabel("Expires in").selectOption("7");
-  await page.getByLabel(/Read encrypted logins/).check();
+  await page.getByLabel(/Read saved passwords/).check();
   await preview("keys");
   await fits();
   await page.getByRole("button", {name:"Create key"}).click();
@@ -188,7 +182,7 @@ test("rename keeps the address, History finds MCP events and webhooks can target
   await page.getByRole("button", {name:"I saved it"}).click();
   await expect(page.getByText(keySecret)).toHaveCount(0);
   await expect(page.getByText("QA host")).toBeVisible();
-  await expect(page.getByText("List logins · Read encrypted logins")).toBeVisible();
+  await expect(page.getByText("List logins · Read saved passwords")).toBeVisible();
   await page.getByRole("button", {name:"New webhook"}).click();
   const endpoint = page.getByLabel("Endpoint");
   const url = "https://notify.example.test/mail";

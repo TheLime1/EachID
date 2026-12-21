@@ -1,5 +1,4 @@
 import { readJson as read, idParam as uuid } from "./request";
-import { reverificationError } from "@clerk/backend/internal";
 import { passwordReplacement } from "@eachid/contracts";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
@@ -8,8 +7,7 @@ import { HTTPException } from "hono/http-exception";
 import { clearSecrets } from "./browser";
 import { browserJobs, vaultEntries } from "./schema";
 import type { AppEnv, Database } from "./types";
-import { envelope, sealed } from "./vault-export";
-import type { z } from "zod";
+import { password, protectCredential, revealCredential } from "./vault-export";
 
 type Env = AppEnv & {
   Bindings: {
@@ -28,7 +26,8 @@ async function replace(
   workspaceId: string,
   id: string,
   revision: number,
-  input: z.infer<typeof sealed>,
+  nextPassword: string,
+  credentialKek: CryptoKey,
 ) {
   const owned = and(
     eq(vaultEntries.workspaceId, workspaceId),
@@ -41,8 +40,7 @@ async function replace(
     .for("update");
   if (!entry?.identityId)
     throw new HTTPException(404, { message: "No matching Vault login" });
-  if (entry.revision !== revision || entry.vaultKeyId !== input.keyId)
-    throw conflict();
+  if (entry.revision !== revision) throw conflict();
 
   const jobs = and(
     eq(browserJobs.workspaceId, workspaceId),
@@ -72,28 +70,38 @@ async function replace(
       })
       .where(and(jobs, eq(browserJobs.status, "queued")));
   }
+  const previous = await revealCredential(credentialKek, entry);
+  if (!("username" in previous)) throw conflict();
+  const envelope = await protectCredential(
+    credentialKek,
+    { ...entry, revision: revision + 1 },
+    { username: previous.username, password: nextPassword },
+  );
   await tx
     .update(vaultEntries)
-    .set({ ...envelope(input), revision: revision + 1 })
+    .set({ ...envelope, revision: revision + 1 })
     .where(owned);
   return { id, identityId: entry.identityId, revision: revision + 1 };
 }
 
-export function passwordRoutes(db: Database) {
+export function passwordRoutes(db: Database, credentialKek: CryptoKey) {
   const api = new Hono<Env>();
   api.patch("/vault/:id/password", async (c) => {
-    if (c.env.mcp || !c.get("isAdmin"))
-      return c.json({ error: "Workspace administrator session required" }, 403);
-    if (!c.env.session.recentlyVerified)
-      return c.json(reverificationError("strict"), 403);
-    const data = await read(c.req.raw, passwordReplacement.extend({ sealed }));
+    if (c.env.mcp || !c.env.session)
+      return c.json({ error: "Signed-in user required" }, 403);
+    c.header("Cache-Control", "private, no-store");
+    const data = await read(
+      c.req.raw,
+      passwordReplacement.extend({ password }),
+    );
     const result = await db.transaction((tx) =>
       replace(
         tx,
         c.get("workspaceId"),
         uuid(c.req.param("id")),
         data.revision,
-        data.sealed,
+        data.password,
+        credentialKek,
       ),
     );
     c.set("activityIds", [result.identityId]);

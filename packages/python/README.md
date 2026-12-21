@@ -14,7 +14,7 @@ entries = client.list_vault(service="example.org")
 count = entries["total"]
 ```
 
-Use the EachID dashboard or the updated TypeScript SDK with your local Vault key to save, reveal, or update encrypted credentials. Keep that key separate from your API token. Never place credentials in search filters, labels, inventory usernames, or other metadata. EachID can read these fields.
+Use the EachID dashboard or TypeScript SDK to save, reveal or update credentials. EachID encrypts stored credentials and can decrypt them for authorized requests. Never place credentials in search filters, labels, inventory usernames, or other metadata. EachID can read these fields.
 
 The legacy Python methods `save_account`, `update_password`, `reveal_account`, `reveal_accounts`, `password_change`, and `review_password_change` now raise `NotImplementedError` locally before requesting a token or sending data. Remove these calls from existing scripts. Older client versions may still transmit plaintext credentials even when the server rejects the request.
 

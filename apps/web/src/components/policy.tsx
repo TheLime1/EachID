@@ -13,7 +13,7 @@ const policies = {
       ],
       [
         "Messages and saved logins",
-        "Mail delivery requires the recipient address, sender, subject, timestamps and message content. EachID encrypts stored message bodies and can decrypt them for authorized requests. We exclude attachments. Routing details, subjects, service labels and timestamps remain readable. The updated dashboard and TypeScript SDK encrypt Vault credentials and standalone secrets on your device. EachID stores ciphertext and a key identifier. You keep the key, and we cannot recover it. Exporting creates an unencrypted file on your device.",
+        "Mail delivery requires the recipient address, sender, subject, timestamps and message content. EachID encrypts stored message bodies and can decrypt them for authorized requests. We exclude attachments. Routing details, subjects, service labels and timestamps remain readable. EachID manages the encryption keys for saved logins and standalone secrets. We encrypt these records in storage and can decrypt them for you and clients you authorize. Anyone who can sign in to your account, including after account recovery, can access saved logins. Exporting creates an unencrypted file on your device.",
       ],
       [
         "Forwarded mail",
@@ -21,7 +21,7 @@ const policies = {
       ],
       [
         "Agents and webhooks",
-        "A connected client can act within the permissions you approve. Mail access allows full message reads, even if the client usually requests a code alone. History records actions, client identifiers, mailbox references, results and times. A webhook you enable receives event, inbox and message identifiers and the receipt time. The receiving service and any AI client you use have their own data policies.",
+        "A connected client can act within the permissions you approve. A client with permission to read logins can receive passwords without another prompt until you revoke access or it expires. Passwords may remain in your AI provider’s tool history. Mail access allows full message reads, even if the client usually requests a code alone. History records actions, client identifiers, mailbox references, results and times. A webhook you enable receives event, inbox and message identifiers and the receipt time. The receiving service and any AI client you use have their own data policies.",
       ],
       [
         "How we process your data",
@@ -85,7 +85,7 @@ export function PolicyPage({ page }: { page: Policy }) {
     <div className="public-site">
       <SiteHeader />
       <main className="policy">
-        <p className="policy-date">Updated December 15, 2026</p>
+        <p className="policy-date">Updated {page === "privacy" ? "December 21, 2026" : "December 15, 2026"}</p>
         <h1>{title}</h1>
         <p>{intro}</p>
         {sections.map(([heading, text]) => (

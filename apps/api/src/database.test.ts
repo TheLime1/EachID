@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { eq, inArray, or } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import postgres from "postgres";
 import { fileURLToPath } from "node:url";
 import { loadBotKey, createBotIdentity } from "./web-bot-auth";
@@ -14,33 +14,27 @@ import { importVaultKey } from "./crypto";
 import * as schema from "./schema";
 import { deliverNext } from "./webhooks";
 import { verifyWebhook } from "../../../packages/sdk/index";
-import {
-  encryptedReplacement, generateVaultSecret, openCredential, sealCredential,
-  type EncryptedEntry,
-} from "../../../packages/sdk/vault";
-import { sealedLogin, unlockTestVault } from "./vault-test-helpers";
+import { protectCredential, revealCredential } from "./vault-export";
 
 const { domains, identities, messages, vaultEntries, workspaces } = schema;
 const testUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!testUrl)("Postgres workspace API", () => {
   const suffix = crypto.randomUUID();
-  const owner = `org_test_a_${suffix}`;
-  const other = `org_test_b_${suffix}`;
   const hostname = `${suffix}.example.test`;
-  const address = `inbox@${hostname}`;
   const ingestSecret = crypto.randomUUID();
   const sql = postgres(testUrl ?? "", { max: 2 });
   const db = drizzle(sql, { schema });
   let app: ReturnType<typeof createApp>;
   let vaultKey: CryptoKey;
+  let credentialKek: CryptoKey;
   const github = new Map<string, string>();
   const request = (
     path: string,
     token: string,
     method = "GET",
     body?: unknown,
-    headers: Record<string, string> = { "X-EachID-Workspace": "organization" },
+    headers: Record<string, string> = {},
   ) =>
     app.request(path, {
       method,
@@ -52,16 +46,6 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
-  const secrets = new Map<string, string>();
-  const unlock = async (who: string, organization = false) => {
-    const owner = who + (organization ? ":org" : ":personal");
-    if (!secrets.has(owner)) secrets.set(owner, generateVaultSecret());
-    return unlockTestVault(
-      (path, method, body) => request(path, who, method, body, organization ? undefined : {}),
-      secrets.get(owner),
-    );
-  };
-
   beforeAll(async () => {
     const options = {
       migrationsFolder: fileURLToPath(
@@ -71,7 +55,9 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     await migrate(db, options);
     await migrate(db, options);
     vaultKey = await importVaultKey(Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"));
+    credentialKek = await importVaultKey(Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"));
     app = createApp({
+      credentialKek,
       db,
       githubUsername: async userId => github.get(userId) ?? null,
       origins: ["https://eachid.example"],
@@ -89,14 +75,12 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       },
       authenticate: async (r) => {
         const token = r.headers.get("Authorization")?.slice(7);
-        if (token === "member") return { userId: "member-" + suffix, orgId: owner, orgRole: "org:member" };
-        if (token === "no-org") return { userId: "owner-" + suffix, orgId: null, orgRole: null };
-        if (token === "stale-other") return { userId: "other-" + suffix, orgId: null, orgRole: null };
+        if (token === "member") return { userId: "member-" + suffix };
+        if (token === "second-session") return { userId: "owner-" + suffix };
+        if (token === "stale-other") return { userId: "other-" + suffix };
         if (token === "owner" || token === "other" || token === "lime" || token === "alex")
           return {
             userId: token + "-" + suffix,
-            orgId: token === "owner" ? owner : other,
-            orgRole: "org:admin",
             recentlyVerified: true,
             domainVerified: true,
           };
@@ -107,8 +91,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
 
   afterAll(async () => {
     try {
-      const ownWorkspace = or(inArray(workspaces.clerkOrganizationId, [owner, other]),
-        inArray(workspaces.clerkUserId, ["owner-" + suffix, "member-" + suffix, "other-" + suffix, "lime-" + suffix, "alex-" + suffix]));
+      const ownWorkspace = inArray(workspaces.clerkUserId, ["owner", "member", "other", "lime", "alex"].map(id => id + "-" + suffix));
       const ids = db
         .select({ id: workspaces.id })
         .from(workspaces)
@@ -128,41 +111,34 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     }
   });
 
-  test("encrypted Vault exports require a recent admin session and include every page", async () => {
+  test("Vault exports require a recent owner session and include every page", async () => {
     const path = "/v1/vault/export";
     const csv = { format: "csv", confirmPlaintext: true };
     const run = (body: object, token = "alex") => request(path, token, "POST", body, {});
     expect((await run(csv, "mcp-alex,vault:save")).status).toBe(401);
     expect((await request(path, "member", "POST", csv)).status).toBe(403);
-    const stale = await run(csv, "no-org");
+    const stale = await run(csv, "second-session");
     expect(stale.status).toBe(403);
     expect((await stale.json()).clerk_error.reason).toBe("reverification-error");
     expect((await run({ format: "csv" })).status).toBe(400);
     expect((await run({ ...csv, format: "html" })).status).toBe(400);
-    expect((await run({ ...csv, workspaceId: owner })).status).toBe(400);
+    expect((await run({ ...csv, workspaceId: suffix })).status).toBe(400);
     expect((await run(csv)).status).toBe(204);
     const [workspace] = await db.select().from(workspaces)
       .where(eq(workspaces.clerkUserId, "alex-" + suffix));
     const identityId = crypto.randomUUID();
     const email = "agent+" + identityId + "@inbox.eachid.dev";
     await db.insert(identities).values({ id: identityId, workspaceId: workspace.id, email, agent: "QA", name: "QA" });
-    const vault = await unlock("alex");
     const password = '+ö,"test"\r\n秘密 ';
     const save = async (service: string, username = email) =>
-      request("/v1/vault", "alex", "POST", await sealedLogin(vault, {
-        identityId, service, username, password,
-      }), {});
+      request("/v1/vault", "alex", "POST", { identityId, service, username, password }, {});
     expect((await save("https://www.example.org/account")).status).toBe(201);
     expect((await save("Example App", "name,with,commas")).status).toBe(201);
     const entries = await Promise.all(Array.from({ length: 103 }, async (_, i) => {
       const id = crypto.randomUUID();
       const label = "Standalone " + i;
-      const sealed = await sealCredential(vault,
-        { id, label, identityId: null, revision: 1 }, { value: "fixture-" + i });
-      return {
-        id, workspaceId: workspace.id, label,
-        vaultKeyId: sealed.keyId, dataIv: sealed.iv, ciphertext: sealed.ciphertext,
-      };
+      const row = { id, workspaceId: workspace.id, label, identityId: null, revision: 1 };
+      return { ...row, ...await protectCredential(credentialKek, row, { value: "fixture-" + i }) };
     }));
     await db.insert(vaultEntries).values(entries);
     for (const format of ["csv", "txt"]) {
@@ -171,21 +147,21 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       expect(file.headers.get("Content-Type")).toContain("application/json");
       expect(file.headers.get("Cache-Control")).toContain("no-store");
       expect(file.headers.get("X-Content-Type-Options")).toBe("nosniff");
-      const rows: EncryptedEntry[] = await file.json();
+      const rows = await file.json();
       expect(rows).toHaveLength(105);
-      expect(JSON.stringify(rows)).not.toMatch(/fixture-|name,with,commas|秘密/);
-      const credentials = await Promise.all(rows.map(row => openCredential(vault, row)));
-      expect(credentials).toContainEqual({ username: email, password });
-      expect(credentials).toContainEqual({ username: "name,with,commas", password });
+      expect(JSON.stringify(rows)).not.toMatch(/ciphertext|wrappedKey/);
+      expect(rows).toContainEqual(expect.objectContaining({ username: email, password }));
+      expect(rows).toContainEqual(expect.objectContaining({ username: "name,with,commas", password }));
       for (let i = 0; i < 103; i++)
-        expect(credentials).toContainEqual({ value: "fixture-" + i });
+        expect(rows).toContainEqual(expect.objectContaining({ value: "fixture-" + i }));
     }
     expect((await run(csv, "other")).status).toBe(204);
-    // A well-formed ciphertext copied between entries fails client authentication.
+    // A well-formed ciphertext copied between entries fails before any plaintext is returned.
     await db.update(vaultEntries).set({ ciphertext: entries[0].ciphertext })
       .where(eq(vaultEntries.id, entries[101].id));
-    const copied: EncryptedEntry[] = await (await run(csv)).json();
-    await expect(Promise.all(copied.map(row => openCredential(vault, row)))).rejects.toThrow();
+    const failed = await run(csv);
+    expect(failed.status).toBe(500);
+    expect(await failed.text()).not.toContain("fixture-");
     await db.delete(vaultEntries).where(eq(vaultEntries.workspaceId, workspace.id));
     await db.delete(identities).where(eq(identities.id, identityId));
   });
@@ -206,10 +182,9 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await request(protectedPath, "lime", "DELETE", undefined, {})).status).toBe(405);
     expect((await request(protectedPath, "lime", "PATCH", { color: "blue" }, {})).status).toBe(200);
     expect((await create("lime", directory[0].email)).status).toBe(409);
-    const vault = await unlock("lime");
-    const missingRouting = await sealedLogin(vault, {
+    const missingRouting = {
       identityId: directory[0].id, service: "example.test", username: "private-login", password: "demo",
-    });
+    };
     expect((await request("/v1/vault", "lime", "POST", missingRouting, {})).status).toBe(422);
     for (const method of ["PATCH", "DELETE"]) {
       const response = await request("/v1/inbox-prefix", "lime", method, { prefix: "changed" }, {});
@@ -254,7 +229,6 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const personal = (path: string, method = "GET", body?: unknown, user = "lime") =>
       request(path, user, method, body, {});
     const recipient = "lime1.forward@eachid.email";
-    expect((await request(settings, "lime")).status).toBe(403);
     expect(await (await personal(settings)).json()).toEqual({ destination: recipient, sources: [] });
     const email = "alice@example.test";
     const services = ["https://www.Store.Example.test/path"];
@@ -382,16 +356,15 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       username: "private-handle-" + number,
       password: "private-secret-" + number,
     });
-    const vault = await unlock("alex");
-    const save = async (input: Parameters<typeof sealedLogin>[1]) => {
-      const response = await personal("vault", await sealedLogin(vault, input));
+    const save = async (input: ReturnType<typeof login> & { accountId?: string }) => {
+      const response = await personal("vault", input);
       expect(response.status).toBe(201);
       return response.json();
     };
     const [first, second] = await Promise.all([1, 2].map(n => save(login(n))));
     expect(first.accountId).toBeTruthy();
     expect(second.accountId).not.toBe(first.accountId);
-    const duplicate = await sealedLogin(vault, { ...login(3), accountLabel: "account 1" });
+    const duplicate = { ...login(3), accountLabel: "account 1" };
     expect((await personal("vault", duplicate)).status).toBe(409);
     expect((await tool(resolver, { service })).needsSelection).toBe(true);
     expect((await tool("get_forwarding_setup", { service })).loginEmail).toBeNull();
@@ -401,10 +374,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       true,
     );
     const path = "vault/" + second.id;
-    const current = await (await personal(path)).json();
-    const update = await encryptedReplacement(vault, current, {
-      revision: second.revision, reason: "change", password: "private-secret-new",
-    });
+    const update = { revision: second.revision, reason: "change", password: "private-secret-new" };
     expect((await request("/v1/" + path + "/password", "alex", "PATCH", update, {})).ok).toBe(true);
     const reveal = await (
       await personal("vault/reveal", {
@@ -412,8 +382,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
         confirmPlaintext: true,
       })
     ).json();
-    expect(JSON.stringify(reveal)).not.toMatch(/private-handle|private-secret/);
-    expect(await Promise.all(reveal.items.map((row: EncryptedEntry) => openCredential(vault, row)))).toEqual([
+    expect(reveal.items).toMatchObject([
       { username: login(1).username, password: login(1).password },
       { username: login(2).username, password: "private-secret-new" },
     ]);
@@ -446,7 +415,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await tool("get_forwarding_setup", { service })).loginEmail).toBeNull();
     const distinct = { ...login(4), loginEmail: secondEmail, username: login(1).username };
     const fourth = await save(distinct);
-    expect((await personal("vault", await sealedLogin(vault, distinct))).status).toBe(409);
+    expect((await personal("vault", distinct)).status).toBe(409);
     expect(await tool(resolver, { service, loginEmail: secondEmail })).toMatchObject({
       identityId,
       deliveryEmail: destination,
@@ -565,8 +534,6 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const router = new Hono<AppEnv>();
     router.use("*", async (c, next) => {
       c.set("workspaceId", row.workspaceId);
-      c.set("isPersonal", true);
-      c.set("isAdmin", true);
       await next();
     });
     router.route("/", domainRoutes(db, dns, undefined, vaultKey));
@@ -581,14 +548,13 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await start(intent)).status).toBe(409);
   });
 
-  test("a workspace admin can remove an unused domain, including a pending claim", async () => {
+  test("a workspace owner can remove an unused domain, including a pending claim", async () => {
     const name = "remove." + hostname;
     const add = async () => (await request("/v1/domains", "owner", "POST", { name })).json();
     const first = await add();
     const url = "/v1/domains/" + first.id;
-    expect((await request(url, "member", "DELETE")).status).toBe(403);
+    expect((await request(url, "member", "DELETE")).status).toBe(404);
     expect((await request(url, "other", "DELETE")).status).toBe(404);
-    expect((await request(url, "owner", "DELETE", undefined, {})).status).toBe(404);
     expect((await request("/v1/domains/oops", "owner", "DELETE")).status).toBe(400);
     expect((await request(url, "owner", "DELETE")).status).toBe(204);
     expect((await request(url, "owner", "DELETE")).status).toBe(404);
@@ -674,14 +640,14 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect((await db.select().from(identities).where(eq(identities.id, mailbox.id)))[0]).toEqual(mailbox);
   });
 
-  test("verified-domain inboxes stay isolated across users and active organizations", async () => {
+  test("verified-domain inboxes stay isolated across users and follow the same user across sessions", async () => {
     const key = crypto.randomUUID();
     const create = (token: string, name: string, requestKey: string = key) =>
       request("/v1/agents", token, "POST", { name, email: "project@" + hostname }, { "Idempotency-Key": requestKey });
     const personal = (path: string, token: string, method = "GET", body?: unknown) =>
       request(path, token, method, body, {});
-    const orgCreate = await request("/v1/agents", "owner", "POST", { name: "Team" });
-    expect(orgCreate.status).toBe(403);
+    const legacySelector = await request("/v1/agents", "owner", "POST", { name: "Team" }, { "X-EachID-Workspace": "organization" });
+    expect(legacySelector.status).toBe(403);
     expect((await create("owner", "Test", "invalid")).status).toBe(400);
     expect((await personal("/v1/agents", "owner", "POST", {name:"Project"})).status).toBe(400);
     expect((await personal("/v1/agents", "owner", "POST", {name:"Project",email:"a@inbox.eachid.dev"})).status).toBe(422);
@@ -690,7 +656,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     await db.update(domains).set({verifiedAt: new Date()}).where(eq(domains.id, claim.id));
     expect((await create("owner", "Project")).status).toBe(422);
     await db.update(domains).set({routingVerifiedAt: new Date()}).where(eq(domains.id, claim.id));
-    const responses = await Promise.all([create("owner", "Project"), create("no-org", "Project")]);
+    const responses = await Promise.all([create("owner", "Project"), create("second-session", "Project")]);
     expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
     const [agent, duplicate] = await Promise.all(responses.map((r) => r.json()));
     const addresses = await (await personal("/v1/domains", "owner")).json();
@@ -707,8 +673,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(memberAgent.status).toBe(422);
     expect((await request("/v1/agents", "owner", "POST", {name:"Project", email:"new@" + hostname}, {"Idempotency-Key":key})).status).toBe(409);
     expect((await create("owner","Project",crypto.randomUUID())).status).toBe(409);
-    expect(await (await personal("/v1/identities", "no-org")).json()).toEqual([identity]);
-    expect((await (await request("/v1/identities", "owner")).json()).some((row: { id: string }) => row.id === agent.id)).toBe(false);
+    expect(await (await personal("/v1/identities", "second-session")).json()).toEqual([identity]);
+    expect((await (await request("/v1/identities", "owner")).json()).some((row: { id: string }) => row.id === agent.id)).toBe(true);
     expect((await personal("/v1/domains", "member", "POST", { name: "INBOX.EachID.dev." })).status).toBe(422);
     expect((await personal("/v1/identities", "member", "POST", { name: "Mine", agent: "Mine", email: agent.email })).status).toBe(422);
     expect((await personal("/v1/identities/" + agent.id, "member", "DELETE")).status).toBe(405);
@@ -741,9 +707,9 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(await filter("")).toEqual(both);
     expect((await personal("/v1/identities/" + second.id, "owner", "DELETE")).status).toBe(405);
     const detail = "/v1/messages/" + received.id;
-    expect((await (await personal(detail, "no-org")).json()).text).toBe(mail.text);
+    expect((await (await personal(detail, "second-session")).json()).text).toBe(mail.text);
     expect((await personal(detail, "member")).status).toBe(404);
-    expect((await request(detail, "owner")).status).toBe(404);
+    expect((await request(detail, "owner")).status).toBe(200);
     expect(await (await personal(messagesPath, "member")).json()).toEqual([]);
     expect((await personal("/v1/identities/" + agent.id, "owner", "PATCH", { name: "Renamed" })).status).toBe(200);
     expect(await (await create("owner", "Project")).json()).toMatchObject({id:agent.id,name:"Renamed",email:agent.email});
@@ -765,7 +731,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const tool = async (token:string,name:string,args:object={})=>app.request("/mcp",{
       method:"POST",
       headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream",
-        Authorization:"Bearer "+token,"X-EachID-Workspace":"organization"},
+        Authorization:"Bearer "+token},
       body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}}),
     });
     const noVault="mcp-owner,inboxes:read,inboxes:write,mail:read,domains:write";
@@ -812,10 +778,10 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       expect(JSON.stringify(result)).not.toContain(login.password);
     }
     expect(await data("check_account_mailboxes", { service: login.service }, consent)).toEqual({ linkedMailboxIds: [] });
-    const vault = await unlock("owner");
-    const body = await sealedLogin(vault, { ...login, username: agent.email });
+    const body = { ...login, username: agent.email };
     const saved = await (await request("/v1/vault", "owner", "POST", body, {})).json();
-    expect(saved).toMatchObject({ id: body.id, identityId: agent.id, label: "example.com" });
+    expect(saved.id).toBeString();
+    expect(saved).toMatchObject({ identityId: agent.id, label: "example.com" });
     expect(await data("check_account_mailboxes",{service:"Example.com"},consent)).toEqual({linkedMailboxIds:[agent.id]});
     expect(await data("check_account_mailboxes",{service:"example.com"},"mcp-other,vault:save")).toEqual({linkedMailboxIds:[]});
     const savedPath="/v1/vault/"+saved.id;
@@ -827,8 +793,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       expect((await (await tool(full,toolName,{id})).json()).error.code).toBe(-32602);
       expect((await request(path,full,"DELETE",undefined,{})).status).toBe(401);
     }
-    const encrypted = await (await request(savedPath,"owner","GET",undefined,{})).json();
-    expect(await openCredential(vault, encrypted)).toEqual({ username: agent.email, password: login.password });
+    const detail = await (await request(savedPath,"owner","GET",undefined,{})).json();
+    expect(detail).toMatchObject({ username: agent.email, password: login.password });
     expect((await request("/v1/identities/"+agent.id,"owner","DELETE",undefined,{})).status).toBe(405);
     expect((await request(savedPath,"owner","DELETE",undefined,{})).status).toBe(204);
     const verificationLink="https://signup.example.test/verify?token=testing";
@@ -912,6 +878,8 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(
       (await app.request("/workspace?token=ignore")).headers.get("Location"),
     ).toBe("https://eachid.example/workspace");
+    const hostname = suffix + ".mail.example.test";
+    const address = "inbox@" + hostname;
     const newIdentity = { name: "Testing", email: address, agent: "Test", color: "orange" };
     const registered = await request("/v1/domains", "owner", "POST", {
       name: hostname,
@@ -920,7 +888,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const { id: domainId } = await registered.json();
     expect((await request(`/v1/domains/${domainId}/setup`, "other")).status).toBe(404);
     expect((await request(`/v1/domains/${domainId}/connect`, "other", "POST")).status).toBe(404);
-    expect((await request(`/v1/domains/${domainId}/connect`, "member", "POST")).status).toBe(403);
+    expect((await request(`/v1/domains/${domainId}/connect`, "member", "POST")).status).toBe(404);
     expect((await request(`/v1/domains/${domainId}/connect`, "owner", "POST")).status).toBe(503);
     expect(
       (await request("/v1/identities", "owner", "POST", newIdentity)).status,
@@ -948,7 +916,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(identity.color).toBe("orange");
     expect(identity.forwardingAddress).toBeUndefined();
     expect(route.routeKey).toMatch(/^[a-f0-9]{16}$/);
-    expect(await (await request("/v1/identities", "other")).json()).toEqual([]);
+    expect(await (await request("/v1/identities", "other")).json()).not.toContainEqual(expect.objectContaining({id: identity.id}));
     expect(
       (await request("/v1/identities/" + identity.id, "other", "DELETE"))
         .status,
@@ -975,23 +943,23 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       request("/internal/email", ingestSecret, "POST", mail),
     ]);
     expect(deliveries.map((r) => r.status).sort()).toEqual([200, 201]);
-    const list = await (await request("/v1/messages", "member")).json();
+    const list = await (await request("/v1/messages?inbox=" + identity.id, "second-session")).json();
     const inboxPath = "/v1/messages?inbox=" + identity.id;
-    expect(await (await request(inboxPath, "member")).json()).toEqual(list);
+    expect(await (await request(inboxPath, "second-session")).json()).toEqual(list);
     expect(await (await request(inboxPath, "other")).json()).toEqual([]);
     expect(
       await (
-        await request("/v1/messages?inbox=" + crypto.randomUUID(), "member")
+        await request("/v1/messages?inbox=" + crypto.randomUUID(), "second-session")
       ).json(),
     ).toEqual([]);
-    expect((await request("/v1/messages?inbox=invalid", "member")).status).toBe(
+    expect((await request("/v1/messages?inbox=invalid", "second-session")).status).toBe(
       400,
     );
     expect(list).toHaveLength(1);
     expect(list[0].text).toBeUndefined();
     const messageId = list[0].id;
     expect(
-      (await (await request("/v1/messages/" + messageId, "member")).json())
+      (await (await request("/v1/messages/" + messageId, "second-session")).json())
         .text,
     ).toBe(mail.text);
     expect((await request("/v1/messages/" + messageId, "other")).status).toBe(
@@ -1027,7 +995,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(hits[0]).toMatchObject({sender: rich.fromAddress, senderName: rich.senderName});
     expect(hits[0].html).toBeUndefined();
     const mailPath = "/v1/messages/" + hits[0].id;
-    const plain = await (await request(mailPath, "member")).json();
+    const plain = await (await request(mailPath, "second-session")).json();
     expect(plain.text).toBe(rich.text);
     expect(plain.html).toBeUndefined();
     const formatted = await (await request(mailPath + "?format=html", "owner")).json();
@@ -1037,7 +1005,6 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(JSON.stringify(encryptedMail)).not.toContain("Private alternative");
     expect((await request(mailPath + "?format=html", "other")).status).toBe(404);
     expect((await request(mailPath, "other", "DELETE")).status).toBe(404);
-    expect((await request(mailPath, "member", "DELETE")).status).toBe(403);
     expect((await request(mailPath, "owner", "DELETE")).status).toBe(204);
     expect((await request(mailPath, "owner")).status).toBe(404);
     expect(await (await request(inboxPath, "owner")).json()).toEqual(forwardedList);
@@ -1055,17 +1022,11 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
 
     const value = "test-only secret";
     const login = {identityId:identity.id,service:"Example",username:"test-only username",password:value};
-    const vault = await unlock("owner", true);
-    const foreign = await unlock("other", true);
-    const sealed = await sealedLogin(vault, login);
-    const create = async (service: string) => request("/v1/vault", "owner", "POST",
-      { ...await sealedLogin(vault, { ...login, service }), service });
-    expect((await request("/v1/vault", "owner", "POST", login)).status).toBe(400);
-    expect((await request("/v1/vault", "owner", "POST",
-      { ...sealed, service: "https://name:password@example.com" })).status).toBe(400);
-    expect((await request("/v1/vault", "other", "POST", await sealedLogin(foreign, login))).status).toBe(404);
-    expect((await request("/v1/vault", "member", "POST", sealed)).status).toBe(403);
-    expect((await request("/v1/vault", "owner", "POST", { ...sealed, loginEmail: "admin@example.test" })).status).toBe(422);
+    const create = (service: string) => request("/v1/vault", "owner", "POST", { ...login, service });
+    expect((await request("/v1/vault", "owner", "POST", { ...login, sealed: {} })).status).toBe(400);
+    expect((await create("https://name:password@example.com")).status).toBe(400);
+    expect((await request("/v1/vault", "other", "POST", login)).status).toBe(404);
+    expect((await request("/v1/vault", "owner", "POST", { ...login, loginEmail: "admin@example.test" })).status).toBe(422);
     const pair=await Promise.all([create("Example"),create(" example ")]);
     expect(pair.map(r=>r.status).sort()).toEqual([201,409]);
     const saved=pair.find(r=>r.status===201)!;
@@ -1075,7 +1036,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(metadata.password).toBeUndefined();
     expect(metadata.username).toBeUndefined();
     const reuseService = await request("/v1/vault", "owner", "POST",
-      await sealedLogin(vault, { ...login, identityId: secondMailbox.id }));
+      { ...login, identityId: secondMailbox.id });
     expect(reuseService.status).toBe(201);
     const accounts = await (await request("/v1/vault?service=EXAMPLE","owner")).json();
     expect(accounts.map((a:{identityId:string})=>a.identityId).sort())
@@ -1097,19 +1058,15 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     expect(JSON.stringify(cipher)).not.toContain(value);
     expect(JSON.stringify(cipher)).not.toContain(login.username);
     const path = "/v1/vault/" + metadata.id;
-    expect((await request("/v1/vault", "member")).status).toBe(403);
-    expect((await request(path, "member")).status).toBe(403);
     expect((await request(path, "other")).status).toBe(404);
-    const details=await (await request(path,"owner")).json();
-    expect(details.password).toBeUndefined();
-    expect(details.username).toBeUndefined();
-    expect(details.sealed).toMatchObject({ version: 2, keyId: vault.keyId, ciphertext: cipher.ciphertext });
-    expect(cipher).not.toHaveProperty("wrappedKey");
-    expect(cipher).not.toHaveProperty("wrapIv");
-    expect(details.sealed).not.toHaveProperty("wrappedKey");
-    expect(details.sealed).not.toHaveProperty("wrapIv");
-    expect(await openCredential(vault, details)).toEqual({ username: login.username, password: value });
-    await expect(openCredential(foreign, details)).rejects.toThrow();
+    const detail = await request(path, "second-session");
+    expect(detail.headers.get("Cache-Control")).toContain("no-store");
+    const details = await detail.json();
+    expect(details).toMatchObject({ username: login.username, password: value });
+    expect(details).not.toHaveProperty("wrappedKey");
+    expect(details).not.toHaveProperty("ciphertext");
+    await expect(revealCredential(vaultKey, cipher)).rejects.toThrow();
+    await expect(revealCredential(credentialKek, { ...cipher, revision: 2 })).rejects.toThrow();
     expect((await request(path, "owner", "DELETE")).status).toBe(204);
     expect((await request(path, "owner")).status).toBe(404);
   });
@@ -1127,21 +1084,21 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       expect(response.headers.get("Cache-Control")).toContain("no-store");
       expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
       const result = await response.json();
-      expect(JSON.stringify(result)).not.toMatch(/fixture-|wrappedKey/);
-      const items = await Promise.all(result.items.map(async (row: EncryptedEntry & {
-        email: string; service: string; accountId: string;
+      expect(JSON.stringify(result)).not.toMatch(/ciphertext|wrappedKey/);
+      const items = result.items.map((row: {
+        id: string; identityId: string; email: string; service: string; accountId: string;
+        username: string; password: string;
       }) => {
-        expect(row.sealed).toMatchObject({ version: 2, keyId: local.keyId });
-        const { id, accountId, identityId, service, email } = row;
-        return { id, accountId, identityId, service, email, ...await openCredential(local, row) };
-      }));
+        const { id, accountId, identityId, service, email, username, password } = row;
+        return { id, accountId, identityId, service, email, username, password };
+      });
       return { items, nextCursor: result.nextCursor };
     };
     const list = (query: string) =>
       request(base + "?" + query, "owner", "GET", undefined, {});
     expect((await post(filter, "mcp-owner,vault:save")).status).toBe(401);
     expect((await request(path, "member", "POST", filter)).status).toBe(403);
-    const stale = await post(filter, "no-org");
+    const stale = await post(filter, "second-session");
     expect(stale.status).toBe(403);
     expect((await stale.json()).clerk_error.reason).toBe(
       "reverification-error",
@@ -1158,7 +1115,7 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
       { ...filter, confirmPlaintext: false },
       { confirmPlaintext: true },
       { ...filter, size: 101 },
-      { ...filter, workspaceId: other },
+      { ...filter, workspaceId: suffix },
       { ...filter, inbox: "bad" },
       { ...filter, credentialIds: [] },
       {
@@ -1195,15 +1152,13 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     };
     const pool = await createPool("owner", 10);
     const [foreign] = await createPool("other", 1);
-    const local = await unlock("owner");
-    const remote = await unlock("other");
     const save = async (identityId: string, site: string, who = "owner") => {
-      const body = await sealedLogin(who === "owner" ? local : remote, {
+      const body = {
         identityId,
         service: site,
         username: "fixture-user-" + identityId,
         password: "fixture-password-" + identityId,
-      });
+      };
       const res = await request(base, who, "POST", body, {});
       expect(res.status).toBe(201);
       const row = await res.json();
@@ -1215,6 +1170,10 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     const extra = await save(pool[0].id, "other.example.test");
     const outside = await save(foreign.id, service, "other");
     const ids = saved.map((r) => r.id);
+    expect((await post({ ...filter, credentialIds: [ids[0]] }, "second-session")).status).toBe(200);
+    expect((await post({ ...filter, accountIds: [saved[0].accountId] }, "second-session")).status).toBe(200);
+    expect((await post({ ...filter, credentialIds: ids }, "second-session")).status).toBe(403);
+    expect((await post({ ...filter, size: 1 }, "second-session")).status).toBe(403);
     const page = await (
       await list("page=1&service=https://www.QA.example.test/login")
     ).json();
@@ -1312,13 +1271,10 @@ describe.skipIf(!testUrl)("Postgres workspace API", () => {
     await db.update(vaultEntries)
       .set({ ciphertext: otherEntry.ciphertext })
       .where(eq(vaultEntries.id, ids[1]));
-    // The server can only transport ciphertext. The client must reject the whole batch.
+    // Never return partial plaintext when an entry fails authentication.
     const failed = await post(filter);
-    expect(failed.status).toBe(200);
-    const batch = await failed.json();
-    expect(JSON.stringify(batch)).not.toContain("fixture-");
-    await expect(Promise.all(batch.items.map((row: EncryptedEntry) =>
-      openCredential(local, row)))).rejects.toThrow();
+    expect(failed.status).toBe(500);
+    expect(await failed.text()).not.toContain("fixture-");
     const all = [...pool, foreign].map((r) => r.id);
     await db.delete(vaultEntries).where(inArray(vaultEntries.identityId, all));
     await db.delete(identities).where(inArray(identities.id, all));

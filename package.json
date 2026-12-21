@@ -16,7 +16,6 @@
     "@types/react-dom": "latest",
     "turbo": "latest",
     "typescript": "latest",
-    "vitest": "^5.1.2",
     "cf": "1.0.0"
   },
   "engines": {

@@ -25,8 +25,8 @@ class _Unset:
 
 _UNSET = _Unset()
 _VAULT_CLIENT_REQUIRED = (
-    "Vault credentials require end-to-end encryption. Use the EachID dashboard "
-    "or the updated TypeScript SDK with your local Vault key."
+    "Python supports Vault metadata only. Use the EachID dashboard "
+    "or the TypeScript SDK to manage credentials."
 )
 
 
@@ -247,7 +247,7 @@ class EachID:
     def list_vault(self, *, service: str | None = None, inbox: str | None = None,
                    account_id: str | None = None, credential_id: str | None = None, page: int = 1,
                    size: int = 25, q: str | None = None, standalone: bool = False) -> Record:
-        """List Vault metadata. Keep credentials and Vault key material out of filters."""
+        """List Vault metadata. Keep credentials and API tokens out of filters."""
         return self._request("vault", service=service, page=page, size=size, q=q,
                              inbox=inbox, accountId=account_id, id=credential_id,
                              standalone=1 if standalone else None)
@@ -258,7 +258,7 @@ class EachID:
                      username: str | None = None, status: InventoryStatus | None = None,
                      login_email: str | None = None, account_label: str | None = None,
                      account_id: str | None = None) -> NoReturn:
-        """Retired. Save credentials in the dashboard or encrypted TypeScript SDK."""
+        """Retired. Save credentials in the dashboard or TypeScript SDK."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def reveal_accounts(
@@ -267,16 +267,16 @@ class EachID:
         account_ids: Sequence[str] | None = None, size: int | None = None,
         after: str | None = None,
     ) -> NoReturn:
-        """Retired. Decrypt credentials in the dashboard or encrypted TypeScript SDK."""
+        """Retired. Decrypt credentials in the dashboard or TypeScript SDK."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def reveal_account(self, entry_id: str) -> NoReturn:
-        """Retired. Decrypt a login in the dashboard or encrypted TypeScript SDK."""
+        """Retired. Decrypt a login in the dashboard or TypeScript SDK."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def update_password(self, entry_id: str, *, revision: int, password: str,
                         reason: Literal["change", "recovery"]) -> NoReturn:
-        """Retired. Update a login in the dashboard or encrypted TypeScript SDK."""
+        """Retired. Update a login in the dashboard or TypeScript SDK."""
         raise NotImplementedError(_VAULT_CLIENT_REQUIRED)
 
     def password_change(self, request_id: str) -> NoReturn:
@@ -346,7 +346,7 @@ class EachID:
         """Request a browser task. Cloud supports the benchmark only."""
         if mode == "cloud" and task != "benchmark":
             raise NotImplementedError(
-                "Cloud cannot use end-to-end encrypted credentials. Sign up or sign in locally."
+                "Cloud tasks cannot use saved credentials. Sign up or sign in locally."
             )
         return self._request("browser", "POST", _fields(
             task=task, mode=mode, identityId=_uuid(identity_id), website=website,

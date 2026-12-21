@@ -45,10 +45,7 @@ export async function preferences(
     if (settings) {
       await tx
         .update(workspaces)
-        .set({
-          defaultDomain: null,
-          automaticInbox: settings.automatic,
-        })
+        .set({ automaticInbox: settings.automatic })
         .where(eq(workspaces.id, id));
     }
     return {
@@ -250,6 +247,10 @@ export async function allocate(
           !/^[a-z0-9_-]+(?:[.][a-z0-9_-]+)*$/.test(local)
         ) {
           results.push({ error: "Invalid mailbox name or prefix" });
+          break;
+        }
+        if (host === sharedDomain && local === "forward") {
+          results.push({ error: "Address already in use" });
           break;
         }
         if (taken.has(start + local + "@" + host)) continue;

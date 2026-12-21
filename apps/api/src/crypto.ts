@@ -7,7 +7,7 @@ const decode = (value: string) => new Uint8Array(Buffer.from(value, "base64"));
 export async function importVaultKey(base64: string) {
   const raw = decode(base64);
   if (raw.length !== 32 || encode(raw) !== base64) {
-    throw new Error("VAULT_KEK_BASE64 must be a base64-encoded 32-byte key");
+    throw new Error("The configured wrapping key must be 32 bytes encoded in base64");
   }
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, [
     "wrapKey",
@@ -15,7 +15,7 @@ export async function importVaultKey(base64: string) {
   ]);
 }
 
-type RecordKind = "message" | "registrant" | "web-bot-auth" | "webhook" | "dns-approval";
+type RecordKind = `credential:${string}` | "message" | "registrant" | "web-bot-auth" | "webhook" | "dns-approval";
 function parameters(
   iv: Uint8Array<ArrayBuffer>,
   workspaceId: string,

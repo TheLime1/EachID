@@ -1,8 +1,8 @@
+import { baseURL as origin } from "../fixtures/origin";
 import { readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 
-const origin = "http://127.0.0.1:3000";
 let bundle: Buffer;
 test.beforeAll(() => {
   bundle = execFileSync("bun", ["tests/fixtures/workspace-bundle.ts"], {

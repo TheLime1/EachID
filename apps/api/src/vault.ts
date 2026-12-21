@@ -17,16 +17,14 @@ import {
   mailboxFilter,
 } from "./directory";
 import { idParam, readJson } from "./request";
-import { identities, inventory, vaultEntries, workspaces } from "./schema";
+import { identities, inventory, vaultEntries } from "./schema";
 import type { AppEnv, Database } from "./types";
 import {
-  config,
-  encryptedEntry,
-  envelope,
   exportVault,
-  keyId,
-  requireKey,
-  sealed,
+  username,
+  password,
+  protectCredential,
+  revealCredential,
 } from "./vault-export";
 
 type Env = AppEnv & {
@@ -34,7 +32,7 @@ type Env = AppEnv & {
     session?: { recentlyVerified?: boolean };
     mcp?: boolean;
     vaultReveal?: boolean;
-    vaultSave?: boolean;
+    localBot?: boolean;
   };
 };
 const mailboxLink = and(
@@ -99,41 +97,18 @@ const vaultMetadata = {
   createdAt: vaultEntries.createdAt,
 };
 
-export function vaultRoutes(db: Database) {
+export function vaultRoutes(db: Database, credentialKek: CryptoKey) {
   const api = new Hono<Env>();
   api.use("*", async (c, next) => {
-    if (!c.get("isAdmin") && c.env.vaultReveal === undefined)
-      return c.json({ error: "Workspace administrator required" }, 403);
+    // Hosted tools can look up linked mailboxes but never read credentials.
+    const metadata = c.req.method === "GET" && c.req.path === "/v1/vault";
+    if (
+      (c.env.mcp && !metadata) ||
+      (!c.env.session && c.env.vaultReveal === undefined)
+    )
+      return c.json({ error: "Signed-in user required" }, 403);
     c.header("Cache-Control", "private, no-store");
     await next();
-  });
-
-  api.get("/config", async (c) =>
-    c.json({
-      ...(await config(db, c.get("workspaceId"))),
-      permissions: c.env.vaultReveal === undefined ? undefined : {
-        reveal: c.env.vaultReveal, save: c.env.vaultSave,
-      },
-    }),
-  );
-
-  // A verified administrator can establish the fingerprint only once. No
-  // endpoint accepts the local secret or resets an existing fingerprint.
-  api.post("/unlock", async (c) => {
-    if (c.env.mcp || !c.get("isAdmin") || !c.env.session)
-      return c.json({ error: "Administrator session required" }, 403);
-    if (!c.env.session.recentlyVerified)
-      return c.json(reverificationError("strict"), 403);
-    const input = await readJson(c.req.raw, z.strictObject({ keyId }));
-    const workspaceId = c.get("workspaceId");
-    await db
-      .update(workspaces)
-      .set({ vaultKeyId: input.keyId })
-      .where(
-        and(eq(workspaces.id, workspaceId), isNull(workspaces.vaultKeyId)),
-      );
-    await requireKey(db, workspaceId, input.keyId);
-    return c.json({ workspaceId, keyId: input.keyId });
   });
 
   api.get("/", async (c) => {
@@ -142,6 +117,8 @@ export function vaultRoutes(db: Database) {
     if (!parsed.success || Object.values(raw).some((v) => v.length !== 1))
       return c.json({ error: "Invalid Vault filters" }, 400);
     const { page, size, standalone, id, accountId, q } = parsed.data;
+    if (c.env.localBot && (!parsed.data.service || standalone))
+      return c.json({ error: "Specify a single login service" }, 403);
     const where = and(
       selection(c.get("workspaceId"), parsed.data),
       standalone ? isNull(vaultEntries.identityId) : undefined,
@@ -187,13 +164,22 @@ export function vaultRoutes(db: Database) {
   });
 
   api.post("/reveal", async (c) => {
-    if (c.env.mcp)
-      return c.json({ error: "Workspace administrator session required" }, 403);
     const filters = await readJson(c.req.raw, reveal);
-    if (!c.env.vaultReveal && !c.env.session?.recentlyVerified)
-      return c.json(reverificationError("strict"), 403);
+    if (
+      c.env.localBot &&
+      (!filters.service || filters.credentialIds?.length !== 1)
+    )
+      return c.json({ error: "Choose one login for this service" }, 403);
     const { credentialIds, accountIds, after, size = maxBatch } = filters;
     const requested = credentialIds ?? accountIds;
+    // A single explicit ID has the same access as GET /:id. A filtered
+    // search still requires fresh verification, even with a page size of 1.
+    if (
+      requested?.length !== 1 &&
+      !c.env.vaultReveal &&
+      !c.env.session?.recentlyVerified
+    )
+      return c.json(reverificationError("strict"), 403);
     // Both joins include the workspace. Standalone secrets and passwordless accounts never match.
     const rows = await db
       .select({
@@ -225,12 +211,14 @@ export function vaultRoutes(db: Database) {
       rows.sort((a, b) => rank(a) - rank(b));
     }
     const batch = rows.slice(0, size);
-    const items = batch.map(({ entry, accountId, email }) => ({
-      ...encryptedEntry(entry),
-      accountId,
-      email,
-      service: entry.label,
-    }));
+    const items = await Promise.all(
+      batch.map(async ({ entry, accountId, email }) => ({
+        ...(await revealCredential(credentialKek, entry)),
+        accountId,
+        email,
+        service: entry.label,
+      })),
+    );
     c.set("activityIds", [...new Set(batch.map((item) => item.identityId))]);
     return c.json({
       items,
@@ -239,20 +227,21 @@ export function vaultRoutes(db: Database) {
   });
 
   api.post("/", async (c) => {
-    if (c.env.mcp) return c.json({ error: "Encrypted client required" }, 403);
     const data = await readJson(
       c.req.raw,
       accountInput.extend({
-        id: uuid,
-        sealed,
+        username: username.optional(),
+        password,
         status: inventoryStatus.optional(),
       }),
     );
     const service = accountService(data.service);
     if (!service)
       return c.json({ error: "Invalid service name or website" }, 400);
-    const id = data.id;
-    await requireKey(db, c.get("workspaceId"), data.sealed.keyId);
+    const id = crypto.randomUUID();
+    const loginName = data.username ?? data.loginEmail;
+    if (!loginName)
+      return c.json({ error: "Provide a username or login email" }, 400);
     const workspaceId = c.get("workspaceId");
     const record = await db.transaction(async (tx) => {
       const [mailbox] = await tx
@@ -274,7 +263,6 @@ export function vaultRoutes(db: Database) {
         throw new HTTPException(422, {
           message: "Original email and account label require Forward",
         });
-      // Matching encrypted usernames on the server would require disclosure.
       // Use explicit registration IDs and distinct, public Forward labels.
       let slot = "";
       let loginEmail = data.loginEmail;
@@ -338,7 +326,17 @@ export function vaultRoutes(db: Database) {
           identityId: mailbox.id,
           serviceKey: service.key,
           slot,
-          ...envelope(data.sealed),
+          ...(await protectCredential(
+            credentialKek,
+            {
+              id,
+              workspaceId,
+              label: service.label,
+              identityId: mailbox.id,
+              revision: 1,
+            },
+            { username: loginName, password: data.password },
+          )),
         })
         .onConflictDoNothing({
           target: [
@@ -385,8 +383,6 @@ export function vaultRoutes(db: Database) {
     return c.json(record, 201);
   });
   api.post("/export", async (c) => {
-    if (c.env.mcp)
-      return c.json({ error: "Workspace administrator session required" }, 403);
     await readJson(
       c.req.raw,
       z.strictObject({
@@ -396,12 +392,10 @@ export function vaultRoutes(db: Database) {
     );
     if (!c.env.session?.recentlyVerified)
       return c.json(reverificationError("strict"), 403);
-    const rows = await exportVault(db, c.get("workspaceId"));
+    const rows = await exportVault(db, c.get("workspaceId"), credentialKek);
     return rows.length ? c.json(rows) : c.body(null, 204);
   });
   api.get("/:id", async (c) => {
-    if (c.env.mcp)
-      return c.json({ error: "Workspace administrator session required" }, 403);
     const [row] = await db
       .select()
       .from(vaultEntries)
@@ -413,13 +407,11 @@ export function vaultRoutes(db: Database) {
       );
     if (!row) return c.json({ error: "Entry not found" }, 404);
     if (row.identityId) c.set("activityIds", [row.identityId]);
-    return c.json(encryptedEntry(row));
+    return c.json(await revealCredential(credentialKek, row));
   });
   api.delete("/:id", async (c) => {
-    if (c.env.mcp || !c.get("isAdmin"))
-      return c.json({ error: "Workspace administrator session required" }, 403);
-    if (!c.env.session?.recentlyVerified)
-      return c.json(reverificationError("strict"), 403);
+    if (!c.env.session)
+      return c.json({ error: "Signed-in user required" }, 403);
     const [row] = await db
       .delete(vaultEntries)
       .where(

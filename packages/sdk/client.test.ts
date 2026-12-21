@@ -61,6 +61,8 @@ test("mailbox reuse, message waits and read receipts, standalone Vault and month
   });
   try {
     const api = new EachID("fixture", server.url.origin);
+    await api.forwarding();
+    await api.enableForwarding();
     await api.setInboxPreferences({ automatic: true });
     const input = { service: "demo.test", idempotencyKey, reuse: false };
     await api.provisionInboxes(input);
@@ -70,11 +72,10 @@ test("mailbox reuse, message waits and read receipts, standalone Vault and month
     await api.markAllAsRead();
     await api.listVault({ standalone: true });
     await api.listVault({ inbox, service:"qa.test" });
-    await expect(api.revealAccounts({ accountIds:[idempotencyKey], confirmPlaintext:true })).rejects.toThrow("Unlock Vault");
-    const login = { service: "demo.test", identityId: inbox, password: "fixture", status: "pending" } as const;
-    await expect(api.saveAccount(login)).rejects.toThrow("Unlock Vault");
     await api.cloudUsage("2026-12");
     expect(calls).toEqual([
+      ["GET", "/v1/forwarding", null],
+      ["POST", "/v1/forwarding/enable", {}],
       ["PATCH", "/v1/inboxes/preferences", { automatic: true }],
       ["POST", "/v1/inboxes/provision", input],
       ["POST", "/v1/messages/wait", { inbox, ...wait }],

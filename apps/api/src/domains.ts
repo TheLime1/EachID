@@ -321,7 +321,6 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
   });
 
   app.delete("/:id", async (c) => {
-    if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
     const workspace = c.get("workspaceId");
@@ -362,7 +361,6 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
   });
 
   app.post("/", async (c) => {
-    if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
     const body = await readJson(c.req.raw, z.strictObject({ name: z.string().max(1024) }));
     const name = normalizeDomain(body.name);
     if (!name) return c.json({ error: "Provide a valid domain name" }, 400);
@@ -384,7 +382,6 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
   });
 
   app.post("/:id/verify", async (c) => {
-    if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
     const owned = and(eq(domains.workspaceId, c.get("workspaceId")), eq(domains.id, id.data), isNull(domains.disconnectedAt));
@@ -412,14 +409,14 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     const row = await workspaceDomain(c.get("workspaceId"), id.data);
     if (!row) return c.json({ error: "Domain not found" }, 404);
     const setup = await domainSetup(row, Boolean(entri), resolve);
-    const assistedRouting = Boolean(dnsKey && c.get("isPersonal") && c.get("isAdmin") && canAddRecords(setup));
+    const assistedRouting = Boolean(dnsKey && canAddRecords(setup));
     // Older dashboard builds still read the original capability field.
     return c.json({ ...setup, assistedRouting, cloudflare: assistedRouting });
   });
   // Browser approval is only available to the signed-in owner. No MCP delegate
   // receives the PKCE transaction or Cloudflare credentials.
   app.post("/:id/cloudflare/:step", async (c) => {
-    if (!dnsKey || !c.get("isPersonal") || !c.get("isAdmin")) return c.json({ error: "Use your personal workspace" }, 403);
+    if (!dnsKey) return c.json({ error: "DNS setup unavailable" }, 403);
     const id = z.uuid().safeParse(c.req.param("id"));
     const step = c.req.param("step");
     if (!id.success || !["start", "finish"].includes(step)) return c.json({ error: "Invalid DNS request" }, 400);
@@ -447,7 +444,6 @@ export function domainRoutes(db: Database, resolve: Resolver = fetch, entri?: En
     return c.json(result);
   });
   app.post("/:id/connect", async (c) => {
-    if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "Invalid domain ID" }, 400);
     const row = await workspaceDomain(c.get("workspaceId"), id.data);

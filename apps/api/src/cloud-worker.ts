@@ -318,10 +318,8 @@ export function worker(
     const lost = await db
       .select({ job: jobs })
       .from(jobs)
-      .innerJoin(workspaces, eq(jobs.workspaceId, workspaces.id))
       .where(
         and(
-          isNotNull(workspaces.clerkUserId),
           eq(jobs.mode, "cloud"),
           inArray(jobs.status, ["cancelled", "failed"]),
           inArray(jobs.phase, ["signup", "signin"]),

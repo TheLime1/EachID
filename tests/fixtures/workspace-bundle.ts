@@ -1,3 +1,4 @@
+import { baseURL } from "./origin";
 // Build a standalone UI fixture in memory. No auth override enters the Vite build.
 import { resolve } from "node:path";
 const result = await Bun.build({
@@ -7,9 +8,7 @@ const result = await Bun.build({
   minify: true,
   define: {
     "import.meta.env.VITE_CLERK_PUBLISHABLE_KEY": JSON.stringify("fixture"),
-    "import.meta.env.VITE_EACHID_API_URL": JSON.stringify(
-      "http://127.0.0.1:3000",
-    ),
+    "import.meta.env.VITE_EACHID_API_URL": JSON.stringify(baseURL),
     "process.env.NODE_ENV": JSON.stringify("production"),
   },
   plugins: [

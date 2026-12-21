@@ -48,6 +48,7 @@ beforeAll(async () => {
           ? { userId: "user_example", scopes: token === "full" ? expectedScopes : ["inboxes:read"], clientId: "test-client", id: "test-grant" }
           : null,
     },
+    credentialKek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]),
     kek: await crypto.subtle.generateKey(
       { name: "AES-GCM", length: 256 },
       false,
@@ -190,7 +191,7 @@ test("hosted tools neither collect Vault passwords nor dispatch external browser
       body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name, arguments: { password: "synthetic-password" } } }),
     });
     expect(await response.json()).toEqual({
-      jsonrpc: "2.0", id: 7, error: { code: -32602, message: expect.stringContaining("encrypted Vault") },
+      jsonrpc: "2.0", id: 7, error: { code: -32602, message: expect.stringContaining("EachID Vault") },
     });
     expect(JSON.stringify(reports)).not.toContain("synthetic-password");
   }

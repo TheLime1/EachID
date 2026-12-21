@@ -1,12 +1,4 @@
-import {
-  importVaultSecret,
-  encryptedLogin,
-  encryptedReplacement,
-  openCredential,
-  type VaultConfig,
-  type EncryptedEntry,
-  type UnlockedVault,
-} from "./vault.js";
+import { accountService } from "@eachid/contracts";
 import {
   productionApi,
   workspaceRequest,
@@ -89,6 +81,14 @@ export type VaultLogin = {
   username: string;
   password: string;
 };
+export type VaultEntry = {
+  id: string;
+  label: string;
+  revision: number;
+} & (
+  | { identityId: string; username: string; password: string }
+  | { identityId: null; value: string }
+);
 type Entry = {
   accountId: string | null;
   id: string;
@@ -212,9 +212,12 @@ export class EachID {
   }
   forwarding() {
     return this.call<{
-      destination: string;
+      destination: string | null;
       sources: ForwardingSource[];
     }>("forwarding");
+  }
+  enableForwarding() {
+    return this.call<{ destination: string }>("forwarding/enable", "POST", {});
   }
   testForwarding(email: string, check = false) {
     return this.call<{ subject: string } | { received: boolean }>(
@@ -444,63 +447,37 @@ export class EachID {
       },
     );
   }
-  #vault?: UnlockedVault;
-  async unlockVault(secret: string, options?: { requireReadOnlyToken: boolean }) {
-    this.lockVault();
-    const local = await importVaultSecret(secret);
-    const config = await this.call<VaultConfig>("vault/config");
-    if (options?.requireReadOnlyToken &&
-        (config.permissions?.reveal !== true || config.permissions.save !== false))
-      throw new Error("Expected a read-only Vault token.");
-    if (local.keyId !== config.keyId)
-      throw new Error(
-        "Check your Vault key or complete setup in the dashboard.",
-      );
-    this.#vault = { ...local, workspaceId: config.workspaceId };
-  }
-  lockVault() {
-    this.#vault = undefined;
-  }
-  private unlocked() {
-    if (!this.#vault) throw new Error("Unlock Vault locally first.");
-    return this.#vault;
-  }
   async saveAccount(input: Contact) {
-    const body = await encryptedLogin(this.unlocked(), input);
-    return this.call<Entry>("vault", "POST", body);
+    const service = accountService(input.service);
+    const username = input.username?.trim() || input.loginEmail;
+    if (!service || !username)
+      throw new Error("Provide a website and username or login email.");
+    return this.call<Entry>("vault", "POST", {
+      identityId: key(input.identityId),
+      service: service.label,
+      username,
+      password: input.password,
+      accountId: input.accountId,
+      loginEmail: input.loginEmail,
+      accountLabel: input.accountLabel,
+      status: input.status,
+    });
   }
-  async revealAccounts(input: VaultReveal) {
-    const vault = this.unlocked();
-    const result = await this.call<{
-      items: (EncryptedEntry & { accountId: string; email: string })[];
-      nextCursor: string | null;
-    }>("vault/reveal", "POST", input);
-    const items: VaultLogin[] = await Promise.all(
-      result.items.map(async (row) => {
-        const login = await openCredential(vault, row);
-        if (!row.identityId || !("username" in login))
-          throw new Error("Expected a Vault login.");
-        return {
-          id: row.id,
-          identityId: row.identityId,
-          service: row.label,
-          accountId: row.accountId,
-          email: row.email,
-          ...login,
-        };
-      }),
+  revealAccounts(input: VaultReveal) {
+    return this.call<{ items: VaultLogin[]; nextCursor: string | null }>(
+      "vault/reveal",
+      "POST",
+      input,
     );
-    return { items, nextCursor: result.nextCursor };
-  }
-  private async encryptedEntry(id: string) {
-    const row = await this.call<EncryptedEntry>("vault/" + key(id));
-    if (row.id !== id.toLowerCase()) throw new Error("Incorrect Vault entry.");
-    return row;
   }
   async revealAccount(id: string) {
-    return openCredential(this.unlocked(), await this.encryptedEntry(id));
+    const row = await this.call<VaultEntry>("vault/" + key(id));
+    if (row.id !== id.toLowerCase()) throw new Error("Incorrect Vault entry.");
+    return row.identityId === null
+      ? { value: row.value }
+      : { username: row.username, password: row.password };
   }
-  async updatePassword(
+  updatePassword(
     id: string,
     input: {
       password: string;
@@ -508,15 +485,10 @@ export class EachID {
       reason: "change" | "recovery";
     },
   ) {
-    const body = await encryptedReplacement(
-      this.unlocked(),
-      await this.encryptedEntry(id),
-      input,
-    );
     return this.call<Pick<Entry, "id" | "revision" | "identityId">>(
       "vault/" + key(id) + "/password",
       "PATCH",
-      body,
+      { revision: input.revision, reason: input.reason, password: input.password },
     );
   }
   deleteAccount(id: string) {

@@ -1,126 +1,73 @@
 import { expect, test } from "bun:test";
-import {
-  EachID,
-  generateVaultSecret,
-  importVaultSecret,
-  openCredential,
-  sealCredential,
-  type EncryptedEntry,
-} from "./index";
+import { EachID } from "./index";
 
-test("Vault authentication covers workspace, ID, identity, service, revision and content", async () => {
-  const vault = {
-    ...(await importVaultSecret(generateVaultSecret())),
-    workspaceId: crypto.randomUUID(),
-  };
-  const login = { username: "fixture-α", password: "  fixture 😄\n" };
-  const binding = {
-    id: crypto.randomUUID(),
-    identityId: crypto.randomUUID(),
-    label: "vault.test",
-    revision: 3,
-  };
-  const sealed = await sealCredential(vault, binding, login);
-  const row = { ...binding, sealed };
-  expect(vault.key.extractable).toBe(false);
-  expect((await sealCredential(vault, binding, login)).iv).not.toBe(sealed.iv);
-  expect(await openCredential(vault, row)).toEqual(login);
-  for (const modified of [
-    { id: crypto.randomUUID() },
-    { identityId: crypto.randomUUID() },
-    { revision: 4 },
-    { label: "another.test" },
-    { identityId: null },
-    { sealed: { ...sealed, iv: btoa("test-fixture") } },
-    { sealed: { ...sealed, ciphertext: btoa("corrupt") } },
-  ]) {
-    await expect(
-      openCredential(vault, { ...row, ...modified }),
-    ).rejects.toThrow();
-  }
-  await expect(
-    openCredential({ ...vault, workspaceId: crypto.randomUUID() }, row),
-  ).rejects.toThrow();
-  await expect(
-    importVaultSecret("eid_vlt_" + "a".repeat(43)),
-  ).rejects.toThrow();
-});
-
-test("SDK keeps local credentials and keys off the wire through save, read, bulk reveal and update", async () => {
-  const secret = generateVaultSecret();
-  const { keyId } = await importVaultSecret(secret);
-  const workspaceId = crypto.randomUUID();
+test("a new SDK session can access saved logins without a separate unlock", async () => {
+  const id = crypto.randomUUID();
+  const identityId = crypto.randomUUID();
   const accountId = crypto.randomUUID();
-  const login = {
-    username: "fixture-private",
-    password: "fixture-initial-secret",
-  };
-  const password = "fixture-replacement-secret";
-  const requests: string[] = [];
-  let entry: EncryptedEntry;
+  const service = "example.test";
+  const username = "fixture-user";
+  const password = "  fixture-password  ";
+  const replacement = { revision: 1, reason: "change", password: "new-password" } as const;
+  const calls: unknown[] = [];
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
+      const url = new URL(req.url);
       const body = await req.text();
-      requests.push(
-        [req.url, JSON.stringify(Object.fromEntries(req.headers)), body].join(
-          "\n",
-        ),
-      );
-      const path = new URL(req.url).pathname;
-      if (path.endsWith("/config"))
-        return Response.json({ keyId, workspaceId });
-      if (path.endsWith("/vault")) {
-        const { id, identityId, service, sealed } = JSON.parse(body);
-        entry = { id, identityId, revision: 1, label: service, sealed };
-        return Response.json({ id });
-      }
-      if (path.endsWith("/password")) {
-        entry = { ...entry, revision: 2, sealed: JSON.parse(body).sealed };
-        return Response.json({ id: entry.id, revision: 2 });
-      }
-      if (path.endsWith("/reveal"))
+      calls.push([req.method, url.pathname + url.search,
+        req.headers.get("authorization"), body ? JSON.parse(body) : null]);
+      const row = { id, identityId, label: service, revision: 1, username, password };
+      if (url.pathname.endsWith("/reveal"))
         return Response.json({
-          items: [{ ...entry, accountId, email: "public@test.invalid" }],
+          items: [{ ...row, accountId, service, email: "fixture@example.test" }],
           nextCursor: null,
         });
-      return Response.json(entry);
+      if (req.method === "POST") return Response.json({ id });
+      if (req.method === "PATCH") return Response.json({ id, identityId, revision: 2 });
+      return Response.json(row);
     },
   });
   try {
-    const api = new EachID("test-token", server.url.origin);
-    await expect(
-      new EachID(secret, server.url.origin).listVault(),
-    ).rejects.toThrow();
-    expect(requests).toHaveLength(0);
-    await api.unlockVault(secret);
-    const { id } = await api.saveAccount({
-      service: "https://www.example.test/user",
-      identityId: crypto.randomUUID(),
-      ...login,
-    });
-    expect(await api.revealAccount(id)).toEqual(login);
-    expect(
-      (
-        await api.revealAccounts({
-          accountIds: [accountId],
-          confirmPlaintext: true,
-        })
-      ).items[0],
-    ).toMatchObject(login);
-    await api.updatePassword(id, { revision: 1, reason: "change", password });
-    api.lockVault();
-    await expect(api.revealAccount(id)).rejects.toThrow();
-    await expect(api.unlockVault(generateVaultSecret())).rejects.toThrow();
-    const second = new EachID("test-token", server.url.origin);
-    await second.unlockVault(secret);
-    expect(await second.revealAccount(id)).toEqual({
-      username: login.username,
-      password,
-    });
-    for (const sensitive of [login.username, login.password, password, secret])
-      expect(requests.join("\n")).not.toContain(sensitive);
+    const api = new EachID("first", server.url.origin);
+    const input = { identityId, service: "https://www.example.test/private", username, password, extra: "omit" };
+    expect((await api.saveAccount(input)).id).toBe(id);
+    const second = new EachID("second", server.url.origin);
+    expect(await second.revealAccount(id)).toEqual({ username, password });
+    const bot = new EachID("bot", server.url.origin);
+    const request = { credentialIds: [id], service, confirmPlaintext: true as const };
+    expect((await bot.revealAccounts(request)).items[0]).toMatchObject({ id, username, password, service });
+    expect((await second.updatePassword(id, replacement)).revision).toBe(2);
+    expect(calls).toEqual([
+      ["POST", "/v1/vault", "Bearer first", { identityId, service, username, password }],
+      ["GET", "/v1/vault/" + id, "Bearer second", null],
+      ["POST", "/v1/vault/reveal", "Bearer bot", request],
+      ["PATCH", "/v1/vault/" + id + "/password", "Bearer second", replacement],
+    ]);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("reject misdirected reads and never transmit an obsolete local secret as a token", async () => {
+  let requests = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      requests++;
+      return Response.json({ id: crypto.randomUUID(), identityId: null, value: "other" });
+    },
+  });
+  try {
+    const invalid = new EachID("eid_local_fixture", server.url.origin);
+    await expect(invalid.listVault()).rejects.toThrow("Invalid EachID API token");
+    const api = new EachID("fixture", server.url.origin);
+    await expect(api.revealAccount("../inventory")).rejects.toThrow();
+    expect(requests).toBe(0);
+    await expect(api.revealAccount(crypto.randomUUID())).rejects.toThrow("Incorrect Vault entry");
+    expect(requests).toBe(1);
   } finally {
     server.stop(true);
   }

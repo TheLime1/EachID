@@ -11,6 +11,7 @@ type Key = {
   name: string;
   suffix: string;
   reveal: boolean;
+  localBot?: boolean;
   save: boolean;
   expiresAt: string;
   lastUsedAt: string | null;
@@ -73,23 +74,6 @@ export function VaultKeys() {
       }}
       fields={
         <>
-          <button
-            type="button"
-            className="secondary"
-            onClick={event => {
-              const fields = event.currentTarget.form!.elements;
-              (fields.namedItem("name") as HTMLInputElement).value = "Codex on this PC";
-              (fields.namedItem("days") as HTMLSelectElement).value = "90";
-              (fields.namedItem("reveal") as HTMLInputElement).checked = true;
-              (fields.namedItem("save") as HTMLInputElement).checked = false;
-            }}
-          >
-            Use local Codex settings
-          </button>
-          <small>
-            After pairing in EachID Vault Setup on Windows, Codex can read any saved login
-            without prompting. Passwords may appear in AI history. Revoke this key here to stop future reads.
-          </small>
           <div className="key-settings">
             <label>
               Key name
@@ -118,7 +102,7 @@ export function VaultKeys() {
             <small>Every key can list saved logins without passwords.</small>
             <label>
               <input name="reveal" type="checkbox" defaultChecked={draft?.has("reveal")} />
-              Read encrypted logins individually or in batches
+              Read saved passwords individually or in batches
             </label>
             <label>
               <input name="save" type="checkbox" defaultChecked={draft?.has("save")} />
@@ -130,6 +114,7 @@ export function VaultKeys() {
     >
       {list.data?.map((key) => {
         const expired = Date.parse(key.expiresAt) <= Date.now();
+        const pending = key.localBot && !key.reveal;
         return (
           <article key={key.id} className="integration-row">
             <div>
@@ -138,7 +123,9 @@ export function VaultKeys() {
                 <code>••••{key.suffix}</code>
               </h3>
               <p>
-                List logins{key.reveal && " · Read encrypted logins"}
+                {key.localBot
+                  ? pending ? "Waiting for connection" : "Read one password per request"
+                  : key.reveal ? "List logins · Read saved passwords" : "List logins"}
                 {key.save && " · Save new logins"}
               </p>
             </div>

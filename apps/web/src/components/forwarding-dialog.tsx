@@ -9,7 +9,7 @@ import { forwardingPrompt, forwardingProviders, type ForwardingProvider } from "
 import type { Connection } from "./collections";
 
 type Source = { email: string; provider: "manual" | "outlook"; services: string[]; testedAt?: string };
-type Settings = { destination: string; sources: Source[] };
+type Settings = { destination: string | null; sources: Source[] };
 const path = "/v1/forwarding";
 
 export function ForwardingLink({ compact = false }: { compact?: boolean }) {
@@ -60,6 +60,7 @@ export function ForwardingDialog({
     enabled: !!assigned,
   });
   const { data } = settings;
+  const destination = data?.destination;
   function delivery(email: string, check = false) {
     void run(check ? "Checking delivery…" : "Preparing test…", async () => {
       const result = await request<{ subject: string; received: boolean }>("/test", { email, check });
@@ -133,17 +134,35 @@ export function ForwardingDialog({
               {error}
             </p>
           )}
-          {data && (
+          {destination === null && (
+            <section>
+              <p>
+                Forwarding is off. Enabling it restores your Forward mailbox at the same address.
+                Existing rules at your email provider may start delivering mail immediately.
+              </p>
+              <button
+                disabled={!!busy}
+                onClick={() => void run("Enabling forwarding…", async () => {
+                  await request("/enable", {});
+                  await client.invalidateQueries({ queryKey: ["identities"] });
+                  return "Forwarding enabled";
+                })}
+              >
+                Enable forwarding
+              </button>
+            </section>
+          )}
+          {data && destination && (
             <fieldset disabled={!!busy}>
               <div className="forward-destination">
                 <LockKeyhole size={16} aria-hidden />
                 <div>
                   <small>Fixed destination</small>
-                  <code>{data.destination}</code>
+                  <code>{destination}</code>
                 </div>
                 <button
                   className="secondary"
-                  onClick={() => void copy(data.destination, "Address")}
+                  onClick={() => void copy(destination, "Address")}
                   aria-label="Copy forwarding address"
                   title="Copy forwarding address"
                 >
@@ -178,7 +197,7 @@ export function ForwardingDialog({
                   <button
                     className="secondary"
                     onClick={() =>
-                      void copy(forwardingPrompt(provider, data.destination), "Forwarding prompt")
+                      void copy(forwardingPrompt(provider, destination), "Forwarding prompt")
                     }
                   >
                     <Copy size={15} /> Copy forwarding prompt

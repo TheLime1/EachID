@@ -6,19 +6,12 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { createApp } from "./app";
 import { importVaultKey } from "./crypto";
-import { sealedLogin, unlockTestVault } from "./vault-test-helpers";
-import {
-  encryptedReplacement,
-  generateVaultSecret,
-  importVaultSecret,
-  openCredential,
-} from "../../../packages/sdk/vault";
 import * as schema from "./schema";
 
 const url = process.env.TEST_DATABASE_URL;
 const { workspaces, identities, vaultEntries, passwordChanges, browserJobs } = schema;
-describe.skipIf(!url)("Client-encrypted password lifecycle", () => {
-  test("only a verified owner can pin a key and replace one encrypted revision at a time", async () => {
+describe.skipIf(!url)("Account Vault password lifecycle", () => {
+  test("only the owner can replace one encrypted revision at a time", async () => {
     const pool = postgres(url!, { max: 3 });
     const db = drizzle(pool, { schema });
     const uuid = () => crypto.randomUUID();
@@ -50,6 +43,7 @@ describe.skipIf(!url)("Client-encrypted password lifecycle", () => {
         });
       const app = createApp({
         db,
+        credentialKek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]),
         ingestSecret: secret,
         origins: ["https://eachid.example"],
         kek: await importVaultKey(
@@ -62,8 +56,6 @@ describe.skipIf(!url)("Client-encrypted password lifecycle", () => {
           return {
             userId: token === "Bearer other" ? other : owner,
             recentlyVerified: token !== "Bearer stale",
-            orgId: null,
-            orgRole: null,
           };
         },
         mcpAuth: {
@@ -105,42 +97,25 @@ describe.skipIf(!url)("Client-encrypted password lifecycle", () => {
           "client",
         );
       const base = "/v1/vault";
-      const config = async () => (await rest(base + "/config")).json();
-      expect(await config()).toEqual({ workspaceId, keyId: null });
-      const secretKey = generateVaultSecret();
-      const { keyId } = await importVaultSecret(secretKey);
-      const unlock = (keyId: string, token = "owner") =>
-        rest(base + "/unlock", "POST", { keyId }, token);
-      expect((await unlock(keyId, "stale")).status).toBe(403);
-      expect((await config()).keyId).toBeNull();
-      const local = await unlockTestVault(rest, secretKey);
-      expect((await unlock(keyId)).ok).toBe(true);
-      const wrong = await importVaultSecret(generateVaultSecret());
-      expect((await unlock(wrong.keyId)).status).toBe(409);
-      expect(await config()).toEqual({ workspaceId, keyId });
+      expect((await rest(base + "/unlock", "POST", {})).status).toBe(404);
       const input = {
         identityId: inbox,
         service,
         username: "private-login",
         password: "test-secret-old",
       };
-      expect((await rest(base, "POST", input)).status).toBe(400);
-      const sealed = await sealedLogin(local, input);
       for (const invalid of [
-        { ...sealed, username: input.username },
-        { ...sealed, password: input.password },
-        { ...sealed, sealed: { ...sealed.sealed, version: 1 } },
-        { ...sealed, sealed: { ...sealed.sealed, iv: "" } },
-        { ...sealed, sealed: { ...sealed.sealed, ciphertext: "" } },
+        { ...input, username: " " },
+        { ...input, password: "" },
+        { ...input, password: "a".repeat(8193) },
+        { ...input, sealed: {} },
       ]) {
         expect((await rest(base, "POST", invalid)).status).toBe(400);
       }
-      const foreign = await sealedLogin({ ...wrong, workspaceId }, input);
-      expect((await rest(base, "POST", foreign)).status).toBe(409);
-      const saved = await (await rest(base, "POST", sealed)).json();
+      const saved = await (await rest(base, "POST", input, "stale")).json();
       expect(saved.revision).toBe(1);
       const vault = "/v1/vault/" + saved.id;
-      expect((await rest(vault, "DELETE", undefined, "stale")).status).toBe(403);
+      expect((await rest(vault, "DELETE", undefined, "other")).status).toBe(404);
       const request = {
         identityId: inbox,
         service,
@@ -159,22 +134,16 @@ describe.skipIf(!url)("Client-encrypted password lifecycle", () => {
       }
       expect(await db.select().from(passwordChanges)
         .where(eq(passwordChanges.workspaceId, workspaceId))).toHaveLength(0);
-      const fetchEncrypted = async () => {
-        const encrypted = await (await rest(vault)).json();
-        expect(JSON.stringify(encrypted)).not.toMatch(/test-secret|private-login/);
-        return encrypted;
+      const read = async () => {
+        const { username, password } = await (await rest(vault, "GET", undefined, "stale")).json();
+        return { username, password };
       };
-      const read = async () => openCredential(local, await fetchEncrypted());
-      const replacement = async (
-        revision: number, password: string, reason: "recovery" | "change",
-      ) => encryptedReplacement(local, await fetchEncrypted(), { revision, password, reason });
       const replace = (body: object, token = "owner") =>
         rest(vault + "/password", "PATCH", body, token);
-      const first = await replacement(1, "test-secret-next", "recovery");
-      expect((await replace({ ...first, password: input.password })).status).toBe(400);
-      expect((await replace(first, "stale")).status).toBe(403);
+      const first = { revision: 1, password: "test-secret-next", reason: "recovery" };
+      expect((await replace({ ...first, password: "" })).status).toBe(400);
+      expect((await replace({ ...first, sealed: {} })).status).toBe(400);
       expect((await replace(first, "other")).status).toBe(404);
-      expect((await replace({ ...first, sealed: foreign.sealed })).status).toBe(409);
       expect(await read()).toEqual({ username: input.username, password: input.password });
       const [job] = await db
         .insert(browserJobs)
@@ -205,8 +174,8 @@ describe.skipIf(!url)("Client-encrypted password lifecycle", () => {
         )[0].status,
       ).toBe("cancelled");
       expect(await read()).toEqual({ username: input.username, password: "test-secret-next" });
-      const second = await replacement(2, "test-secret-direct", "change");
-      expect(await (await replace(second)).json()).toEqual({
+      const second = { revision: 2, password: "test-secret-direct", reason: "change" };
+      expect(await (await replace(second, "stale")).json()).toEqual({
         id: saved.id,
         identityId: inbox,
         revision: 3,

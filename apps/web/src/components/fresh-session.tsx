@@ -29,7 +29,10 @@ export function FreshSessionProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError(false);
     const view = new URLSearchParams(window.location.search).get("view");
-    const redirectUrl = "/workspace?view=" + (view === "API" || view === "Domains" ? view : "Vault");
+    const target = new URLSearchParams({ view: view === "API" || view === "Domains" ? view : "Vault" });
+    const pairing = new URLSearchParams(window.location.search).get("connect");
+    if (view === "API" && pairing && pairing.length <= 96) target.set("connect", pairing);
+    const redirectUrl = "/workspace?" + target;
     try {
       await signOut({ sessionId, redirectUrl });
     } catch {
@@ -48,7 +51,7 @@ export function FreshSessionProvider({ children }: { children: ReactNode }) {
         <div className="ws-card workspace-form">
           <Dialog.Title>Sign in again with GitHub</Dialog.Title>
           <Dialog.Description>
-            This change needs a recent sign-in. Save your Vault key before leaving.
+            This change needs a recent sign-in.
             You’ll return here to retry the action. Unsaved changes will be cleared.
           </Dialog.Description>
           {error && <p role="alert">Couldn’t sign out. Please try again.</p>}
@@ -58,16 +61,4 @@ export function FreshSessionProvider({ children }: { children: ReactNode }) {
       </Dialog.Content>
     </Dialog.Root>
   </FreshSession.Provider>;
-}
-
-export function useFreshSignIn() {
-  const { has } = useAuth();
-  const prompt = useContext(FreshSession);
-  return () => {
-    if (has && !has({ reverification: "strict" })) {
-      prompt({ cancel: () => {} });
-      return false;
-    }
-    return true;
-  };
 }

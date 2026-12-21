@@ -133,7 +133,7 @@ export function ActivityHistory() {
                 <p>
                   {e.email ?? "Workspace"} ·{" "}
                   {e.clientId?.startsWith("vault-key:")
-                    ? "Vault key · " + e.clientId.slice(-8)
+                    ? "Vault API key · " + e.clientId.slice(-8)
                     : e.clientId
                       ? "MCP / " + e.clientId
                       : "Dashboard or API"}

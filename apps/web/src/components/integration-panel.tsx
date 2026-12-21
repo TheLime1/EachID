@@ -31,7 +31,7 @@ const panels = {
     empty: "No API keys yet",
     action: "New key",
     submit: "Create key",
-    summary: "API keys authorize requests. Only a trusted device with the separate Vault key can decrypt logins.",
+    summary: "Choose what each client can access. Revoke a connection here to stop future requests.",
     guide: "Key permissions",
     anchor: "vault-api-keys",
     secret: "API key",

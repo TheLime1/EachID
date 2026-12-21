@@ -1,9 +1,8 @@
-import { prepareVault } from "./vault-fixture";
+import { baseURL as origin } from "../fixtures/origin";
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 
-test("Vault replaces a password locally and uploads only an authenticated next revision", async ({ page }) => {
-  const origin = "http://127.0.0.1:3000";
+test("Vault updates a password without first requesting the old password", async ({ page }) => {
   const bundle = execFileSync("bun", ["tests/fixtures/workspace-bundle.ts"], {
     maxBuffer: 8 * 1024 * 1024,
   });
@@ -46,17 +45,14 @@ test("Vault replaces a password locally and uploads only an authenticated next r
       expect(req.method()).toBe("PATCH");
       expect(url.search).toBe("");
       changes.push(req.postDataJSON());
-      current = { ...current, revision: 8, sealed: req.postDataJSON().sealed };
+      current = { ...current, revision: 8, password: req.postDataJSON().password };
       return json({ id: account.id, identityId: inbox.id, revision: ++account.revision });
     }
     return route.abort();
   });
-  const vault = await prepareVault(page);
   const username = "fixture-private-username";
-  let current = await vault.encrypt(account, { username, password: "fixture-old-password" });
-  const firstIv = current.sealed.iv;
+  let current = { ...account, username, password: "fixture-old-password" };
   await page.goto(origin + "/workspace?view=Vault");
-  await vault.unlock();
   await page.getByRole("button", { name: "Manage password for example.test" }).click();
   const dialog = page.getByRole("dialog", { name: "Manage password" });
   await dialog.getByRole("button", { name: "Forgot password" }).click();
@@ -74,19 +70,17 @@ test("Vault replaces a password locally and uploads only an authenticated next r
   await save.click();
   await expect(page.getByText("Vault password updated").first()).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  expect(changes).toEqual([{ revision: 7, reason: "recovery", sealed: current.sealed }]);
-  expect(JSON.stringify(changes)).not.toContain(password);
-  expect(JSON.stringify(changes)).not.toContain(username);
-  expect(current.sealed.iv).not.toBe(firstIv);
-  expect(await vault.decrypt(current)).toEqual({ username, password });
-  expect(reveals).toBe(1);
+  expect(changes).toEqual([{ revision: 7, reason: "recovery", password }]);
+  expect(reveals).toBe(0);
   await expect(page.locator("body")).not.toContainText(username);
   await expect(page.locator("body")).not.toContainText(password);
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(password);
   await page.getByRole("button", { name: "Show login" }).click();
   await expect(page.getByText(password, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Lock Vault", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Unlock your Vault" })).toBeVisible();
+  expect(reveals).toBe(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Show login" })).toBeVisible();
+  expect(reveals).toBe(1);
   await expect(page.locator("body")).not.toContainText(password);
   await expect(page.locator("body")).not.toContainText(username);
 });

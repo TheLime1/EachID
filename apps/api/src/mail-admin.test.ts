@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHash, randomBytes } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -6,8 +7,6 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { createApp } from "./app";
 import { importVaultKey } from "./crypto";
-import { sealedLogin, unlockTestVault } from "./vault-test-helpers";
-import { openCredential } from "../../../packages/sdk/vault";
 import * as schema from "./schema";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -44,6 +43,7 @@ describe.skipIf(!url)("Dashboard controls", () => {
       });
       const app = createApp({
         db,
+        credentialKek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]),
         dashboardSecret,
         ingestSecret: secret,
         ownerId: owner,
@@ -59,8 +59,6 @@ describe.skipIf(!url)("Dashboard controls", () => {
           return {
             userId: token === "Bearer other" ? other : owner,
             recentlyVerified: token !== "Bearer stale",
-            orgId: null,
-            orgRole: null,
           };
         },
         mcpAuth: {
@@ -287,21 +285,11 @@ describe.skipIf(!url)("Dashboard controls", () => {
       expect(
         (await rest("/v1/vault/export", "POST", {}, issued.token)).status,
       ).toBe(403);
-      const vault = await unlockTestVault(rest);
-      expect(await (await api("vault/config", limited.token)).json()).toEqual({
-        permissions: { reveal: false, save: false },
-        workspaceId: vault.workspaceId,
-        keyId: vault.keyId,
-      });
-      const denied = await rest(
-        "/v1/vault/unlock", "POST", { keyId: vault.keyId }, issued.token,
-      );
-      expect(denied.status).toBe(403);
       const login = { identityId: inbox, service, username: email, password: "fixture-test-password" };
       const saved = await rest(
         "/v1/vault",
         "POST",
-        await sealedLogin(vault, login),
+        login,
         issued.token,
       );
       expect(saved.status).toBe(201);
@@ -309,9 +297,7 @@ describe.skipIf(!url)("Dashboard controls", () => {
       expect((await api("vault/" + entry.id, limited.token)).status).toBe(403);
       const detail = await api("vault/" + entry.id, issued.token);
       expect(detail.status).toBe(200);
-      const encrypted = await detail.json();
-      expect(JSON.stringify(encrypted)).not.toContain(login.password);
-      expect(await openCredential(vault, encrypted)).toEqual({ username: email, password: login.password });
+      expect(await detail.json()).toMatchObject({ username: email, password: login.password });
       expect(
         (await rest("/v1/vault/" + entry.id, "DELETE", undefined, issued.token))
           .status,
@@ -324,11 +310,54 @@ describe.skipIf(!url)("Dashboard controls", () => {
       );
       expect(batch.status).toBe(200);
       const payload = await batch.json();
-      expect(JSON.stringify(payload)).not.toContain(login.password);
-      expect(payload.items).toMatchObject([{ id: entry.id, sealed: encrypted.sealed }]);
+      expect(payload.items).toMatchObject([{ id: entry.id, username: email, password: login.password }]);
+      const verifier = randomBytes(32).toString("base64url");
+      const challenge = createHash("sha256").update(verifier).digest("base64url");
+      const exchange = (code: string, proof = verifier) =>
+        app.request("/local-vault/exchange", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, verifier: proof }),
+        });
+      expect((await manage("POST", { challenge }, "stale")).status).toBe(403);
+      expect((await manage("POST", { challenge, save: true })).status).toBe(400);
+      const approval = await (await manage("POST", { challenge })).json();
+      expect(Object.keys(approval)).toEqual(["code"]);
+      const pending = (await (await manage("GET")).json()).find((row: { localBot: boolean }) => row.localBot);
+      expect(pending).toMatchObject({ reveal: false, save: false });
+      expect((await exchange(approval.code, randomBytes(32).toString("base64url"))).status).toBe(400);
+      const exchanges = await Promise.all([exchange(approval.code), exchange(approval.code)]);
+      expect(exchanges.map(response => response.status).sort()).toEqual([200, 400]);
+      const approved = exchanges.find(response => response.ok)!;
+      expect(approved.headers.get("Cache-Control")).toContain("no-store");
+      const bot = { ...await approved.json(), id: pending.id };
+      expect(bot.token).toMatch(/^eid_vlt_/);
+      expect((await rest("/v1/vault", "POST", login, bot.token)).status).toBe(403);
+      expect((await rest("/v1/vault/export", "POST", {}, bot.token)).status).toBe(403);
+      const expired = await (await manage("POST", { challenge })).json();
+      const pendingGrant = (await (await manage("GET")).json()).find(
+        (row: { localBot: boolean; reveal: boolean }) => row.localBot && !row.reveal,
+      );
+      await db.update(schema.vaultKeys).set({ expiresAt: new Date(0) }).where(eq(schema.vaultKeys.id, pendingGrant.id));
+      expect((await exchange(expired.code)).status).toBe(400);
+      const lookup = (body: object) => rest("/v1/vault/reveal", "POST", { confirmPlaintext: true, ...body }, bot.token);
+      expect((await api("vault", bot.token)).status).toBe(403);
+      expect((await api("vault?service=" + service, bot.token)).status).toBe(200);
+      expect((await api("vault/" + entry.id, bot.token)).status).toBe(403);
+      expect((await lookup({ service })).status).toBe(403);
+      expect((await lookup({ credentialIds: [entry.id] })).status).toBe(403);
+      expect((await lookup({ service, credentialIds: [entry.id, uuid()] })).status).toBe(403);
+      expect((await lookup({ service: "other.example", credentialIds: [entry.id] })).status).toBe(404);
+      const one = await lookup({ service, credentialIds: [entry.id] });
+      expect(await one.json()).toMatchObject({ items: [{ id: entry.id, username: email, password: login.password }] });
+      expect((await manage("DELETE", undefined, "owner", "/" + bot.id)).status).toBe(204);
+      expect((await lookup({ service, credentialIds: [entry.id] })).status).toBe(401);
       const audit = await (await api("history?q=vault-key")).text();
       expect(audit).toContain("vault-key:" + issued.id);
       expect(audit).not.toContain(issued.token);
+      expect(audit).not.toContain(bot.token);
+      expect(audit).not.toContain(login.password);
+      expect(audit).not.toContain(approval.code);
       expect(
         (await manage("DELETE", undefined, "other", "/" + issued.id))
           .status,

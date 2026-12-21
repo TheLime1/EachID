@@ -1,8 +1,5 @@
-import { useVault } from "./vault-lock";
-import { encryptedReplacement, type EncryptedEntry } from "@eachid/sdk";
 import { useAuth } from "@clerk/react";
-import { useVerifiedAction } from "./fresh-session";
-import { apiOrigin, productionApi, workspaceRequest } from "@eachid/sdk";
+import { apiOrigin, productionApi } from "@eachid/sdk";
 import { accountService } from "@eachid/contracts";
 import { ArrowUpRight, KeyRound, X } from "lucide-react";
 import { Dialog } from "radix-ui";
@@ -13,26 +10,25 @@ import type { AccountEntry } from "./vault";
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 
 // Keep credentials out of React state, query caches, redirects and messages.
-// Clerk can rerun the exact same write after owner verification.
 function usePasswordWrite() {
   const { getToken, userId } = useAuth();
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => () => active.current?.abort(), [userId]);
-  const submit = useVerifiedAction(
-    async (
-      path: string,
-      method: "POST" | "PATCH",
-      body: string,
-      signal: AbortSignal,
-    ) => {
-      const token = await getToken({ skipCache: true });
+  async function write(path: string, data: object) {
+    if (active.current) return false;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const token = await getToken();
       if (!token) throw new Error();
       const response = await fetch(apiOrigin(api) + path, {
-        method,
-        body,
-        signal,
+        method: "PATCH",
+        body: JSON.stringify(data),
+        signal: controller.signal,
         cache: "no-store",
         redirect: "error",
         headers: {
@@ -40,29 +36,9 @@ function usePasswordWrite() {
           Authorization: "Bearer " + token,
         },
       });
-      if (response.status === 403) return response.json();
-      if (response.status === 409) return { conflict: true };
-      if (!response.ok) throw new Error();
-      return { saved: true };
-    },
-  );
-
-  async function write(path: string, method: "POST" | "PATCH", data: object) {
-    if (active.current) return false;
-    const controller = new AbortController();
-    active.current = controller;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await submit(
-        path,
-        method,
-        JSON.stringify(data),
-        controller.signal,
-      );
       if (controller.signal.aborted) return false;
-      if (result?.saved) return true;
-      if (result?.conflict) {
+      if (response.ok) return true;
+      if (response.status === 409) {
         setError("The saved credential changed. Refresh before trying again.");
         return false;
       }
@@ -70,7 +46,7 @@ function usePasswordWrite() {
     } catch {
       if (!controller.signal.aborted)
         setError(
-          "Couldn’t confirm the update. Check Vault and verify your identity before trying again.",
+          "Couldn’t confirm the update. Check Vault before trying again.",
         );
       return false;
     } finally {
@@ -90,16 +66,13 @@ export function PasswordEditor({
   close: () => void;
   refresh: () => Promise<unknown>;
 }) {
-  const vault = useVault();
-  const { getToken } = useAuth();
-  const [preparing, setPreparing] = useState(false);
   const { write, busy, error, setError } = usePasswordWrite();
   const [recover, setRecover] = useState(false);
   const service = accountService(entry.label);
   const host = service?.key.includes(".") ? service.key : null;
   return (
     <Dialog.Root
-      open={!busy}
+      open
       onOpenChange={(value) => {
         if (!value && !busy) close();
       }}
@@ -112,6 +85,7 @@ export function PasswordEditor({
         <div className="ws-card">
           <Dialog.Close
             className="mail-icon"
+            disabled={busy}
             aria-label="Close password editor"
           >
             <X size={18} />
@@ -188,36 +162,14 @@ export function PasswordEditor({
                 setError("Enter the same new password twice.");
                 return;
               }
-              if (preparing || busy) return;
+              if (busy) return;
               form.reset();
-              setPreparing(true);
-              try {
-                const path = "/v1/vault/" + entry.id;
-                const row = await workspaceRequest<EncryptedEntry>(
-                  api,
-                  getToken,
-                  path,
-                );
-                if (
-                  row.id !== entry.id ||
-                  row.identityId !== entry.identityId ||
-                  accountService(row.label)?.key !== service?.key
-                )
-                  throw new Error();
-                const body = await encryptedReplacement(vault, row, {
-                  password: String(password),
-                  revision: entry.revision,
-                  reason: recover ? "recovery" : "change",
-                });
-                if (!(await write(path + "/password", "PATCH", body))) return;
-              } catch {
-                setError(
-                  "Couldn’t open this Vault entry. Refresh before trying again.",
-                );
-                return;
-              } finally {
-                setPreparing(false);
-              }
+              const saved = await write("/v1/vault/" + entry.id + "/password", {
+                password: String(password),
+                revision: entry.revision,
+                reason: recover ? "recovery" : "change",
+              });
+              if (!saved) return;
               close();
               toast.success("Vault password updated");
               await refresh();
@@ -248,7 +200,7 @@ export function PasswordEditor({
               The service accepted this password.
             </label>
             {error && <span role="alert">{error}</span>}
-            <button className="primary" disabled={busy || preparing}>
+            <button className="primary" disabled={busy}>
               Update Vault password
             </button>
           </form>

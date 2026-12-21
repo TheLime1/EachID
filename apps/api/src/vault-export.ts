@@ -1,78 +1,58 @@
 import { eq } from "drizzle-orm";
-import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { vaultEntries, workspaces } from "./schema";
+import { decryptValue, encryptValue } from "./crypto";
+import { vaultEntries } from "./schema";
 import type { Database } from "./types";
 
 type Entry = typeof vaultEntries.$inferSelect;
-export const keyId = z.string().regex(/^[a-f0-9]{64}$/);
-export const sealed = z.strictObject({
-  version: z.literal(2),
-  keyId,
-  iv: z
-    .string()
-    .length(16)
-    .regex(/^[a-zA-Z0-9+/]+$/),
-  ciphertext: z
-    .string()
-    .min(24)
-    .max(240000)
-    .base64()
-    .refine((value) => {
-      const bytes = Buffer.from(value, "base64");
-      return bytes.length > 16 && bytes.toString("base64") === value;
-    }),
-});
+type Binding = Pick<
+  Entry,
+  "id" | "workspaceId" | "identityId" | "label" | "revision"
+>;
+export const password = z.string().min(1).max(8192);
+export const username = z.string().trim().min(1).max(254);
+const login = z.strictObject({ username, password });
+const standalone = z.strictObject({ value: z.string() });
 
-export function envelope(input: z.infer<typeof sealed>) {
-  return {
-    vaultKeyId: input.keyId,
-    dataIv: input.iv,
-    ciphertext: input.ciphertext,
-  };
+// Authenticate the login's identity and revision as well as its workspace
+// and record ID, so moving an envelope or replaying an old revision fails.
+function context({ identityId, label, revision }: Binding) {
+  return `credential:${JSON.stringify([identityId, label, revision])}` as const;
 }
 
-export async function config(db: Database, workspaceId: string) {
-  const [result] = await db
-    .select({ workspaceId: workspaces.id, keyId: workspaces.vaultKeyId })
-    .from(workspaces)
-    .where(eq(workspaces.id, workspaceId));
-  return result;
+export function protectCredential(
+  key: CryptoKey,
+  row: Binding,
+  credential: z.infer<typeof login> | z.infer<typeof standalone>,
+) {
+  return encryptValue(
+    key,
+    row.workspaceId,
+    row.id,
+    JSON.stringify(credential),
+    context(row),
+  );
 }
 
-export async function requireKey(
+export async function revealCredential(key: CryptoKey, row: Entry) {
+  const { id, label, identityId, revision } = row;
+  const text = await decryptValue(key, row, context(row));
+  const credential = (identityId ? login : standalone).safeParse(
+    JSON.parse(text),
+  );
+  if (!credential.success) throw new Error("Invalid stored credential");
+  return { id, label, identityId, revision, ...credential.data };
+}
+
+export async function exportVault(
   db: Database,
   workspaceId: string,
-  expected: string,
+  key: CryptoKey,
 ) {
-  if ((await config(db, workspaceId))?.keyId !== expected)
-    throw new HTTPException(409, {
-      message: "Unlock this workspace’s Vault first.",
-    });
-}
-
-function binding({ id, label, identityId, revision }: Entry) {
-  return { id, label, identityId, revision };
-}
-export function encryptedEntry(row: Entry) {
-  return {
-    ...binding(row),
-    sealed: {
-      version: 2,
-      keyId: row.vaultKeyId,
-      iv: row.dataIv,
-      ciphertext: row.ciphertext,
-    },
-  };
-}
-
-// Single statement snapshot. Plaintext formatting happens only after the client
-// has authenticated every ciphertext, including standalone secrets.
-export async function exportVault(db: Database, workspaceId: string) {
   const rows = await db
     .select()
     .from(vaultEntries)
     .where(eq(vaultEntries.workspaceId, workspaceId))
     .orderBy(vaultEntries.createdAt, vaultEntries.id);
-  return rows.map(encryptedEntry);
+  return Promise.all(rows.map((row) => revealCredential(key, row)));
 }

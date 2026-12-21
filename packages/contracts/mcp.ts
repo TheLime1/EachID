@@ -120,7 +120,7 @@ const tools = {
   },
   request_browser_task: {
     description:
-      "Request only a disposable EachID benchmark. Use cloud only on explicit request. Share the private approval link and track by ID. Ordinary website signups and sign-ins require the user's local browser. Never send passwords or Vault keys.",
+      "Request only a disposable EachID benchmark. Use cloud only on explicit request. Share the private approval link and track by ID. Ordinary website signups and sign-ins require the user's local browser. Never send passwords or API tokens.",
     scope: "inboxes:write",
     schema: browserRequest.pick({ identityId: true, mode: true, idempotencyKey: true })
       .extend({ task: z.literal("benchmark") }),
@@ -238,7 +238,7 @@ export const serverCard = {
     version: "3.0.0",
   },
   description:
-    "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and account metadata. Vault credentials stay on the owner's device.",
+    "Public documentation and approved workspace actions for mailboxes, incoming mail, domains and account metadata. Hosted tools cannot retrieve saved passwords.",
   documentationUrl: "https://eachid.dev/docs#workspace-mcp",
   transport: { type: "streamable-http", endpoint: mcpUrl },
   authentication: {

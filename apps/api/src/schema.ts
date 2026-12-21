@@ -32,16 +32,10 @@ export const botSigningKeys = pgTable("bot_signing_keys", {
 
 export const workspaces = pgTable("workspaces", {
   id: uuid().primaryKey().defaultRandom(),
-  vaultKeyId: text("vault_key_id"),
   whopUserId: text("whop_user_id").unique(),
-  defaultDomain: text("default_domain"),
   automaticInbox: boolean("automatic_inbox").notNull().default(true),
-  clerkOrganizationId: text("clerk_organization_id").unique(),
-  clerkUserId: text("clerk_user_id").unique(),
-}, (t) => [
-  unique("workspace_vault_key").on(t.id, t.vaultKeyId),
-  check("workspaces_one_owner", sql`num_nonnulls(${t.clerkUserId}, ${t.clerkOrganizationId}) = 1`),
-]);
+  clerkUserId: text("clerk_user_id").notNull().unique(),
+});
 
 export const vaultKeys = pgTable("vault_keys", {
   id: uuid().primaryKey().defaultRandom(),
@@ -49,6 +43,7 @@ export const vaultKeys = pgTable("vault_keys", {
   name: text().notNull(),
   digest: text().notNull().unique(),
   suffix: text().notNull(),
+  localBot: boolean("local_bot").notNull().default(false),
   reveal: boolean().notNull().default(false),
   save: boolean().notNull().default(false),
   createdAt: createdAt(),
@@ -212,16 +207,13 @@ export const vaultEntries = pgTable(
       .references(() => workspaces.id),
     label: text().notNull(),
     identityId: uuid("identity_id"),
-    vaultKeyId: text("vault_key_id").notNull(),
     revision: integer().default(1).notNull(),
     serviceKey: text("service_key"),
     slot: text().notNull().default(""),
-    ciphertext: text().notNull(),
-    dataIv: text("data_iv").notNull(),
+    ...envelopeColumns(),
     createdAt: createdAt(),
   },
   (t) => [
-    foreignKey({ name: "vault_entry_key", columns: [t.workspaceId, t.vaultKeyId], foreignColumns: [workspaces.id, workspaces.vaultKeyId] }),
     index("vault_directory").on(t.workspaceId,t.createdAt,t.id),
     index("vault_workspace").on(t.workspaceId),
     // Existing standalone secrets have no mailbox or service.

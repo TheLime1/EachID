@@ -1,13 +1,15 @@
 import { defineConfig } from "@playwright/test";
+import { baseURL, port } from "./tests/fixtures/origin";
 export default defineConfig({
   testDir: "./tests/browser",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL,
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
   webServer: {
     command: "bun run preview",
-    url: "http://127.0.0.1:3000",
+    url: baseURL,
+    env: { PORT: port },
     reuseExistingServer: !process.env.CI,
   },
 });

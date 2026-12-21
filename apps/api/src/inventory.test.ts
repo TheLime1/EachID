@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { createApp } from "./app";
 import { importVaultKey } from "./crypto";
-import { sealedLogin, unlockTestVault } from "./vault-test-helpers";
 import * as schema from "./schema";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -42,6 +41,7 @@ describe.skipIf(!url)("Account inventory", () => {
       });
       const app = createApp({
         db,
+        credentialKek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]),
         ingestSecret: secret,
         origins: ["https://eachid.example"],
         kek: await importVaultKey(
@@ -54,8 +54,6 @@ describe.skipIf(!url)("Account inventory", () => {
           return {
             userId: token === "Bearer other" ? other : owner,
             recentlyVerified: token !== "Bearer stale",
-            orgId: null,
-            orgRole: null,
           };
         },
         mcpAuth: {
@@ -168,15 +166,14 @@ describe.skipIf(!url)("Account inventory", () => {
       expect(
         (await (await rest(path, "GET", undefined, "other")).json()).total,
       ).toBe(0);
-      const vault = await unlockTestVault(rest);
       const save = async (service: string) =>
         (
-          await rest("/v1/vault", "POST", await sealedLogin(vault, {
+          await rest("/v1/vault", "POST", {
             ...account,
             service,
             password: "test-secret",
             username: "private-login",
-          }))
+          })
         ).json();
       const saved = await save(service);
       expect(saved.id).toBeTruthy();

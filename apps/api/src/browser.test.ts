@@ -252,7 +252,6 @@ test("the API rejects external tasks and website details before touching billing
   const app = new Hono<AppEnv>();
   const db = new Proxy({} as Database, { get() { throw Error("Unexpected database access"); } });
   app.use("*", async (c, next) => {
-    c.set("isPersonal", true);
     c.set("workspaceId", uuid());
     return next();
   });
@@ -273,7 +272,7 @@ test("the API rejects external tasks and website details before touching billing
 test("the driver rejects external jobs before accessing the database or a browser", async () => {
   for (const task of ["signup", "signin"]) {
     const driver = { job: { task } } as Driver;
-    await expect(drive(driver)).rejects.toThrow("Cloud cannot access end-to-end encrypted Vault credentials");
+    await expect(drive(driver)).rejects.toThrow("Cloud tasks cannot access saved passwords");
   }
 });
 
@@ -341,6 +340,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     );
     app = createApp({
       db,
+      credentialKek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]),
       kek,
       cloudUsers: config.users,
       ingestSecret: uuid(),
@@ -348,8 +348,6 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       githubUsername: async (id) => (id === owner ? prefix : null),
       authenticate: async (r) => ({
         userId: r.headers.get("Authorization")!.slice(7),
-        orgId: null,
-        orgRole: null,
       }),
       mcpAuth: {
         resource: "https://api.eachid.dev/mcp",
@@ -428,7 +426,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
   });
   // This suite tests directory metadata. No secret decryption is needed.
   const vaultStub = {
-    vaultKeyId: "a".repeat(64),
+    wrappedKey: "test", wrapIv: "AAAAAAAAAAAAAAAA",
     dataIv: "AAAAAAAAAAAAAAAA", ciphertext: "private",
   };
   test("reuse skips registered accounts and busy mailboxes and preserves explicit names", async () => {
@@ -450,7 +448,6 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     const job = await post("browser", {
       identityId: c.id, task: "benchmark", mode: "local", idempotencyKey: uuid(),
     });
-    await db.update(workspaces).set({ vaultKeyId: vaultStub.vaultKeyId }).where(eq(workspaces.id, workspaceId));
     const [login] = await db.insert(schema.vaultEntries).values({
       workspaceId, id: uuid(), identityId: b.id, label: "demo.test", serviceKey: "demo.test",
       ...vaultStub,
@@ -477,7 +474,6 @@ describe.skipIf(!url)("isolated browser jobs", () => {
   test("directory pages remain bounded across thousands of records", async () => {
     const inbox = await allocate();
     const workspaceId = inbox.workspaceId;
-    await db.update(workspaces).set({ vaultKeyId: vaultStub.vaultKeyId }).where(eq(workspaces.id, workspaceId));
     const stub = {
       wrappedKey: "private",
       wrapIv: "private",
@@ -1024,6 +1020,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     };
     const paid = createApp({
       db,
+      credentialKek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]),
       kek,
       billing,
       cloudUsers: config.users,
@@ -1031,8 +1028,6 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       origins: ["https://eachid.dev"],
       authenticate: async (r) => ({
         userId: r.headers.get("Authorization")!.slice(7),
-        orgId: null,
-        orgRole: null,
       }),
     });
     const link = (user: string) =>

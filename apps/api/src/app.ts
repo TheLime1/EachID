@@ -4,8 +4,8 @@ import { enqueueMail, webhookRoutes } from "./webhooks";
 import { adminRoutes, type Directory } from "./admin";
 import { inventoryRoutes } from "./inventory";
 import { allocate, preferences } from "./provision";
-import { forwardingRoutes } from "./forwarding";
-import { vaultKeyAccess, vaultKeyManagement } from "./vault-keys";
+import { forwardMailbox, forwardingRoutes } from "./forwarding";
+import { exchangeLocalCode, vaultKeyAccess, vaultKeyManagement } from "./vault-keys";
 import { vaultRoutes } from "./vault";
 import { readJson, idParam } from "./request";
 import { identityView, matches } from "./directory";
@@ -43,8 +43,6 @@ export type Session = {
   userId: string;
   domainVerified?: boolean;
   recentlyVerified?: boolean;
-  orgId: string | null | undefined;
-  orgRole: string | null | undefined;
 };
 type Dependencies = {
   ownerId?: string;
@@ -58,6 +56,7 @@ type Dependencies = {
   origins: string[];
   frontendOrigin?: string;
   kek: CryptoKey;
+  credentialKek: CryptoKey;
   ingestSecret: string;
   dashboardSecret?: string;
   entri?: { applicationId: string; secret: string };
@@ -134,6 +133,7 @@ export function createApp({
   origins,
   frontendOrigin,
   kek,
+  credentialKek,
   ingestSecret,
   dashboardSecret,
   entri,
@@ -178,7 +178,7 @@ export function createApp({
     "/v1/*",
     cors({
       origin: (origin) => (origins.includes(origin) ? origin : null),
-      allowHeaders: ["Authorization", "Content-Type", "X-EachID-Workspace", "Idempotency-Key"],
+      allowHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
       allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       maxAge: 600,
     }),
@@ -199,7 +199,7 @@ export function createApp({
     if (!["GET", "POST", "PATCH"].includes(request.method))
       return new Response(null, { status: 405 });
     return workspaceApi.fetch(request, {
-      session: { userId, orgId: null, orgRole: null }, mcp: true, clientId, tool,
+      session: { userId }, mcp: true, clientId, tool,
     });
   }, mcpAuth));
   const bot = siteBot(db, kek);
@@ -212,7 +212,8 @@ export function createApp({
     c.json(await exercise(db, kek, idParam(c.req.param("id")),
       c.req.header("Authorization"), await readJson(c.req.raw, z.unknown()))),
   );
-  const keyApi = vaultKeyAccess(db, handleError);
+  app.post("/local-vault/exchange", (c) => exchangeLocalCode(db, c.req.raw));
+  const keyApi = vaultKeyAccess(db, handleError, credentialKek);
   // The dashboard Worker authenticates separately from the personal Clerk session.
   // An API client with a session alone cannot enter the management router.
   app.all("/workspace/keys/*", async (c) => {
@@ -237,20 +238,15 @@ export function createApp({
   });
   workspaceApi.use("*", async (c, next) => {
     const { session } = c.env;
-    const mode = c.req.header("X-EachID-Workspace") ?? "personal";
-    if (mode !== "organization" && mode !== "personal")
-      return c.json({ error: "Unknown workspace selector" }, 400);
-    const ownerId = mode === "personal" ? session.userId : session.orgId;
-    if (!ownerId) return c.json({ error: "Select an organization" }, 403);
-    const isAdmin = mode === "personal" || session.orgRole === "org:admin";
-    if (!isAdmin && !["GET", "HEAD"].includes(c.req.method))
-      return c.json({ error: "Organization administrator required" }, 403);
-    const ownerColumn = mode === "personal" ? workspaces.clerkUserId : workspaces.clerkOrganizationId;
-    const owner = mode === "personal" ? { clerkUserId: ownerId } : { clerkOrganizationId: ownerId };
+    // Never silently reroute requests from old organization clients.
+    const selector = c.req.header("X-EachID-Workspace");
+    if (selector !== undefined && selector !== "personal")
+      return c.json({ error: "Unsupported workspace" }, 403);
+    const owner = { clerkUserId: session.userId };
     const [found] = await db
       .select({ id: workspaces.id })
       .from(workspaces)
-      .where(eq(ownerColumn, ownerId))
+      .where(eq(workspaces.clerkUserId, session.userId))
       .limit(1);
     let workspace = found;
     if (!workspace) {
@@ -259,14 +255,12 @@ export function createApp({
         .insert(workspaces)
         .values(owner)
         .onConflictDoUpdate({
-          target: ownerColumn,
+          target: workspaces.clerkUserId,
           set: owner,
         })
         .returning({ id: workspaces.id });
     }
     c.set("workspaceId", workspace.id);
-    c.set("isAdmin", isAdmin);
-    c.set("isPersonal", mode === "personal");
     c.set("domainVerified", !!session.domainVerified);
     await next();
     await recordActivity(db, c, c.env.clientId, c.env.tool).catch(() => console.error("Activity recording failed"));
@@ -279,7 +273,6 @@ export function createApp({
   workspaceApi.route("/v1/domains", domainRoutes(db, bot.resolveDns, entri, kek));
 
   async function inboxPrefix(c: Context<WorkspaceEnv>) {
-    if (!c.get("isPersonal")) return null;
     const workspaceId = c.get("workspaceId");
     const lookup = async () => (await db.select().from(inboxPrefixes)
       .where(eq(inboxPrefixes.workspaceId, workspaceId)))[0]?.prefix;
@@ -290,24 +283,16 @@ export function createApp({
     // Simultaneous first visits can race. Never reassign a previous owner's prefix.
     await db.transaction(async tx => {
       const [reserved] = await tx.insert(inboxPrefixes).values({ workspaceId, prefix }).onConflictDoNothing().returning();
-      if (reserved) await tx.insert(identities).values({
-        workspaceId, email: prefix + ".forward@" + sharedDomain, isForwarding: true,
-        name: "Forward", agent: "Forward", icon: "inbox",
-      });
+      if (reserved) await tx.insert(identities).values(forwardMailbox(workspaceId, prefix));
     });
     const assigned = await lookup();
     if (!assigned) throw new HTTPException(409, { message: "This GitHub prefix is already reserved" });
     return assigned;
   }
 
-  workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c), ...(ownerId && c.get("isPersonal") && !c.env.mcp && c.env.session.userId===ownerId ? {owner:true}: {}) }));
+  workspaceApi.get("/v1/inbox-prefix", async (c) => c.json({ prefix: await inboxPrefix(c), ...(ownerId && !c.env.mcp && c.env.session.userId===ownerId ? {owner:true}: {}) }));
   workspaceApi.route("/v1/forwarding", forwardingRoutes<WorkspaceEnv>(db, inboxPrefix));
 
-  workspaceApi.use("/v1/inboxes/*", async (c, next) => {
-    if (!c.get("isPersonal"))
-      return c.json({ error: "Use your personal workspace" }, 403);
-    return next();
-  });
   workspaceApi.get("/v1/inboxes/preferences", async (c) =>
     c.json(await preferences(db, c.get("workspaceId"), await inboxPrefix(c))),
   );
@@ -350,7 +335,6 @@ export function createApp({
     ),
   );
   workspaceApi.post("/v1/agents", async (c) => {
-    if (!c.get("isPersonal")) return c.json({ error: "Use your personal workspace" }, 403);
     const { name, color = "lime", email, icon } = await readJson(
       c.req.raw, z.strictObject({ name: label, color: inboxColor.optional(), icon: inboxIcon.optional(), email: address }),
     );
@@ -366,7 +350,7 @@ export function createApp({
       return c.json(await db.select(identityView).from(identities).where(workspace).orderBy(desc(identities.isForwarding),identities.email));
     const {id,q,size,offset} = filters(c.req.query());
     const filter = c.req.query("forService");
-    if (filter !== undefined && (!c.get("isAdmin") || c.env.mcp))
+    if (filter !== undefined && c.env.mcp)
       return c.json({ error: "Vault access required" }, 403);
     const service = filter === undefined ? undefined : accountService(filter);
     if (service === null) return c.json({ error: "Invalid service name or website" }, 400);
@@ -403,6 +387,8 @@ export function createApp({
       if (!prefix || !local.startsWith(prefix + "."))
         return c.json({ error: "Use your assigned GitHub prefix on eachid.email" }, 422);
       const mailbox = local.slice(prefix.length + 1);
+      if (mailbox === "forward")
+        return c.json({ error: "Address already in use" }, 409);
       if (mailbox.length > mailboxMaxLength(prefix) || !/^[a-z0-9_-]+(?:[.][a-z0-9_-]+)*$/.test(mailbox))
         return c.json({ error: "Invalid eachid.email mailbox name" }, 422);
     } else if (!/^[a-z0-9._-]{1,41}$/.test(local))
@@ -577,7 +563,6 @@ export function createApp({
     });
   });
   workspaceApi.delete("/v1/messages/:id", async (c) => {
-    if (!c.get("isAdmin")) return c.json({ error: "Administrator required" }, 403);
     const [removed] = await db.delete(messages).where(and(
       eq(messages.id, idParam(c.req.param("id"))),
       sql`${messages.identityId} in (select ${identities.id} from ${identities} where ${identities.workspaceId} = ${c.get("workspaceId")})`,
@@ -659,7 +644,7 @@ export function createApp({
       : c.json({ accepted: true }, status);
   });
 
-  workspaceApi.route("/v1", passwordRoutes(db));
-  workspaceApi.route("/v1/vault",vaultRoutes(db));
+  workspaceApi.route("/v1", passwordRoutes(db, credentialKek));
+  workspaceApi.route("/v1/vault",vaultRoutes(db, credentialKek));
   return app;
 }

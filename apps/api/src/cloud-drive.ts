@@ -109,7 +109,7 @@ export async function drive(
 ) {
   const { db, job } = d;
   // Defense in depth for leases issued by older workers. Only the isolated
-  // exercise uses a disposable password, never a website login or Vault key.
+  // exercise uses a disposable password, never a website login or API token.
   if (job.task !== "benchmark") throw new TaskFailed(localOnly);
   const { workspaceId, identityId, target } = job;
   const origin = new URL(target).origin;

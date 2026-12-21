@@ -1,7 +1,4 @@
-import { useAuth } from "@clerk/react";
-import { useVerifiedAction } from "./fresh-session";
 import { accountService } from "@eachid/contracts";
-import { useVault } from "./vault-lock";
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -19,9 +16,7 @@ import {
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import {
-  apiOrigin,
-  openCredential,
-  type EncryptedEntry,
+  type VaultEntry,
   workspaceRequest,
   type TokenProvider,
   type InventoryEntry,
@@ -73,20 +68,6 @@ function AccountRow({
   edit?: Edit;
   manage: (entry: AccountEntry) => void;
 }) {
-  const vault = useVault();
-  const { getToken: freshToken } = useAuth();
-  const removeVerified = useVerifiedAction(async (url: string) => {
-    const token = await freshToken({ skipCache: true });
-    if (!token) throw new Error();
-    const response = await fetch(url, {
-      method: "DELETE",
-      headers: { Authorization: "Bearer " + token },
-      cache: "no-store",
-      redirect: "error",
-    });
-    if (response.status === 403) return response.json();
-    return response.status === 204;
-  });
   const label = account?.isForwarding
     ? account.service + " · " + (account.accountLabel || account.id.slice(0, 8))
     : (account?.service ?? entry?.label);
@@ -109,8 +90,10 @@ function AccountRow({
       if (document.hidden) hide();
     };
     document.addEventListener("visibilitychange", conceal);
+    window.addEventListener("pagehide", hide);
     return () => {
       document.removeEventListener("visibilitychange", conceal);
+      window.removeEventListener("pagehide", hide);
       generation.current++;
     };
   }, []);
@@ -131,7 +114,7 @@ function AccountRow({
     setError("");
     setPending(true);
     try {
-      const row = await workspaceRequest<EncryptedEntry>(api, getToken, path);
+      const row = await workspaceRequest<VaultEntry>(api, getToken, path);
       if (
         !entry ||
         row.id !== entry.id ||
@@ -142,8 +125,7 @@ function AccountRow({
             accountService(account.service)?.key)
       )
         throw new Error("Vault entry changed.");
-      const record = await openCredential(vault, row);
-      if (current === generation.current && !document.hidden) setLogin(record);
+      if (current === generation.current && !document.hidden) setLogin(row);
     } catch {
       if (current === generation.current)
         setError("Couldn’t retrieve this login. Try again.");
@@ -156,8 +138,7 @@ function AccountRow({
     setPending(true);
     setError("");
     try {
-      if ((await removeVerified(apiOrigin(api) + path)) !== true)
-        throw new Error();
+      await workspaceRequest(api, getToken, path, "DELETE");
       toast.success(legacy ? "Secret removed" : "Saved login removed");
       await refresh();
     } catch {

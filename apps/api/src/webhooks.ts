@@ -59,7 +59,7 @@ export function webhookRoutes(
 ) {
   const api = new Hono<AppEnv & { Bindings: { mcp?: boolean } }>();
   api.use("*", async (c, next) => {
-    if (!c.get("isPersonal") || !c.get("isAdmin") || c.env.mcp)
+    if (c.env.mcp)
       return c.json({ error: "Personal workspace required" }, 403);
     return next();
   });

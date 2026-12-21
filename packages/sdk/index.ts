@@ -1,6 +1,5 @@
-export * from "./vault.js";
 import { identitySchema } from "@eachid/contracts";
-export {EachID, verifyWebhook, type InventoryEntry, type VaultLogin, type VaultReveal, type Mailbox, type Page} from "./client.js";
+export {EachID, verifyWebhook, type InventoryEntry, type VaultEntry, type VaultLogin, type VaultReveal, type Mailbox, type Page} from "./client.js";
 
 export class EachIDError extends Error {
   constructor(message:string,readonly status:number,readonly reverificationRequired:boolean) { super(message); this.name="EachIDError"; }
@@ -38,7 +37,7 @@ export async function workspaceRequest<T>(
   const origin = apiOrigin(baseUrl);
   const token = await getToken();
   if (!token) throw new Error("Sign in to your EachID account.");
-  if (token.trim().startsWith("eid_local_")) throw new Error("A local Vault key cannot be used as an API token.");
+  if (token.trim().startsWith("eid_local_")) throw new Error("Invalid EachID API token.");
   const url = new URL(path, origin);
   if (query) url.search = query.toString();
   const response = await fetch(url, {

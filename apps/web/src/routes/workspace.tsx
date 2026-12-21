@@ -1,3 +1,4 @@
+import { ConnectLocal } from "../components/connect-local";
 import { FreshSessionProvider } from "../components/fresh-session";
 import {useCollectionLayout} from "../components/collections";
 import { CloudNav, CloudDashboard, BillingDashboard, UsageDashboard } from "../components/cloud-dashboard";
@@ -93,6 +94,7 @@ type WorkspaceSearch = {
   plan?: "cloud";
   create?: string;
   forwarding?: "setup";
+  connect?: string;
 };
 function isSection(value: unknown): value is Section {
   return typeof value === "string" && (Object.hasOwn(sections, value) || ["Billing","Usage","Admin"].includes(value));
@@ -123,6 +125,7 @@ export const Route = createFileRoute("/workspace")({
     ) {
       search.domain = s.domain;
     }
+    if (s.view === "API" && typeof s.connect === "string" && s.connect.length <= 96) search.connect = s.connect;
     if (s.view === "Messages" && typeof s.inbox === "string" && s.inbox) {
       search.inbox = s.inbox;
     }
@@ -236,6 +239,11 @@ function Session() {
       </Gate>
     );
   }
+  if (search.connect) return (
+    <FreshSessionProvider>
+      <Gate><ConnectLocal key={userId} request={search.connect} /></Gate>
+    </FreshSessionProvider>
+  );
   return <DeveloperWorkspace key={userId} />;
 }
 function DeveloperWorkspace() {
