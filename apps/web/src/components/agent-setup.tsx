@@ -16,15 +16,6 @@ const prompt = [
   "For this setup, call list_identities with page 1 and verifySetup=true to check all six permissions. Report only the inbox count from total. If a permission is missing, explain what it allows and let me decide whether to grant it. Do not read messages or passwords, start browser tasks or change workspace data during setup.",
 ].join("\n\n");
 
-export function AgentAccessNotice() {
-  return (
-    <p id="agent-access" className="agent-access">
-      Approving this connection lets your agent read mail and saved passwords.
-      Passwords may appear in AI history.
-    </p>
-  );
-}
-
 export function WorkspaceAgentSetup() {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
@@ -45,7 +36,6 @@ export function WorkspaceAgentSetup() {
           <strong>Connect an agent</strong>
           <button aria-label="Close"><X size={18} /></button>
         </form>
-        <AgentAccessNotice />
         <p>Paste the setup prompt into your agent, then review the six permissions in your browser.</p>
         <div className="agent-setup-actions">
           <AgentSetup className="primary" />
@@ -66,7 +56,6 @@ export function AgentSetup({
   return (
     <CopyButton
       className={className}
-      describedBy="agent-access"
       value={full ? skill : prompt}
       label={full ? "Copy skill" : "Copy agent setup"}
       feedback={full ? "Skill copied" : "Paste into your agent"}
@@ -86,7 +75,6 @@ export function CopyButton({
   feedback = "Copied",
   title = label,
   disabled,
-  describedBy,
 }: {
   value: string;
   className?: string;
@@ -94,7 +82,6 @@ export function CopyButton({
   feedback?: string;
   title?: string;
   disabled?: boolean;
-  describedBy?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -121,7 +108,6 @@ export function CopyButton({
         className={className}
         onClick={() => void copy()}
         aria-label={label}
-        aria-describedby={describedBy}
         title={title}
         disabled={disabled}
       >

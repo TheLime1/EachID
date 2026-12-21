@@ -332,12 +332,10 @@ export function SignupDemo() {
           </button>
         </div>
       </form>
-      {error ? (
+      {error && (
         <p role="alert">
           Choose one of the seven platforms above to try its demo.
         </p>
-      ) : (
-        <p>Simulation only. No real accounts are created.</p>
       )}
     </section>
   );

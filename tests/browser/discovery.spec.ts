@@ -119,8 +119,7 @@ test("one copy action connects agents to the same server advertised by the skill
     card.transport.endpoint,
   );
   const setup = page.getByRole("button", { name: "Copy agent setup" });
-  await expect(page.locator("#agent-access")).toBeVisible();
-  await expect(setup).toHaveAccessibleDescription(/read mail and saved passwords/);
+  await expect(setup).toBeVisible();
   await setup.click();
   await expect(
     page.getByRole("button", { name: "Copy agent setup" }),
@@ -145,7 +144,7 @@ test("one copy action connects agents to the same server advertised by the skill
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(prompt).not.toContain("codex mcp login");
   await page.goto("/docs");
-  await expect(page.locator("#agent-access")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy agent setup" })).toBeVisible();
   await page.getByRole("button", { name: "Copy skill", exact: true }).click();
   await expect(page.getByText("Skill copied")).toBeVisible();
   expect(

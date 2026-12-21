@@ -123,23 +123,6 @@ pre,
 code {
   font-family: var(--mono);
 }
-.agent-access {
-  flex-basis: 100%;
-  margin: 0;
-  color: #c4c6cc;
-  font-size: 13px;
-  line-height: 1.5;
-  text-wrap: balance;
-}
-.hero-actions .agent-access {
-  max-width: 46ch;
-  margin-bottom: 14px;
-  text-shadow: 0 1px 5px #000;
-}
-.agent-copy .agent-access {
-  margin: 16px 0 10px;
-  font-size: 15px;
-}
 .agent-copy {
   width: min(92vw, 510px);
   margin: auto;

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Globe2, Link2, Monitor } from "lucide-react";
 import sections from "virtual:eachid-guide";
-import { AgentAccessNotice, AgentSetup, CopyButton } from "../components/agent-setup";
+import { AgentSetup, CopyButton } from "../components/agent-setup";
 import { DomainPrompt, Examples, ForwardingPrompt } from "../components/guide-examples";
 import { GuideOutline } from "../components/guide-outline";
 import { withIntegrationMarks } from "../components/integration-name";
@@ -117,7 +117,6 @@ function Docs() {
                       />
                       {id === "workspace-mcp" && !i && (
                         <div className="guide-actions">
-                          <AgentAccessNotice />
                           <AgentSetup className="primary" />
                           <AgentSetup full />
                         </div>

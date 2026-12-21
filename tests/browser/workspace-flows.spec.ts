@@ -266,12 +266,12 @@ test("unread reader keeps both neighbors through read receipts, then closes on d
   await expect(rows.last()).toContainText("middle");
 });
 
-test("workspace explains password access before copying the hosted setup prompt", async ({ page }) => {
+test("workspace links to permissions and copies the hosted setup prompt", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/workspace?view=Messages");
   await page.getByRole("button", { name: "Connect an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Connect an agent" });
-  await expect(dialog.getByText(/read mail and saved passwords/)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Review permissions" })).toBeVisible();
   await dialog.getByRole("button", { name: "Copy agent setup" }).click();
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toContain("https://api.eachid.dev/mcp");
