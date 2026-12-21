@@ -173,8 +173,6 @@ const providers = [
 ];
 const features = [
   ["Unlimited agent inboxes", true, "10 inboxes", "5 agents"],
-  ["Hosted login benchmark", true, false, false],
-  ["Login benchmark reports", true, false, false],
   ["Custom domain support", true, true, true],
   ["Unlimited inboxes on the free plan", true, "3 inboxes", "1 agent"],
   ["MCP integration", true, true, true],
