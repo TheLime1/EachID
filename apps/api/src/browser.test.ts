@@ -1069,7 +1069,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
   test.skipIf(!process.env.CHROMIUM_PATH)(
     "Wavedash signup verifies one fresh inbox challenge, requires server confirmation and never traces codes",
     async () => {
-      for (const flow of ["auto", "manual", "ambiguous", "rejected"]) {
+      for (const flow of ["auto", "manual", "ambiguous", "rejected", "navigation", "unconfirmed"]) {
         const inbox = await allocate();
         const proposal = await post("browser", {
           identityId: inbox.id, mode: "cloud", task: "signup",
@@ -1109,6 +1109,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
             }
             if (path === "/auth/verify") {
               attempts++;
+              if (flow === "navigation" || flow === "unconfirmed") return route.fulfill({ body: "" });
               const valid = request.postData() === "code=0AB4C" && flow !== "rejected";
               return route.fulfill({ json: valid ? { type: "redirect", status: 303, location: "/" } :
                 { type: "failure", status: 400 } });
@@ -1126,6 +1127,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
                   event.preventDefault();
                   await fetch('/auth/verify', {method:'POST',body:'code='+input.value});
                   form.remove();
+                  if ('${flow}' === 'navigation') document.body.innerHTML = '<button>Account menu</button>';
                 };
                 if ('${flow}' === 'auto') input.oninput = () => { if (input.value.length === 5) form.requestSubmit() };
               };
@@ -1137,7 +1139,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         expect(job.id).toBe(proposal.id);
         await pool.processJob(job);
         const result = await post("browser/" + job.id);
-        const success = flow === "auto" || flow === "manual";
+        const success = flow === "auto" || flow === "manual" || flow === "navigation";
         expect(result.status).toBe(success ? "success" : "failed");
         expect(result.credentialSaved).toBe(success);
         expect(attempts).toBe(flow === "ambiguous" ? 0 : 1);
@@ -1145,7 +1147,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         expect(JSON.stringify(report)).not.toMatch(/0AB4C|2DEF0|OLD00|@eachid.email/);
         if (!success) expect(report.items[0].phase).toBe("verify");
       }
-    }, 60000,
+    }, 90000,
   );
   test.skipIf(!process.env.CHROMIUM_PATH)(
     "three Cloud signups fill custom birthday dropdowns in fresh browsers and leave sign-in alone",

@@ -11,7 +11,7 @@ type Event = {
     | "Browser stopped" | "Shutdown pending" | "Navigation" | "Document response"
     | "Form response" | "Signup link" | "Agreement" | "Birthday" | "Verification required"
     | "Verification message matched" | "Verification entered" | "Verification confirmed"
-    | "No unique verification message" | "Verification response missing" | "Verification response unconfirmed"
+    | "No unique verification message" | "Verification response missing" | "Verification response unconfirmed" | "Verification response"
     | "Controls" | "Model input" | "Model decision" | "Field filled" | "Signup form"
     | "Submit requested" | "Click completed" | "Worker failed" | "Browser error";
   controls?: string[];
@@ -19,7 +19,8 @@ type Event = {
   step?: number;
   status?: number;
   result?: "handled" | "disabled" | "private" | "unsupported" | "filled" | "match"
-    | "mismatch" | "missing password" | "timeout" | "aborted" | "provider" | "task" | "unexpected";
+    | "mismatch" | "missing password" | "timeout" | "aborted" | "provider" | "task" | "unexpected"
+    | "accepted" | "rejected" | "unknown";
 };
 export type BrowserTrace = {
   instructions?: string;

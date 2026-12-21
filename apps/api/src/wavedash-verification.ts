@@ -1,5 +1,5 @@
 import { and, eq, gte, isNull } from "drizzle-orm";
-import type { Page, Request } from "playwright-core";
+import type { Page, Request, Response } from "playwright-core";
 import type { Driver } from "./cloud-drive";
 import { decryptValue } from "./crypto";
 import { messages } from "./schema";
@@ -49,6 +49,55 @@ function verificationRequest(req: Request, code: string) {
   return !!data && new RegExp("\\b" + code + "\\b", "i").test(data);
 }
 
+// Read the action as soon as headers arrive. After navigation the CDP
+// session may no longer have the body of the preceding fetch.
+async function outcome(result: Response) {
+  const action = await result.json().catch(() => null);
+  const status = result.status();
+  if (status >= 400 || action?.type === "failure" || action?.type === "error" ||
+      action?.verified === false || action?.status >= 400) return { status, state: "rejected" } as const;
+  const redirect = action?.type === "redirect" ? action.location : result.headers().location;
+  const success = result.ok() && ((action?.type === "success" && action.status === 200) || action?.verified === true);
+  const redirected = (result.ok() || [302,303].includes(status)) &&
+    typeof redirect === "string" && URL.canParse(redirect, origin) &&
+    new URL(redirect, origin).origin === origin &&
+    !/^\/auth\/(?:sign-up|verify|error)/.test(new URL(redirect, origin).pathname);
+  return { status, state: success || redirected ? "accepted" : "unknown" } as const;
+}
+
+async function confirmedSession(page: Page, email: string) {
+  // Inspect the result in the original browser. A new document, an empty
+  // code field or a successful HTTP transport does not prove activation.
+  const signedIn = page.getByRole("button", { name: /^(?:sign out|log out|account menu|user menu|my profile|profile menu)$/i })
+    .or(page.getByRole("link", { name: /^(?:sign out|log out|my profile|account settings)$/i }));
+  const confirmation = page.getByText(/^(?:your )?(?:email(?: address)? (?:has been )?verified|account (?:successfully )?created)[.!]?$/i);
+  const onboarding = page.getByRole("heading", { name: /^(?:choose|pick|create|set) (?:a |your )?(?:username|display name|handle)$/i });
+  const signedOut = page.getByRole("button", { name: /^(?:sign in|sign up|create account)$/i });
+  for (let i = 0; i < 12; i++) {
+    if (new URL(page.url()).origin !== origin) return false;
+    if (await confirmation.first().isVisible()) return true;
+    if (!await signedOut.count() && (await signedIn.count() ||
+        (await onboarding.count() && await page.getByText(email, { exact: true }).count()))) return true;
+    await sleep(350);
+  }
+  // Probe the public sign-in page without filling or submitting anything.
+  // An authenticated session redirects to the application instead of the
+  // credential form presented to a fresh browser.
+  const probe = await page.context().newPage();
+  try {
+    const res = await probe.goto(origin + "/auth/sign-in", { waitUntil: "domcontentloaded", timeout: 10000 });
+    if (!res?.ok() || !res.request().redirectedFrom()) return false;
+    const destination = new URL(probe.url());
+    if (destination.origin !== origin || destination.pathname !== "/") return false;
+    await probe.locator("body").waitFor({ state: "visible" });
+    return !await probe.locator('input[type=password]:visible').count() &&
+      !await probe.getByRole("button", { name: /^(sign in|sign up)$/i }).count() &&
+      await probe.getByText("Home", { exact: true }).count() > 0;
+  } finally {
+    await probe.close();
+  }
+}
+
 export async function verifyWavedash(d: Driver, page: Page, since: Date, selector: string) {
   const { job } = d;
   const atSite = () => new URL(page.url()).origin === origin;
@@ -72,7 +121,7 @@ export async function verifyWavedash(d: Driver, page: Page, since: Date, selecto
   page.on("request", watch);
   try {
     const response = page.waitForResponse(r => verificationRequest(r.request(), code),
-      { timeout: 15000 }).catch(() => null);
+      { timeout: 15000 }).then(outcome).catch(() => null);
     if (count === 1) {
       await inputs.pressSequentially(code, { delay: 60 });
     } else {
@@ -95,19 +144,13 @@ export async function verifyWavedash(d: Driver, page: Page, since: Date, selecto
       record(job, { phase: "verify", event: "Verification response missing" });
       return false;
     }
-    // A 200 alone can still be a SvelteKit validation failure.
-    const action = await result.json().catch(() => null);
-    const redirect = action?.type === "redirect" ? action.location : result.headers().location;
-    const success = result.ok() && ((action?.type === "success" && action.status === 200) || action?.verified === true);
-    const redirected = (result.ok() || [302,303].includes(result.status())) &&
-      typeof redirect === "string" && URL.canParse(redirect, origin) &&
-      new URL(redirect, origin).origin === origin &&
-      !/^\/auth\/(?:sign-up|verify|error)/.test(new URL(redirect, origin).pathname);
-    if (!success && !redirected) {
-      record(job, { phase: "verify", event: "Verification response unconfirmed", status: result.status() });
+    record(job, { phase: "verify", event: "Verification response", result: result.state, status: result.status });
+    if (result.state === "rejected") return false;
+    await inputs.first().waitFor({ state: "hidden", timeout: 8000 });
+    if (result.state === "unknown" && !await confirmedSession(page, job.email)) {
+      record(job, { phase: "verify", event: "Verification response unconfirmed", status: result.status });
       return false;
     }
-    await inputs.first().waitFor({ state: "hidden", timeout: 8000 });
     if (!atSite() || await page.locator('[role=alert]:visible').filter({
       hasText: /invalid|incorrect|expired|failed|denied|error/i,
     }).count()) return false;
