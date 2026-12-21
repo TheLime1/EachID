@@ -82,9 +82,8 @@ export function CloudNav() {
     refetchIntervalInBackground: desktop,
   });
   const latest = notices.data?.items[0]?.endedAt ?? "";
-  const unread =
-    notices.data?.items.filter((n) => n.endedAt && n.endedAt > seen).length ??
-    0;
+  const unreadItems = notices.data?.items.filter((n) => n.endedAt && n.endedAt > seen) ?? [];
+  const unread = unreadItems.length;
   useEffect(() => {
     if (!notices.data) return;
     const previous = last.current;
@@ -209,13 +208,13 @@ export function CloudNav() {
               <p role="alert">Couldn’t refresh notifications.</p>
             )}
             {notices.isPending && <p role="status">Loading notifications…</p>}
-            {notices.data?.items.length === 0 && <p>No finished tasks yet.</p>}
-            {notices.data?.items.map((n) => (
+            {notices.data && !unread && <p role="status">No unread notifications.</p>}
+            {unreadItems.map((n) => (
               <Link
                 key={n.id}
                 to="/workspace"
                 search={review(n.id)}
-                data-unread={!!n.endedAt && n.endedAt > seen}
+                data-unread
                 onClick={() => setOpen(false)}
               >
                 {n.status === "success" ? (

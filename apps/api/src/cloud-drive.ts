@@ -420,20 +420,32 @@ export async function drive(
             continue;
           }
           idleSteps = 0;
-          // Only normalized actions and state go to the model. No site text, URLs or values.
-          record(job, { phase, event: "Model input", step, controls: [...options.keys()], state: accountState });
-          const { action, usage, reason } = await d.provider
-            .decide(phase, [...options.keys()], d.signal, bench, (model, instructions) => {
-              if (job.meter.trace) Object.assign(job.meter.trace, { model, instructions });
-            }, accountState)
-            .catch(async (err) => {
-              job.meter.incomplete = true;
-              await d.saveMeter();
-              throw err;
-            });
-          job.meter.calls.push(usage);
-          record(job, { phase, event: "Model decision", step, action: options.has(action) ? action : "stop" });
-          await d.saveMeter();
+          let action: string;
+          let reason: string | undefined;
+          // A password confirmation looks like a repeated fill to the model.
+          // The worker can verify the sole signup action against the live form below.
+          if (task === "signup" && phase === "signup" && filledPassword &&
+              options.size === 1 && options.has("click signup")) {
+            action = "click signup";
+            record(job, { phase, event: "Controls", step, controls: [action], action, state: accountState });
+          } else {
+            // Only normalized actions and state go to the model. No site text, URLs or values.
+            const available = [...options.keys()];
+            record(job, { phase, event: "Model input", step, controls: available, state: accountState });
+            const decision = await d.provider
+              .decide(phase, available, d.signal, bench, (model, instructions) => {
+                if (job.meter.trace) Object.assign(job.meter.trace, { model, instructions });
+              }, accountState)
+              .catch(async (err) => {
+                job.meter.incomplete = true;
+                await d.saveMeter();
+                throw err;
+              });
+            ({ action, reason } = decision);
+            job.meter.calls.push(decision.usage);
+            record(job, { phase, event: "Model decision", step, action: options.has(action) ? action : "stop" });
+            await d.saveMeter();
+          }
           let control = options.get(action);
           if (!control) {
             if (reason === "Model response could not be read" || reason === "Model response incomplete")

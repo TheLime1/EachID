@@ -161,6 +161,11 @@ test.skipIf(!process.env.CHROMIUM_PATH)("signup never reuses unrelated controls 
     expect(await matches()).toBe(true);
     await page.locator("form").evaluate(el => el.insertAdjacentHTML("beforeend", '<input hidden type=password value=other>'));
     expect(await matches()).toBe(false);
+    await page.setContent(`<form><input type=email value="fixture@example.org"><input type=password value="test">
+      <button>Register</button><button>Create account</button><button>Continue</button></form>`);
+    expect((await accountActions(page, state)).options.size).toBe(0);
+    await page.getByRole("button", { name: /Register|Create account/ }).evaluateAll(nodes => nodes.forEach(node => node.remove()));
+    expect([...(await accountActions(page, state)).options.keys()]).toEqual(["click signup"]);
     await page.setContent("<button>Account menu</button><button>Register</button>");
     const after = await accountActions(page, { ...state, submitted: true });
     expect([...after.options.keys()]).toEqual(["open account menu"]);
@@ -1230,6 +1235,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       });
       const launches: { metadata: { job: string }; proxyCountryCode: string }[] = [];
       const stopped: string[] = [];
+      const modelActions: string[] = [];
       const provider = providers(config, async (url, init) => {
         if (init.method === "POST") {
           launches.push(JSON.parse(String(init.body)));
@@ -1240,10 +1246,15 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       });
       const agent = worker(db, kek, { ...config, credentialKek }, {
         ...provider,
-        decide: async (phase, controls) => ({
-          action: controls[0], reason: undefined,
-          usage: price(phase, { input_tokens: 1, output_tokens: 1 }),
-        }),
+        decide: async (phase, controls) => {
+          // Reproduce the stop after the second password fill if signup is sent to the model.
+          modelActions.push(controls[0]);
+          return {
+            action: controls[0] === "click signup" ? "stop" : controls[0],
+            reason: undefined,
+            usage: price(phase, { input_tokens: 1, output_tokens: 1 }),
+          };
+        },
       }, d => drive(d, async () => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
         const page = await browser.newPage({ serviceWorkers: "block" });
@@ -1318,7 +1329,11 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         await start(proposal);
         const job = (await agent.claim())!;
         expect(job.id).toBe(proposal.id);
+        modelActions.length = 0;
         await agent.processJob(job);
+        expect(modelActions).toEqual(task === "signup"
+          ? ["open signup", "fill email", "fill password", "fill password"]
+          : ["fill email", "fill password", "click signin"]);
         expect(await post("browser", args)).toMatchObject({
           id: job.id, status: "success", credentialSaved: task === "signup" ? true : null,
         });

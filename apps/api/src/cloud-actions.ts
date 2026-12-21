@@ -63,7 +63,10 @@ export async function accountActions(page: Page, state: AccountState) {
   const matching = submit.and(root.getByRole("button", { name: names[goal] }));
   const next = submit.and(root.getByRole("button", { name: names.next }));
   if (fields.password.length) {
-    if (await matching.count() === 1) options.set("click " + goal, matching);
+    const count = await matching.count();
+    // A generic Continue button cannot disambiguate multiple signup buttons.
+    if (goal === "signup" && count > 1) return { options, fields };
+    if (count === 1) options.set("click " + goal, matching);
     else {
       const fallback = next.or(submit.and(root.getByRole("button", { name: /^submit$/i })));
       if (await fallback.count() === 1) options.set("click " + goal, fallback);

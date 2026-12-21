@@ -618,22 +618,37 @@ test("Billing links Cloud, Usage charts current and historical credits without p
   await expect(page.getByRole("button", {name: "Next month"})).toBeDisabled();
 });
 
-test("Cloud notices retain a read timestamp and open a saved login result", async ({page}) => {
+test("Cloud notices clear on mark all as read and only newer results appear after reload", async ({page}) => {
   const now = new Date().toISOString();
   const finished = {id, target: job.target, task: "signup", status: "success", endedAt: now};
+  const items = [
+    {...finished, id: crypto.randomUUID(), endedAt: new Date(Date.parse(now) - 1000).toISOString()},
+    {...finished, id: crypto.randomUUID(), endedAt: new Date(Date.parse(now) - 2000).toISOString()},
+  ];
   await page.route(origin + "/v1/browser/notifications", route =>
-    route.fulfill({json: {items: [finished]}}));
+    route.fulfill({json: {items}}));
   await page.route(origin + "/v1/browser/" + id, route =>
     route.fulfill({json: { ...job, ...finished, credentialSaved: true, phase: "complete" }}));
   await page.goto("/workspace?view=Cloud");
-  await page.getByRole("button", {name: "Cloud notifications, 1 unread"}).click();
+  await page.getByRole("button", {name: "Cloud notifications, 2 unread"}).click();
+  const popup = page.locator(".cloud-alerts");
+  await expect(popup.getByRole("link")).toHaveCount(2);
   await expect(page.locator(".cloud-alerts .ws-card-heading + .cloud-alert-actions"))
     .toContainText("Mark all as read");
   await expect(page.locator(".cloud-alert-actions button").last()).toHaveText("Mark all as read");
   await page.getByRole("button", {name: "Mark all as read"}).click();
+  await expect(popup.getByRole("link")).toHaveCount(0);
+  await expect(popup.getByText("No unread notifications.")).toBeVisible();
+  await expect(popup.getByRole("button", {name: "Mark all as read"})).toBeDisabled();
+  await page.reload();
+  await page.getByRole("button", {name: "Cloud notifications, 0 unread"}).click();
+  await expect(popup.getByText("No unread notifications.")).toBeVisible();
+  const stored = await page.evaluate(() => JSON.stringify(localStorage));
+  for (const item of items) expect(stored).not.toContain(item.id);
+  items.unshift(finished);
+  await page.reload();
+  await page.getByRole("button", {name: "Cloud notifications, 1 unread"}).click();
+  await expect(popup.getByRole("link")).toHaveCount(1);
   await page.getByRole("link", {name: /Sign up for example.test · Succeeded/}).click();
   await expect(page.getByText("Login saved to Vault.")).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("button", {name: "Cloud notifications, 0 unread"})).toBeVisible();
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(id);
 });
