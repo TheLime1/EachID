@@ -212,7 +212,7 @@ function Comparison() {
             {features.map(([label, ...values]) => (
               <tr key={label}>
                 <th scope="row">{label}</th>
-                {values.map((value, i) => (
+                {values.map((value: boolean | string, i) => (
                   <td key={providers[i].name}>
                     {value === true ? (
                       <Check
