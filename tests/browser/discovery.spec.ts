@@ -140,7 +140,8 @@ test("one copy action connects agents to the same server advertised by the skill
   expect(prompt).toContain("credentialId");
   expect(prompt).toContain("Do not read messages or passwords");
   expect(prompt).toContain("Never ask me to paste an API token into chat");
-  expect(prompt).toContain("Only use EachID Cloud for an explicitly requested login benchmark");
+  expect(prompt).toContain("Default to Local unless I request EachID Cloud");
+  expect(prompt).not.toMatch(/birth[ -]?date|birthday|1990|2005/i);
   expect(prompt).toContain("Preserve local edits");
   expect(prompt).not.toMatch(/skill_versions|versions\.json|sha-?256/i);
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -12,7 +12,7 @@ import {
 import type { Database } from "./types";
 import type { Billing } from "./whop";
 import { browserJobs as jobs, workspaces } from "./schema";
-import { clearSecrets, localOnly, type Job } from "./browser";
+import { clearSecrets, type Job } from "./browser";
 import { creditsExhausted, depleted } from "./cloud-usage";
 import { drive, TaskFailed, type Driver } from "./cloud-drive";
 import {
@@ -57,10 +57,12 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
 export function worker(
   db: Database,
   kek: CryptoKey,
-  config: CloudConfig & { billing?: Billing },
+  config: CloudConfig & { billing?: Billing; credentialKek?: CryptoKey },
   provider = providers(config),
   execute: (d: Driver) => Promise<void> = drive,
 ) {
+  // Older website tasks were retired during the Vault transition. Never replay them.
+  const websiteJob = sql`coalesce(${jobs.meter}->>'websiteTaskVersion', '') = '1'`;
   const running = new Set<Promise<void>>();
   // An unconfirmed allocation or shutdown may still occupy a provider slot.
   const shutdownDeadline = () =>
@@ -72,6 +74,8 @@ export function worker(
       const active = await tx
         .select({
           workspace: jobs.workspaceId,
+          target: jobs.target,
+          task: jobs.task,
         })
         .from(jobs)
         .where(and(eq(jobs.mode, "cloud"), isNotNull(jobs.leaseUntil)));
@@ -90,7 +94,7 @@ export function worker(
             ),
             eq(jobs.mode, "cloud"),
             eq(jobs.status, "queued"),
-            eq(jobs.task, "benchmark"),
+            or(eq(jobs.task, "benchmark"), websiteJob),
             notInArray(
               jobs.workspaceId,
               active.map((a) => a.workspace),
@@ -98,6 +102,10 @@ export function worker(
           ),
         )
         .orderBy(jobs.workspaceId, jobs.queuedAt, jobs.id);
+      const blocked = active
+        .filter((a) => a.task !== "benchmark")
+        .filter((a) => URL.canParse(a.target))
+        .map((a) => new URL(a.target).origin);
       const [job] = await tx
         .select()
         .from(jobs)
@@ -106,7 +114,9 @@ export function worker(
             inArray(jobs.id, heads),
             eq(jobs.mode, "cloud"),
             eq(jobs.status, "queued"),
-            eq(jobs.task, "benchmark"),
+            ...blocked.map(
+              (origin) => sql`not starts_with(${jobs.target}, ${origin + "/"})`,
+            ),
           ),
         )
         .orderBy(jobs.queuedAt, jobs.id)
@@ -169,7 +179,7 @@ export function worker(
       if (job.meter.sessions.some((s) => !s.stopped))
         throw new ProviderError("Previous browser shutdown not confirmed");
       const remote = await provider
-        .start(job.id, phase, true)
+        .start(job.id, phase, job.task === "benchmark")
         .catch(async (err) => {
           job.meter.incomplete = true;
           await saveMeter();
@@ -193,7 +203,8 @@ export function worker(
     let status: "success" | "failed" = "success",
       reason: string | null = null;
     try {
-      if (job.task !== "benchmark") throw new TaskFailed(localOnly);
+      if (job.task !== "benchmark" && job.meter.websiteTaskVersion !== 1)
+        throw new TaskFailed("Request a new Cloud task");
       // Recheck after queueing, before allocating any billable resources.
       const [owner] = await db
         .select({ id: workspaces.clerkUserId, whop: workspaces.whopUserId })
@@ -211,6 +222,7 @@ export function worker(
       await execute({
         db,
         kek,
+        credentialKek: job.task === "benchmark" ? undefined : config.credentialKek,
         job,
         provider,
         session,
@@ -219,8 +231,10 @@ export function worker(
         signal: signal.signal,
       });
       const current = await check();
-      if (current.phase !== "complete")
+      if (job.task === "benchmark" && current.phase !== "complete")
         throw Error("Incomplete");
+      if (job.task === "signup" && !current.vaultId)
+        throw new TaskFailed("Could not confirm that the login was saved in Vault");
     } catch (e) {
       status = "failed";
       // Failed work never consumes the user's credits.
@@ -266,10 +280,10 @@ export function worker(
   async function recover() {
     // Retire pre-upgrade requests without allocating sessions or credits.
     await db.update(jobs).set({
-      ...clearSecrets, status: "cancelled", reason: localOnly, endedAt: new Date(),
+      ...clearSecrets, status: "cancelled", reason: "Request a new Cloud task", endedAt: new Date(),
     }).where(and(
       eq(jobs.mode, "cloud"), inArray(jobs.task, ["signup", "signin"]),
-      inArray(jobs.status, ["pending", "queued"]),
+      sql`not (${websiteJob})`, inArray(jobs.status, ["pending", "queued"]),
     ));
     // Never repeat a possibly submitted form. Close orphaned sessions and reconcile costs.
     await db

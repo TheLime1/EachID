@@ -573,7 +573,7 @@ export class EachID {
     );
   }
   requestBrowserTask(task: Task) {
-    if (task.task !== "benchmark")
+    if (task.mode === "local" && task.task !== "benchmark")
       throw new Error("Use your own browser for website logins.");
     return this.call<Run & { url: string }>("browser", "POST", task);
   }

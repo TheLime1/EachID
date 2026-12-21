@@ -487,7 +487,7 @@
     },
     {
       "name": "request_browser_task",
-      "description": "Request only a disposable EachID benchmark. Use cloud only on explicit request. Share the private approval link and track by ID. Ordinary website signups and sign-ins require the user's local browser. Never send passwords or API tokens.",
+      "description": "Use Cloud on explicit request for signup, signin or benchmark. For websites supply a public HTTPS URL and all six permissions. Use a separate inbox and fresh idempotencyKey per new account. Each task gets a fresh browser. Reuse the key for retries. For Forward, resolve the account first and pass loginEmail for signup or accountId for signin. Requested Cloud signups queue immediately and save confirmed logins to Vault. Share the private approval URL for pending tasks only. Local mode here is for benchmarks only. Never send credentials.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -503,21 +503,40 @@
               "cloud"
             ]
           },
-          "idempotencyKey": {
+          "task": {
+            "type": "string",
+            "enum": [
+              "benchmark",
+              "signup",
+              "signin"
+            ]
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "accountId": {
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
-          "task": {
+          "loginEmail": {
             "type": "string",
-            "const": "benchmark"
+            "maxLength": 254,
+            "format": "email",
+            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
         "required": [
           "identityId",
           "mode",
-          "idempotencyKey",
-          "task"
+          "task",
+          "idempotencyKey"
         ],
         "additionalProperties": false
       },
@@ -533,7 +552,7 @@
     },
     {
       "name": "get_browser_task",
-      "description": "Check benchmark progress, credits or historical job status. Never retry a possible submission automatically.",
+      "description": "Check browser task progress, credits and whether a signup login was saved. Never retry a possible submission automatically.",
       "inputSchema": {
         "type": "object",
         "properties": {

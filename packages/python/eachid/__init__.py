@@ -342,11 +342,9 @@ class EachID:
                              mode: Literal["local", "cloud"], idempotency_key: str,
                              website: str | None = None, account_id: str | None = None,
                              login_email: str | None = None) -> Record:
-        """Request a browser task. Cloud supports the benchmark only."""
-        if mode == "cloud" and task != "benchmark":
-            raise NotImplementedError(
-                "Cloud tasks cannot use saved credentials. Sign up or sign in locally."
-            )
+        """Request a Local benchmark or a Cloud signup, sign-in or benchmark."""
+        if mode == "local" and task != "benchmark":
+            raise ValueError("Use your own browser for local website tasks.")
         return self._request("browser", "POST", _fields(
             task=task, mode=mode, identityId=_uuid(identity_id), website=website,
             accountId=_uuid(account_id) if account_id is not None else None, loginEmail=login_email,

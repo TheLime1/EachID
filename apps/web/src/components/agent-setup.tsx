@@ -15,7 +15,7 @@ const prompt = [
   consent,
   "After approval, reload EachID or use a fresh connection before checking once more. Explain any remaining access issue and let me decide. Never ask me to paste an API token into chat.",
   install + " Do this while waiting for approval when possible. Flag any installation conflict separately. On success report only the inbox count from total.",
-  "For future website tasks only, follow EachID Accounts in my local browser. For requested sign-ins, verify the site and use read_saved_login with the exact service. Confirm ambiguous matches with me and pass the selected credentialId. Leave reset challenges and Vault updates to me. Only use EachID Cloud for an explicitly requested login benchmark.",
+  "For future website tasks, follow EachID Accounts. Default to Local unless I request EachID Cloud. For Local sign-ins, verify the site and use read_saved_login with the exact service. Confirm ambiguous matches with me and pass the selected credentialId. Leave reset challenges and manual Vault updates to me.",
 ].join("\n\n");
 
 export function WorkspaceAgentSetup() {

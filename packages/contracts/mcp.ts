@@ -121,13 +121,12 @@ const tools = {
   },
   request_browser_task: {
     description:
-      "Request only a disposable EachID benchmark. Use cloud only on explicit request. Share the private approval link and track by ID. Ordinary website signups and sign-ins require the user's local browser. Never send passwords or API tokens.",
+      "Use Cloud on explicit request for signup, signin or benchmark. For websites supply a public HTTPS URL and all six permissions. Use a separate inbox and fresh idempotencyKey per new account. Each task gets a fresh browser. Reuse the key for retries. For Forward, resolve the account first and pass loginEmail for signup or accountId for signin. Requested Cloud signups queue immediately and save confirmed logins to Vault. Share the private approval URL for pending tasks only. Local mode here is for benchmarks only. Never send credentials.",
     scope: "inboxes:write",
-    schema: browserRequest.pick({ identityId: true, mode: true, idempotencyKey: true })
-      .extend({ task: z.literal("benchmark") }),
+    schema: browserRequest,
   },
   get_browser_task: {
-    description: "Check benchmark progress, credits or historical job status. Never retry a possible submission automatically.",
+    description: "Check browser task progress, credits and whether a signup login was saved. Never retry a possible submission automatically.",
     scope: "inboxes:read",
     schema: z.strictObject({ id: z.uuid() }),
   },

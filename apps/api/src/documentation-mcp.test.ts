@@ -180,7 +180,7 @@ test("a remote MCP client discovers and reads every published document without a
   }
 });
 
-test("hosted tools neither collect Vault passwords nor dispatch external browser tasks", async () => {
+test("hosted tools reject supplied passwords including on browser tasks", async () => {
   for (const name of ["save_account", "update_password", "request_password_change", "get_password_change", "find_recovery_email"]) {
     expect(mcpTools).not.toHaveProperty(name);
   }
@@ -202,7 +202,7 @@ test("hosted tools neither collect Vault passwords nor dispatch external browser
       identityId: crypto.randomUUID(), mode: "cloud", task, website: "https://example.test",
       idempotencyKey: crypto.randomUUID(),
     };
-    await expect(callWorkspaceTool(dispatch, "user", "request_browser_task", input)).rejects.toThrow("Invalid tool arguments");
+    await expect(callWorkspaceTool(dispatch, "user", "request_browser_task", { ...input, password: "synthetic-password" })).rejects.toThrow("Invalid tool arguments");
   }
   expect(calls).toBe(0);
 });

@@ -1,7 +1,7 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "2.3.2"
+  version: "2.4.0"
 description: Create, verify, sign in to or link website accounts in the browser. Guide the owner through password changes, recovery and private EachID Vault updates. Use eachid for mailbox and domain administration.
 ---
 
@@ -19,13 +19,16 @@ Reuse this session’s EachID check for both skills, including after sign-in. Ot
 
 ## Local and Cloud
 
-Default to Local. Use the local browser for website signups and sign-ins. EachID Cloud runs login benchmarks only, on explicit request. A subscription, a connected MCP client or an unavailable browser does not select Cloud. If the requested mode is unclear or unavailable, ask before switching. Resume an existing task in its original mode. Email forwarding setup always requires the user's local browser.
+Default to Local. EachID Cloud supports website signups, sign-ins and login benchmarks on explicit request. A subscription, a connected MCP client or an unavailable browser does not select Cloud. If the requested mode is unclear or unavailable, ask before switching. Resume an existing task in its original mode. Email forwarding setup always requires the user's local browser.
 
 - **Local website.** Use the user's browser directly and follow the steps below. Use EachID tools for inboxes, verification and registration metadata. Do not call `request_browser_task` for Local signup or signin. Local agents can work in parallel with distinct inboxes.
 - **Local benchmark.** Call `request_browser_task` with `mode: "local"`, `task: "benchmark"`, `identityId` and a new UUID as `idempotencyKey`. Open the returned exercise URL in the signed-in browser. The public form is a locked preview. Use a disposable password, match the subject to the exercise ID, verify, sign out and sign in again. Keep test credentials out of Vault.
+- **Cloud website.** Call `request_browser_task` with `mode: "cloud"`, `task: "signup"` or `"signin"`, `identityId`, a fresh UUID as `idempotencyKey` and the authorized public HTTPS `website` without credentials, query or fragment. Website tasks require all six permissions. For Forward, resolve the account locally first. Pass the mapped `loginEmail` for signup or the selected `accountId` for sign-in. Never pass credentials or retrieve a password for Cloud.
+- **Cloud signup.** A requested signup queues immediately and saves the confirmed login to Vault. For three accounts, provision three distinct inboxes together, then request three tasks with separate keys. Each task starts a fresh browser with its own managed proxy session. A different public IP is not guaranteed. Reuse the original inputs and key for a request retry. Verify both success and `credentialSaved: true`.
+- **Cloud sign-in.** Use the inbox with the matching saved login. Share the private `url` and wait for the owner to approve the selected site and account.
 - **Cloud benchmark.** When the user explicitly requests a Cloud benchmark, use `request_browser_task` with `mode: "cloud"`, `identityId`, a fresh UUID as `idempotencyKey` and `task: "benchmark"`. Give the owner the private `url` and wait for approval.
 
-Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary access. One Cloud task runs at a time per user. Track it with `get_browser_task` using the returned `id`. Use `cancel_browser_task` when requested. Only successful tasks use credits. Report progress and credits used. Mark pending credits clearly.
+Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary access. One Cloud task runs at a time per user. Track each task with `get_browser_task` using its returned `id`. Website tasks stop on private challenges or external verification. Check the site before retrying. Never repeat a possible submission or start a second copy locally. Use `cancel_browser_task` when requested. Only successful tasks use credits. Report progress and credits used. Mark pending credits clearly.
 
 ## Choose the task
 

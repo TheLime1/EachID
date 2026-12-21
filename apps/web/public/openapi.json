@@ -4032,8 +4032,8 @@
         "description": "Return the latest 100 Local and Cloud tasks and whether Cloud access is currently available."
       },
       "post": {
-        "summary": "Prepare a local benchmark or request Cloud benchmark approval",
-        "description": "Only the benchmark is available through this endpoint. Use your local browser for external signups and sign-ins. A Cloud benchmark requires workspace approval.",
+        "summary": "Prepare a Local benchmark or request a Cloud signup, sign-in or benchmark",
+        "description": "REST Cloud tasks require workspace approval. Each website task runs in a fresh browser. Use a new idempotencyKey per task and reuse it for retries. Cloud saves confirmed signups to Vault and uses the selected saved login for sign-in. Private challenges stop the task.",
         "tags": [
           "Browser"
         ],
@@ -4046,7 +4046,11 @@
                 "properties": {
                   "task": {
                     "type": "string",
-                    "const": "benchmark"
+                    "enum": [
+                      "benchmark",
+                      "signup",
+                      "signin"
+                    ]
                   },
                   "mode": {
                     "type": "string",
@@ -4062,6 +4066,21 @@
                   "idempotencyKey": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "website": {
+                    "type": "string",
+                    "description": "Required for Cloud signup and signin. Use a public HTTPS URL without credentials, query or fragment. Omit for benchmark.",
+                    "format": "uri"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Select the exact Forward account for Cloud sign-in using resolve_account_context locally."
+                  },
+                  "loginEmail": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "Original address for Forward, required for signup when multiple sources match."
                   }
                 },
                 "required": [
@@ -5616,7 +5635,7 @@
     },
     {
       "name": "Browser",
-      "description": "Run the login benchmark locally or with an approved Cloud browser. Historical results may include external tasks."
+      "description": "Review Cloud proposals in the workspace. Each user has one managed browser at a time. Approved tasks queue in order. A task that needs intervention fails and closes."
     },
     {
       "name": "History",

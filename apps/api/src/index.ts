@@ -116,7 +116,7 @@ startJobCleanup(db);
 void classifyLegacyMail(db, kek).catch(() => console.error("Could not finish classifying older messages"));
 startDomainMonitor(db, siteBot(db,kek).resolveDns);
 startDeliveryWorker(db,kek);
-if (cloud) worker(db, kek, { ...cloud, billing }).start();
+if (cloud) worker(db, kek, { ...cloud, billing, credentialKek }).start();
 export default {
   port: Number(process.env.PORT ?? 3100),
   hostname: "0.0.0.0",

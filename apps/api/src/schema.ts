@@ -289,7 +289,7 @@ export const browserJobs = pgTable(
       .$type<Partial<Record<Phase, number>>>()
       .notNull()
       .default({}),
-    meter: jsonb().$type<Meter>().notNull(),
+    meter: jsonb().$type<Meter & { websiteTaskVersion?: 1 }>().notNull(),
     lease: uuid(),
     leaseUntil: date("lease_until"),
     grantHash: text("grant_hash"),

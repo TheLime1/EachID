@@ -398,7 +398,7 @@ test("Vault picker refreshes after both save and removal inside the cache lifeti
   await expect(choice).toBeEnabled();
 });
 
-test("Cloud approval is available only for benchmarks and excludes Vault access", async ({
+test("Cloud approval describes the hosted browser and the task's verification flow", async ({
   page,
 }) => {
   for (const task of ["signup", "signin", "benchmark"]) {
@@ -409,16 +409,23 @@ test("Cloud approval is available only for benchmarks and excludes Vault access"
     );
     await page.goto(review);
     const form = page.locator(".bm-panel form");
-    if (task === "benchmark") {
-      await expect(form).toContainText("temporary Cloud browser");
-      await expect(form).toContainText("disposable test password");
-      await expect(form).toContainText("no Vault access");
-      await expect(form).toContainText("marks it read and enters the code automatically");
-      await expect(form.getByRole("checkbox")).not.toBeChecked();
-      await expect(form).not.toContainText("$");
-    } else {
-      await expect(page.locator(".bm-panel")).toContainText("require your local browser");
-      await expect(form).toHaveCount(0);
+    await expect(form).toContainText("temporary Cloud browser");
+    await expect(form).toContainText(
+      task === "signup"
+        ? "generated password"
+        : task === "signin"
+          ? "saved Vault username"
+          : "disposable password",
+    );
+    await expect(form).toContainText(
+      task === "benchmark"
+        ? "marks it read and enters the code automatically"
+        : "Cloud won’t read your mail",
+    );
+    await expect(form.getByRole("checkbox")).not.toBeChecked();
+    await expect(form).not.toContainText("$");
+    if (task === "benchmark") await expect(form).toContainText("no Vault access");
+    if (task !== "benchmark") {
       await expect(page.locator(".task-heading")).toContainText(
         task === "signup" ? "Sign up for example.test" : "Sign in to example.test",
       );
@@ -521,7 +528,7 @@ test("completed Local exercise links to the report without starting a second run
   expect(starts).toBe(1);
 });
 
-test("Cloud lists historical tasks without offering credential approval", async ({ page }) => {
+test("Cloud lists tasks and opens approvals from the sidebar", async ({ page }) => {
   const now = new Date().toISOString();
   await page.route(origin + "/v1/browser/cloud**", route => {
     const status = new URL(route.request().url()).searchParams.get("status");
@@ -545,9 +552,9 @@ test("Cloud lists historical tasks without offering credential approval", async 
   await expect(site).toHaveAttribute("target", "_blank");
   await expect(page.locator(".cloud-task img")).toHaveCount(0);
   await page.getByRole("link", { name: /Sign up for example.test/ }).click();
-  await expect(page.getByText(/Website signups and sign-ins require your local browser/)).toBeVisible();
+  await expect(page.getByText(/If the site requires verification/)).toBeVisible();
   await expect(page.getByRole("button", {name: "Resume"})).toHaveCount(0);
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("checkbox")).not.toBeChecked();
 });
 
 test("Billing links Cloud, Usage charts current and historical credits without provider costs", async ({page}) => {
@@ -611,7 +618,7 @@ test("Billing links Cloud, Usage charts current and historical credits without p
   await expect(page.getByRole("button", {name: "Next month"})).toBeDisabled();
 });
 
-test("Cloud notices retain a read timestamp and explain retired website tasks", async ({page}) => {
+test("Cloud notices retain a read timestamp and open a saved login result", async ({page}) => {
   const now = new Date().toISOString();
   const finished = {id, target: job.target, task: "signup", status: "success", endedAt: now};
   await page.route(origin + "/v1/browser/notifications", route =>
@@ -625,7 +632,7 @@ test("Cloud notices retain a read timestamp and explain retired website tasks", 
   await expect(page.locator(".cloud-alert-actions button").last()).toHaveText("Mark all as read");
   await page.getByRole("button", {name: "Mark all as read"}).click();
   await page.getByRole("link", {name: /Sign up for example.test · Succeeded/}).click();
-  await expect(page.getByText(/Website signups and sign-ins require your local browser/)).toBeVisible();
+  await expect(page.getByText("Login saved to Vault.")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", {name: "Cloud notifications, 0 unread"})).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(id);

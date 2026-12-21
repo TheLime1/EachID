@@ -131,7 +131,9 @@ export function providers(config: CloudConfig, send: Fetch = fetch) {
     find,
     charges,
     async start(id: string, phase: Phase, test: boolean) {
-      // Never repeat the billable POST. A lost response can still mean a live browser.
+      // Allocate a browser for this job. Never attach a shared profile or reuse
+      // another job's cookies or proxy session. A lost response can still mean
+      // a live browser, so recover only this job and phase without another POST.
       try {
         return allocation.parse(
           await browser("", "POST", {

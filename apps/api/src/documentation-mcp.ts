@@ -195,7 +195,9 @@ export function mcpRoutes(
         jsonrpc: "2.0", id: body.id ?? null,
         error: { code: ErrorCode.InvalidParams, message: "Manage passwords in the EachID Vault. Hosted tools cannot save or change them." },
       });
-    const requiredScopes: Scope[] = signInOnConnect || setup
+    const website = name === "request_browser_task" && args?.mode === "cloud" &&
+      (args.task === "signup" || args.task === "signin");
+    const requiredScopes: Scope[] = signInOnConnect || setup || website
       ? [...scopes]
       : name === "resolve_account_context" ? ["inboxes:read", "vault:save"]
       : scope ? [scope] : [];

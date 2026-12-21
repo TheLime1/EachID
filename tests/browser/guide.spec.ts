@@ -142,7 +142,7 @@ test("mobile guide explains browser choice and copies a private connection check
   await nav.getByRole("link", { name: "Local or Cloud" }).click();
   await expect(nav).toBeHidden();
   await expect(page.locator("#local-or-cloud")).toBeInViewport();
-  await expect(page.locator("#local-or-cloud + div")).toContainText("Cloud supports the login benchmark only");
+  await expect(page.locator("#local-or-cloud + div")).toContainText("EachID Cloud for website signups, sign-ins and login benchmarks");
   await expect(page.getByRole("tab", { name: /Cloud signup|Cloud sign-in/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Copy Benchmark JSON example" }).click();
   expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toMatchObject({

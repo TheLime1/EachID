@@ -20,4 +20,4 @@ Use `delete_account` to remove a saved login from Vault. The website account and
 
 ## Browser tasks
 
-Use your local browser for website signups and sign-ins. EachID Cloud runs approved login benchmarks.
+EachID Cloud supports website signups, sign-ins and login benchmarks. Each request through this SDK requires workspace approval.

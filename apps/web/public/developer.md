@@ -134,7 +134,8 @@ The setup check verifies all six permissions. Each tool checks its own permissio
 | Permission | Tools |
 | --- | --- |
 | `inboxes:read` | `list_identities`, `get_forwarding_setup`, `get_browser_task` |
-| `inboxes:write` | `create_agent`, `update_agent`, `provision_inboxes`, `request_browser_task`, `cancel_browser_task` |
+| `inboxes:write` | `create_agent`, `update_agent`, `provision_inboxes`, `request_browser_task` for benchmarks, `cancel_browser_task` |
+| All six permissions | `request_browser_task` for Cloud signups and sign-ins |
 | `domains:write` | `prepare_domain`, `verify_domain` |
 | `inboxes:read` and `vault:save` | `resolve_account_context` |
 | `vault:save` | `list_vault_accounts`, `check_account_mailboxes`, `get_account_status`, `record_account` |
@@ -155,7 +156,7 @@ During setup, an `insufficient_scope` response can identify missing permissions 
 
 ## Local or Cloud
 
-Use your local browser for website signups, sign-ins and password changes. For sign-in, your agent can retrieve a matching saved login if you granted access. Save new passwords privately in the Vault dashboard. Cloud supports the login benchmark only and requires separate approval.
+Use Local by default. You can request EachID Cloud for website signups, sign-ins and login benchmarks. Each Cloud website task gets a fresh browser. Use Local for password changes, recovery and sites that need your input.
 
 For signup, go straight to the registration form. Never search for, open or fetch the target site's terms of service or documentation. Handle required agreement controls on the form.
 
@@ -193,7 +194,9 @@ Let me handle the reset email and update Vault privately.
 
 ### Cloud requests
 
-Call `request_browser_task` with the benchmark and inbox ID. Share the private approval link with the owner. Track the task with `get_browser_task`. Cloud includes **200 credits per month**. Only successful tasks use credits. Check [Cloud](https://eachid.dev/workspace?view=Cloud) for each task, [Usage](https://eachid.dev/workspace?view=Usage) for daily totals and [Billing](https://eachid.dev/workspace?view=Billing) for renewals.
+Call `request_browser_task` with `mode: "cloud"`, an inbox ID and a unique request key per task. For `signup` or `signin`, include the public HTTPS website and grant all six permissions. For three accounts, request three tasks with separate inboxes. They run one at a time, each in a new browser. Retry a request with the same key.
+
+A requested MCP signup queues immediately and saves the confirmed login to Vault. For sign-ins, benchmarks and REST requests, open the private approval link. A sign-in uses the matching Vault login. Cloud website tasks stop for private challenges without reading your mail. Track each task with `get_browser_task`. Cloud includes **200 credits per month**. Only successful tasks use credits. Check [Cloud](https://eachid.dev/workspace?view=Cloud) for each task, [Usage](https://eachid.dev/workspace?view=Usage) for daily totals and [Billing](https://eachid.dev/workspace?view=Billing) for renewals.
 
 ```json Benchmark JSON
 {
@@ -247,7 +250,7 @@ Use `get_forwarding_setup` for setup and `resolve_account_context` for a website
 
 If either tool returns `needs: enable_forwarding`, open the returned `setupUrl` and let the owner enable forwarding. For REST clients, `GET /v1/forwarding` returns a null destination while Forward is off. To restore it, send `POST /v1/forwarding/enable` with an empty JSON object and a signed-in session.
 
-Use your local browser for all Forward signups and sign-ins. Save passwords privately in the dashboard.
+For Cloud, resolve the Forward account locally first. Supply the mapped `loginEmail` for signup or the selected `accountId` for sign-in.
 
 Verify one account at a time. Pass the sender and submission time to `wait_for_email`. The optional `originalRecipient` filter excludes mail without that header. It is an untrusted hint. If several messages match, check the relevant headers and stop if uncertain. Leave reset challenges to the owner. Never store codes or verification links. Respect the website’s automation rules.
 
