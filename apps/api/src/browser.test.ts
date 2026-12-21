@@ -253,6 +253,9 @@ test.skipIf(!process.env.CHROMIUM_PATH)("Cloud scrolls agreement panes and pages
     expect(await page.locator(":checked").count()).toBe(0);
     await page.setContent('<form><input type="password"><button>Accept terms</button></form>');
     expect(await handleAgreement(page)).toBe("none");
+    await page.setContent('<label><input type="checkbox">I agree to the Terms of Service and acknowledge the Privacy Policy and confirm my age</label>');
+    expect(await handleAgreement(page)).toBe("none");
+    expect(await page.locator("input").isChecked()).toBe(false);
   } finally {
     await browser.close();
   }
@@ -1043,7 +1046,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     45000,
   );
   test.skipIf(!process.env.CHROMIUM_PATH)(
-    "three Cloud signups and one approved sign-in each get a fresh browser",
+    "three Cloud signups fill custom birthday dropdowns in fresh browsers and leave sign-in alone",
     async () => {
       const { results } = await post("inboxes/provision", {
         service: "accounts.example.test", count: 3, reuse: false, idempotencyKey: uuid(),
@@ -1070,11 +1073,53 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         await page.route("**/*", route => route.fulfill({
           contentType: "text/html",
           body: `<form><input type="email" required><input type="password" required>
-            <button>${d.job.task === "signup" ? "Create account" : "Sign in"}</button></form>
+            ${d.job.task === "signup" ? `
+              <input type="password" name="confirmPassword" required>
+              <fieldset><legend>Birthday</legend>
+                ${["Month", "Day", "Year"].map(part =>
+                  '<button type="button" role="combobox" aria-label="' + part + '" data-placeholder>' + part + '</button>'
+                ).join("")}
+              </fieldset>
+              <button type="button" role="checkbox" aria-checked="false" id="terms"
+                onclick="this.setAttribute('aria-checked','true')"></button>
+              <label for="terms">I agree to the <a href="/terms">Terms of Service</a>
+                and acknowledge the <a href="/privacy">Privacy Policy</a></label>
+              <button type="submit" disabled>Create account</button>
+            ` : '<input type="date" name="birthday"><button>Sign in</button>'}</form>
             <script>
               const form = document.querySelector('form');
+              const selected = {};
+              const months = 'January February March April May June July August September October November December'.split(' ');
+              for (const trigger of form.querySelectorAll('[role=combobox]')) {
+                trigger.onclick = () => {
+                  const part = trigger.ariaLabel;
+                  const list = document.createElement('div');
+                  list.role = 'listbox';
+                  const days = new Date(Date.UTC(selected.Year, selected.Month, 0)).getUTCDate();
+                  const values = part === 'Month' ? months : part === 'Year'
+                    ? Array.from({length:16}, (_, i) => 2005 - i)
+                    : Array.from({length:days}, (_, i) => i + 1);
+                  for (const value of values) {
+                    const item = document.createElement('div');
+                    item.role = 'option';
+                    item.textContent = value;
+                    item.onclick = () => {
+                      selected[part] = part === 'Month' ? months.indexOf(value) + 1 : value;
+                      trigger.textContent = value;
+                      trigger.removeAttribute('data-placeholder');
+                      list.remove();
+                      if (selected.Year && selected.Month && selected.Day)
+                        form.querySelector('[type=submit]').disabled = false;
+                    };
+                    list.append(item);
+                  }
+                  document.body.append(list);
+                };
+              }
               if (!localStorage.getItem("used")) form.onsubmit = event => {
                 event.preventDefault();
+                if (form.querySelector('[name=birthday]')?.value) return;
+                if (form.querySelector('#terms[aria-checked=false]')) return;
                 localStorage.setItem("used", "1");
                 form.innerHTML = '<p>' + form.elements[0].value + '</p><button>Logout</button>';
               };

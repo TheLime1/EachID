@@ -11,6 +11,7 @@ import { protectCredential, revealCredential } from "./vault-export";
 import { signupVerification } from "./signup-verification";
 import { ProviderError, type providers } from "./cloud-provider";
 import { handleAgreement } from "./cloud-agreements";
+import { fillBirthday, profileBirthday } from "./cloud-birthday";
 
 export class TaskFailed extends Error {}
 export type Driver = {
@@ -153,6 +154,7 @@ export async function drive(
   const bench = task === "benchmark",
     origin = new URL(target).origin;
   const service = accountService(target)!;
+  const birthday = task === "signup" ? profileBirthday() : undefined;
   let password = randomBytes(24).toString("base64url") + "aA1!",
     username = job.email;
   const inbox = await activeInbox(db, workspaceId, identityId);
@@ -372,6 +374,21 @@ export async function drive(
                   })
                   .where(owned);
               return;
+            }
+          }
+          // Handle the profile date locally, including forms that keep the
+          // submit button disabled until every date component is selected.
+          if (birthday && phase === "signup" && filledPassword && !submittedPassword) {
+            const form = page.locator("form")
+              .filter({ has: page.locator(inputs.email).filter({ visible: true }) })
+              .filter({ has: page.locator(inputs.password).filter({ visible: true }) });
+            if (await form.count() === 1) {
+              const result = await fillBirthday(form, birthday).catch(() => "unsupported");
+              if (result === "private")
+                throw new TaskFailed("This signup requires a real birth date. Enter it privately.");
+              if (result === "unsupported")
+                throw new TaskFailed("Could not confirm the birthday fields. Signup was not submitted.");
+              if (result === "filled") continue;
             }
           }
           const options = await controls(page, phase);

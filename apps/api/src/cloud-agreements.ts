@@ -8,6 +8,9 @@ const agreement = new RegExp(
   "^(?:(?:I )?(?:(?:have )?read and )?(?:agree to|accept|acknowledge) |" +
     "we(?: have|['’]ve) updated |please (?:review|accept) )?" + documents + "[.]?(?: ?[*])?$", "i",
 );
+const checkboxAgreement = new RegExp(
+  agreement.source + "|^I agree to the Terms of Service and acknowledge the Privacy Policy[.]?$", "i",
+);
 const acceptance = new RegExp(
   "^(?:I )?(?:agree|accept)(?: (?:to )?" + documents + ")?(?: (?:and|&) continue)?$", "i",
 );
@@ -32,7 +35,7 @@ export async function handleAgreement(page: Page): Promise<"handled" | "disabled
   const dialogs = page.locator("dialog, [role=dialog], [role=alertdialog]").filter({ visible: true });
   const inDialog = await dialogs.count() > 0;
   const scope = inDialog ? dialogs.last() : page.locator("body");
-  const boxes = scope.getByRole("checkbox", { name: agreement, checked: false });
+  const boxes = scope.getByRole("checkbox", { name: checkboxAgreement, checked: false });
   const enabled = boxes.and(page.getByRole("checkbox", { disabled: false })).first();
   if (await enabled.isVisible()) {
     await enabled.check();
