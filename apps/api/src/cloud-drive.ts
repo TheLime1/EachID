@@ -13,6 +13,7 @@ import { ProviderError, type providers } from "./cloud-provider";
 import { handleAgreement } from "./cloud-agreements";
 import { fillBirthday, profileBirthday } from "./cloud-birthday";
 import { record } from "./failed-traces";
+import { verifyWavedash } from "./wavedash-verification";
 
 export class TaskFailed extends Error {}
 export type Driver = {
@@ -279,6 +280,8 @@ export async function drive(
         let openedSignup = false;
         let filledPassword = false;
         let submittedPassword = false;
+        let signupSentAt: Date | undefined;
+        let verifiedSignup = false;
         let agreementWaits = 0;
         for (let step = 0; step < 24; step++) {
           await sleep(450);
@@ -326,9 +329,13 @@ export async function drive(
             }
             if (needsCode) {
               record(job, { phase, event: "Verification required", step });
-              // External From headers are display metadata. Only our benchmark
-              // has a trusted delivery ID bound to the current challenge.
-              throw new TaskFailed("The site requires a verification code. Cloud stopped without reading your mail.");
+              if (origin !== "https://wavedash.com" || task !== "signup" || !submittedPassword ||
+                  !signupSentAt || inbox.isForwarding || inbox.domainId || verifiedSignup)
+                throw new TaskFailed("The site requires a verification code. Cloud stopped without reading your mail.");
+              verifiedSignup = await verifyWavedash(d, page, signupSentAt, inputs.code);
+              if (!verifiedSignup)
+                throw new TaskFailed("Cloud could not confirm the Wavedash email challenge. Check the pending registration.");
+              continue;
             }
             // Updated agreements can cover a page that already shows the
             // account and logout button. Resolve them before declaring success.
@@ -342,11 +349,11 @@ export async function drive(
             if (
               !agreementDisabled &&
               (submitted.size || phase === "verify") &&
-              (await (await button(page, buttons.logout)).isVisible()) &&
+              (verifiedSignup || ((await (await button(page, buttons.logout)).isVisible()) &&
               (await page
                 .getByText(username, { exact: true })
                 .first()
-                .isVisible())
+                .isVisible())))
             ) {
               if (task === "signup") {
                 if (!submittedPassword)
@@ -525,6 +532,7 @@ export async function drive(
               await d.check();
             }
             record(job, { phase, step, event: "Submit requested", action });
+            if (matchingForm) signupSentAt = new Date();
             await control.click();
             record(job, { phase, step, event: "Click completed", action });
             if (matchingForm) {

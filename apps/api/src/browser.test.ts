@@ -1067,6 +1067,87 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     45000,
   );
   test.skipIf(!process.env.CHROMIUM_PATH)(
+    "Wavedash signup verifies one fresh inbox challenge, requires server confirmation and never traces codes",
+    async () => {
+      for (const flow of ["auto", "manual", "ambiguous", "rejected"]) {
+        const inbox = await allocate();
+        const proposal = await post("browser", {
+          identityId: inbox.id, mode: "cloud", task: "signup",
+          website: "https://wavedash.com/auth/sign-up", idempotencyKey: uuid(),
+        });
+        await start(proposal);
+        const provider = providers(config, async (_, init) => init.method === "POST"
+          ? Response.json({ id: uuid(), cdpUrl: "wss://fixture.invalid" })
+          : Response.json({ status: "stopped", browserCost: 0, proxyCost: 0, proxyUsedMb: 0 }));
+        let attempts = 0;
+        const pool = worker(db, kek, { ...config, credentialKek }, {
+          ...provider,
+          decide: async (phase, controls) => ({
+            action: controls[0], reason: undefined,
+            usage: price(phase, { input_tokens: 1, output_tokens: 1 }),
+          }),
+        }, d => drive(d, async () => {
+          const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+          const page = await browser.newPage({ serviceWorkers: "block" });
+          const deliver = async (code: string, receivedAt = new Date()) => {
+            const id = uuid();
+            await db.insert(schema.messages).values({
+              id, identityId: inbox.id, deliveryId: uuid(), receivedAt,
+              sender: "bounce@example.test", fromAddress: "team@updates.wavedash.com",
+              subject: "Your Wavedash verification code: " + code, truncated: false,
+              ...(await encryptValue(kek, d.job.workspaceId, id, "Enter " + code + " to verify", "message")),
+            });
+          };
+          await deliver("OLD00", new Date(0));
+          await page.route("**/*", async route => {
+            const request = route.request();
+            const path = new URL(request.url()).pathname;
+            if (path === "/auth/signup") {
+              await deliver("0AB4C");
+              if (flow === "ambiguous") await deliver("2DEF0");
+              return route.fulfill({ json: {} });
+            }
+            if (path === "/auth/verify") {
+              attempts++;
+              const valid = request.postData() === "code=0AB4C" && flow !== "rejected";
+              return route.fulfill({ json: valid ? { type: "redirect", status: 303, location: "/" } :
+                { type: "failure", status: 400 } });
+            }
+            return route.fulfill({ contentType: "text/html", body: `
+              <form><input name=email><input type=password><button>Create account</button></form>
+              <script>
+              const form = document.querySelector('form');
+              form.onsubmit = async e => {
+                e.preventDefault();
+                await fetch('/auth/signup',{method:'POST'});
+                form.innerHTML='<input name=code autocomplete=one-time-code><button>Verify email</button>';
+                const input = form.querySelector('input');
+                form.onsubmit = async event => {
+                  event.preventDefault();
+                  await fetch('/auth/verify', {method:'POST',body:'code='+input.value});
+                  form.remove();
+                };
+                if ('${flow}' === 'auto') input.oninput = () => { if (input.value.length === 5) form.requestSubmit() };
+              };
+              </script>` });
+          });
+          return browser;
+        }));
+        const job = (await pool.claim())!;
+        expect(job.id).toBe(proposal.id);
+        await pool.processJob(job);
+        const result = await post("browser/" + job.id);
+        const success = flow === "auto" || flow === "manual";
+        expect(result.status).toBe(success ? "success" : "failed");
+        expect(result.credentialSaved).toBe(success);
+        expect(attempts).toBe(flow === "ambiguous" ? 0 : 1);
+        const report = await post("admin/failed-traces?id=" + job.id);
+        expect(JSON.stringify(report)).not.toMatch(/0AB4C|2DEF0|OLD00|@eachid.email/);
+        if (!success) expect(report.items[0].phase).toBe("verify");
+      }
+    }, 60000,
+  );
+  test.skipIf(!process.env.CHROMIUM_PATH)(
     "three Cloud signups fill custom birthday dropdowns in fresh browsers and leave sign-in alone",
     async () => {
       const { results } = await post("inboxes/provision", {
