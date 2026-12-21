@@ -31,7 +31,6 @@ const offerings = [
       "Run your agent in your own browser. Your computer stays on while it works.",
     features: [
       "Your Codex, Claude or other agent",
-      "Parallel runs with your own sub-agents",
       "Unlimited agents, inboxes and domains",
       "Email verification",
       "Encrypted Vault",
@@ -46,11 +45,10 @@ const offerings = [
     Icon: Globe2,
     status: "$9",
     description:
-      "Run the login benchmark in Cloud. Use your own browser for external signups and sign-ins.",
+      "Run your agent in a managed cloud browser. EachID handles the challenges and proxies.",
     features: [
+      "Everuthing in Local, plus:",
       `${monthlyCloudCredits} Cloud credits per month`,
-      "Unlimited agents, inboxes and domains",
-      "Encrypted Vault",
       "Stealth cloud browser with proxies",
       "Captcha auto solver",
     ],

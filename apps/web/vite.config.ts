@@ -10,6 +10,7 @@ import { generateDiscoveryAssets } from "./discovery-assets.ts";
 import { compileGuide, guideFile } from "./compile-guide";
 
 let guide: ReturnType<typeof compileGuide> | undefined;
+let downloads: ReturnType<typeof generateDiscoveryAssets>;
 const config = defineConfig({
   // Keep Vite's listener and TanStack's prerender fetches on the same loopback address.
   preview: { host: "127.0.0.1" },
@@ -47,7 +48,23 @@ const config = defineConfig({
     },
     {
       name: "eachid-discovery-assets",
-      configResolved: generateDiscoveryAssets,
+      configResolved() {
+        downloads = generateDiscoveryAssets();
+      },
+      generateBundle() {
+        if (this.environment.name !== "client") return;
+        for (const [fileName, source] of downloads)
+          this.emitFile({ type: "asset", fileName, source });
+      },
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const fileName = req.url?.split("?")[0].slice(1);
+          const source = fileName && downloads.get(fileName);
+          if (!source || (req.method !== "GET" && req.method !== "HEAD")) return next();
+          res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+          res.end(source);
+        });
+      },
     },
     tailwind(),
     tanstackStart({

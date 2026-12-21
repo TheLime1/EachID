@@ -108,8 +108,7 @@ for (const page of ["index", "pricing", "benchmark", "privacy", "terms"]) {
     !/^# /m.test(md)
   )
     throw Error("Malformed Markdown for " + page);
-  for (const dir of ["public/", root])
-    writeFileSync(dir + page + ".md", md + "\n");
+  writeFileSync(root + page + ".md", md + "\n");
 }
 const guides = [
   "index.md",
@@ -130,4 +129,4 @@ const all =
         .trim(),
     )
     .join("\n\n---\n\n") + "\n";
-for (const dir of ["public/", root]) writeFileSync(dir + "llms-full.txt", all);
+writeFileSync(root + "llms-full.txt", all);

@@ -204,4 +204,4 @@ Install Python with `python -m pip install ./packages/python` and use `from each
 
 ## Public Markdown
 
-The web build generates homepage, pricing, benchmark, privacy and terms Markdown from prerendered HTML. Edit the route components and run `bun run build` to refresh them. The developer guide renders from its Markdown source. Blog posts, API references and versioned skill downloads use their own generators.
+The web build generates homepage, pricing, benchmark, privacy and terms Markdown from prerendered HTML. Deployment publishes these files from `apps/web/dist/client/` and bundles the generated pages used by search from that same build. Run `bun run build` to preview the output locally. Keep generated Markdown out of Git. The developer and authentication guides are authored in `apps/web/public/`. Blog posts, API references and versioned skill downloads use their own generators.

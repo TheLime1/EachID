@@ -8,7 +8,7 @@ import release from "../../skills/releases.json";
 import { articlePath, blogDescription, posts, site } from "./blog-posts.ts";
 import { articleMarkdown, blogMarkdown } from "./blog-markdown.ts";
 
-function writeBlog(root: string) {
+function writeBlog(root: string, downloads: Map<string, string>) {
   const xml = (s: string) =>
     s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const declaration = '<?xml version="1.0" encoding="UTF-8"?>\n';
@@ -17,11 +17,10 @@ function writeBlog(root: string) {
     (path) => "  <url><loc>" + site + path + "</loc></url>",
   );
   const items = [];
-  mkdirSync(join(root, "blog"), { recursive: true });
-  writeFileSync(join(root, "blog.md"), blogMarkdown());
+  downloads.set("blog.md", blogMarkdown());
   for (const post of posts) {
     const url = site + articlePath(post);
-    writeFileSync(join(root, "blog", post.slug + ".md"), articleMarkdown(post));
+    downloads.set("blog/" + post.slug + ".md", articleMarkdown(post));
     urls.push(
       "  <url><loc>" + url + "</loc><lastmod>" + post.date + "</lastmod></url>",
     );
@@ -59,6 +58,7 @@ ${items.join("\n")}
 }
 
 export function generateDiscoveryAssets() {
+  const downloads = new Map<string, string>();
   const wellKnown = fileURLToPath(
     new URL("./public/.well-known/", import.meta.url),
   );
@@ -86,7 +86,7 @@ export function generateDiscoveryAssets() {
     }
     reference.push(operations.join("\n"));
   }
-  writeFileSync(join(wellKnown, "../api.md"), reference.join("\n\n") + "\n");
+  downloads.set("api.md", reference.join("\n\n") + "\n");
   writeFileSync(
     join(wellKnown, "mcp/server-card.json"),
     JSON.stringify(serverCard, null, 2) + "\n",
@@ -106,8 +106,7 @@ export function generateDiscoveryAssets() {
     const description = /^description: (.+)$/m.exec(markdown)?.[1]?.trim();
     if (!description || /^name: (.+)$/m.exec(markdown)?.[1]?.trim() !== name)
       throw new Error("Invalid skill frontmatter for " + name);
-    mkdirSync(join(directory, name), { recursive: true });
-    writeFileSync(join(directory, name, "SKILL.md"), skill);
+    downloads.set(".well-known/agent-skills/" + name + "/SKILL.md", markdown);
     const entry = {
       name,
       type: "skill-md",
@@ -117,6 +116,7 @@ export function generateDiscoveryAssets() {
     };
     return { entry, markdown };
   });
+  mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "versions.json"), JSON.stringify(release, null, 2) + "\n");
   const index = {
     $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
@@ -126,6 +126,7 @@ export function generateDiscoveryAssets() {
     join(directory, "index.json"),
     JSON.stringify(index, null, 2) + "\n",
   );
-  writeBlog(join(wellKnown, ".."));
+  writeBlog(join(wellKnown, ".."), downloads);
   copyFileSync(join(wellKnown, "ard.json"), join(wellKnown, "ai-catalog.json"));
+  return downloads;
 }

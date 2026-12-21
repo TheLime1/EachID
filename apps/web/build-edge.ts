@@ -34,10 +34,17 @@ for await (const filename of new Bun.Glob("**/*.md").scan({
 markdownTokens["/llms-full.txt"] = Math.ceil(
   Bun.file(resolve(assets, "llms-full.txt")).size / 4,
 );
+const pageMarkdown: Record<string, string> = {};
+for (const page of ["index", "benchmark", "pricing"]) {
+  pageMarkdown[`/${page}.md`] = await Bun.file(resolve(assets, page + ".md")).text();
+}
 const build = await Bun.build({
   entrypoints: [resolve(root, "edge.ts")],
   target: "browser",
-  define: { __MARKDOWN_TOKENS__: JSON.stringify(markdownTokens) },
+  define: {
+    __MARKDOWN_TOKENS__: JSON.stringify(markdownTokens),
+    __PAGE_MARKDOWN__: JSON.stringify(pageMarkdown),
+  },
   outdir: bundle,
   naming: "index.js",
 });

@@ -1,10 +1,7 @@
 import { articlePath, posts } from "./blog-posts";
 import { articleMarkdown } from "./blog-markdown";
-import overview from "./public/index.md" with { type: "text" };
 import guide from "./public/developer.md" with { type: "text" };
 import auth from "./public/auth.md" with { type: "text" };
-import benchmark from "./public/benchmark.md" with {type:"text"};
-import pricing from "./public/pricing.md" with { type: "text" };
 import skill from "../../skills/eachid/SKILL.md" with { type: "text" };
 import accounts from "../../skills/eachid-accounts/SKILL.md" with { type: "text" };
 import card from "./public/.well-known/mcp/server-card.json";
@@ -37,12 +34,16 @@ function sections(title: string, path: string, markdown: string) {
     .filter((row) => row.text.includes("\n"));
 }
 
+// The Worker build embeds the same generated pages it deploys. Standalone
+// source tests can still search the authored guides before a site build.
+declare const __PAGE_MARKDOWN__: Record<string, string>;
+const pages = typeof __PAGE_MARKDOWN__ === "undefined" ? {} : __PAGE_MARKDOWN__;
 const documents = [
-  ...sections("EachID", "/index.md", overview),
+  ...sections("EachID", "/index.md", pages["/index.md"] ?? ""),
   ...sections("Developer guide", "/developer.md", guide),
   ...sections("Authentication", "/auth.md", auth),
-  ...sections("Benchmark","/benchmark.md",benchmark),
-  ...sections("Pricing", "/pricing.md", pricing),
+  ...sections("Benchmark", "/benchmark.md", pages["/benchmark.md"] ?? ""),
+  ...sections("Pricing", "/pricing.md", pages["/pricing.md"] ?? ""),
   ...sections(
     "EachID skill",
     "/.well-known/agent-skills/eachid/SKILL.md",
