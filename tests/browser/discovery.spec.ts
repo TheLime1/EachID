@@ -132,6 +132,8 @@ test("one copy action connects agents to the same server advertised by the skill
   expect(await downloaded.text()).toBe(skill);
   expect(prompt).toContain("list_identities with page 1 and verifySetup=true");
   expect(prompt).toContain("check all six permissions");
+  expect(prompt.indexOf("verifySetup=true")).toBeLessThan(prompt.indexOf("browser approval"));
+  expect(prompt).toMatch(/after approval,.*(reload|fresh connection).*once/i);
   for (const scope of ["inboxes:read", "mail:read", "inboxes:write", "domains:write", "vault:save", "vault:read"])
     expect(prompt).toContain(scope);
   expect(prompt).toContain("read_saved_login with the exact service");
@@ -144,7 +146,9 @@ test("one copy action connects agents to the same server advertised by the skill
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(prompt).not.toContain("codex mcp login");
   await page.goto("/docs");
-  await expect(page.getByRole("button", { name: "Copy agent setup" })).toBeVisible();
+  await page.getByRole("button", { name: "Copy agent setup" }).click();
+  await expect(page.getByText("Paste into your agent", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(prompt);
   await page.getByRole("button", { name: "Copy skill", exact: true }).click();
   await expect(page.getByText("Skill copied")).toBeVisible();
   expect(

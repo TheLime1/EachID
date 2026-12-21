@@ -1,12 +1,13 @@
 {
-  "version": "2.3.1",
-  "summary": "Connect an agent, verify access and manage website logins with EachID.",
+  "version": "2.3.2",
+  "summary": "Check existing access first, verify once on a fresh connection after approval and safely update both skills on Windows.",
   "skills": [
     {
       "name": "eachid",
       "topic": "skill",
-      "digest": "sha256:ec34dbe88668e171c03065d77236ccbf1b2c5932d3decf6ecff36b6bfd9abe45",
+      "digest": "sha256:7d5edb92b9066b96228f8849d80dd5f4053975e35d0d5ec4e7cf67d8d60396e8",
       "previous": [
+        "sha256:ec34dbe88668e171c03065d77236ccbf1b2c5932d3decf6ecff36b6bfd9abe45",
         "sha256:53a4b66d47103bbc0e40fb55e7157dc85f3abf216b6fb61c5fa909a6191150d4",
         "sha256:91d8e73d742bee62c00cba49a8d6ae306a7623c5136ed92bf4d3185658f13fea",
         "sha256:e1e3e24e12825f496a42d4df53265b0806c57d2c59a5abeeaa8ba29a0ab6b6cf",
@@ -35,8 +36,9 @@
     {
       "name": "eachid-accounts",
       "topic": "accounts",
-      "digest": "sha256:d60d34e44ac5743e8a0b38c5811d504a49d728434b1185d7ad3bbcbc6a33e58e",
+      "digest": "sha256:03312163a445f555c7ed2b087fbfaef17f243dc53fafaa0183da4c3dd7fbaa97",
       "previous": [
+        "sha256:d60d34e44ac5743e8a0b38c5811d504a49d728434b1185d7ad3bbcbc6a33e58e",
         "sha256:e45c55c7c5ed1d26b4c96638e863e2340382f2dba0e2b99fd003af50b727e74d",
         "sha256:e5e26e1e916497fe1af8a3f41da70eb40e13abc47c26eed748572742f5bc616c",
         "sha256:cfde9e50fb5fb2cd2f958f6e70bd76c2c38da482a7278f3c812c6df0f491b7fa",

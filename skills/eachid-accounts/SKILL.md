@@ -1,19 +1,21 @@
 ---
 name: eachid-accounts
 metadata:
-  version: "2.3.1"
+  version: "2.3.2"
 description: Create, verify, sign in to or link website accounts in the browser. Guide the owner through password changes, recovery and private EachID Vault updates. Use eachid for mailbox and domain administration.
 ---
 
 # EachID Accounts
 
-Choose the browser before starting a website task. Follow the EachID skill for connection setup. The standard consent includes `vault:read`, which lets the client read saved passwords. Never read a password to test a connection.
+For an EachID workspace connection, follow the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) and stop there. Installing Accounts does not start a website task. Never read a password to test a connection.
+
+Choose the browser before starting a requested website task.
 
 For signup, go straight to the registration form. Never search for, open or fetch the target site's terms of service or documentation. Handle required agreement controls on the form.
 
 ## Check for updates
 
-Verify both skills once per session using the [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md). Reuse the verification result or call `get_documentation` with topic `skill_versions` at `https://api.eachid.dev/mcp`. Compare the EachID Accounts version and SHA-256 locally. Never upload files or paths. If verification fails, load topic `accounts` for this session. Offline, use the installed copy without claiming verification. Follow the EachID skill’s verified file procedure for authorized updates. Preserve local edits. Keep checks silent unless the user asks or a conflict needs attention.
+Reuse this session’s EachID check for both skills, including after sign-in. Otherwise follow the EachID skill’s update procedure with `get_documentation` topic `skill_versions` at `https://api.eachid.dev/mcp` or the [public manifest](https://eachid.dev/.well-known/agent-skills/versions.json) if disconnected. Compare versions and SHA-256 locally. Never upload files or paths. Load topic `accounts` only if needed and no verified copy is available. Offline, use the installed copy without claiming verification. Preserve local edits and persist only authorized updates.
 
 ## Local and Cloud
 
@@ -37,7 +39,7 @@ Cloud requires a [subscription](https://eachid.dev/pricing) or complimentary acc
 | Change a password | The signed-in account’s security settings | The site accepts the password and any authorized Vault update is confirmed |
 | Recover a login | The site’s official recovery flow for that account | The owner regains access and any authorized Vault update is confirmed |
 
-Use the requested site, account, browser profile and mailbox when specified. Resolve them from the conversation and visible page first. If “connect” could mean signing in, linking services or saving a login, ask which result the user wants. An EachID workspace connection uses the [EachID setup skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md).
+Use the requested site, account, browser profile and mailbox when specified. Resolve them from the conversation and visible page first. If “connect” could mean signing in, linking services or saving a login, ask which result the user wants.
 
 ## Work in the local browser
 

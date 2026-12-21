@@ -199,6 +199,7 @@ export function mcpRoutes(
       ? [...scopes]
       : name === "resolve_account_context" ? ["inboxes:read", "vault:save"]
       : scope ? [scope] : [];
+    let missingScopes: Scope[] | undefined;
     const handle = clerkInstrumentHandler(async (request, { authInfo }) => {
       // This stateless server has no GET event stream. Challenge unauthenticated
       // probes first, then tell authenticated callers which transport is supported.
@@ -232,6 +233,8 @@ export function mcpRoutes(
       verifyToken: async (token) => {
         const user = await auth?.verify(token, resource);
         if (!user) return undefined;
+        if (setup || signInOnConnect)
+          missingScopes = requiredScopes.filter(scope => !user.scopes.includes(scope));
         return toClerkAuthInfo({
           ...user, tokenType: "oauth_token", isAuthenticated: true,
           subject: user.userId, getToken: async () => token,
@@ -245,10 +248,18 @@ export function mcpRoutes(
     if (response.status === 401 || response.status === 403) {
       const reason = c.get("mcpAuthFailure")?.reason;
       const error = reason === "invalid_token" || reason === "insufficient_scope" ? reason : null;
-      response.headers.set("WWW-Authenticate",
-        `Bearer resource_metadata="${metadataUrl}", scope="${scopes.join(" ")}"` +
-        (error ? `, error="${error}"` : ""),
-      );
+      const challenge = `Bearer resource_metadata="${metadataUrl}", scope="${scopes.join(" ")}"` +
+        (error ? `, error="${error}"` : "");
+      // The challenge requests the whole bundle. Only a verified grant can
+      // identify which permissions the current setup connection lacks.
+      if (response.status === 403 && error === "insufficient_scope" && missingScopes?.length) {
+        // Some clients expose only the challenge. Use only our fixed scope names.
+        response.headers.set("WWW-Authenticate",
+          challenge + `, error_description="Missing permissions: ${missingScopes.join(" ")}"`);
+        response.headers.set("Cache-Control", "private, no-store");
+        return Response.json({ error, missingScopes }, { status: 403, headers: response.headers });
+      }
+      response.headers.set("WWW-Authenticate", challenge);
     }
     return response;
   });

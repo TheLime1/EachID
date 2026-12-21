@@ -11,7 +11,7 @@ Connect your agent, choose where it runs and give it an inbox for website signup
 
 ## Connect via MCP
 
-Select **Copy agent setup** and paste the prompt into your assistant. Review all six permissions together in your browser. **The agent can read saved passwords** with `vault:read`. Approve only a client you trust. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) checks access by counting inboxes. Zero means you’re connected to an empty workspace.
+Select **Copy agent setup** and paste the prompt into your assistant. The [EachID skill](https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md) checks your existing connection first. Zero inboxes means you’re connected to an empty workspace. If sign-in is needed, review all six permissions together in your browser. **The agent can read saved passwords** with `vault:read`. Approve only a client you trust.
 
 ```text Connection check
 Call EachID list_identities with page 1 and verifySetup=true to check all six permissions. Report only the total inbox count.
@@ -22,7 +22,7 @@ For ChatGPT, add a [custom app](https://help.openai.com/en/articles/12584461-con
 
 ### Codex setup
 
-Add this entry to `~/.codex/config.toml`.
+For a new connection, add this entry to your active Codex configuration, usually `~/.codex/config.toml`. If EachID is already listed, merge any missing settings into the existing tables.
 
 ```toml Codex
 [mcp_servers.eachid]
@@ -35,7 +35,7 @@ client_id = "https://chatgpt.com/oauth/codex/client.json"
 callback_url = "http://127.0.0.1/callback"
 ```
 
-Sign in once, then ask Codex to check your inbox count.
+Sign in once. After approval, reload the EachID connection before asking Codex to check your inbox count.
 
 ```bash Codex login
 codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save,vault:read
@@ -148,10 +148,10 @@ The setup check verifies all six permissions. Each tool checks its own permissio
 | `redirect_uri` mismatch | Check `codex --version` in the terminal running the login. Use a current CLI and the exact `callback_url` from [Codex setup](https://eachid.dev/docs#codex-setup). |
 | `invalid_target` | Let Codex discover the resource. Remove any `oauth_resource` override from the EachID entry. |
 | Multiple sign-in tabs | Cancel pending attempts and start one login from the terminal. |
-| A tool reports insufficient permissions | Check the [permissions table](#agent-permissions). To grant access, sign in through your MCP client, review the permissions and reload the connection. |
+| Setup reports insufficient permissions after approval | The chat may still be using the previous grant. Reload EachID or open a fresh connection with the same profile and repeat the connection check once. If it still fails, review the [permissions table](#agent-permissions) before deciding whether to grant more access. |
 | Only public tools work | Check the approved workspace and scopes, then reload the connection. For clients that require a startup challenge, use **Sign in on connect**. |
 
-Keep authorization URLs, codes and tokens private.
+During setup, an `insufficient_scope` response can identify missing permissions in `missingScopes` or `error_description`. The challenge’s `scope` field lists all six requested permissions. Keep authorization URLs, codes and tokens private.
 
 ## Local or Cloud
 

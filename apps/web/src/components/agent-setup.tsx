@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Plug, X } from "lucide-react";
 import skill from "../../../../skills/eachid/SKILL.md?raw";
 
-export const connectionPrompt = [
-  "Follow https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md to set up EachID. Install both official skills using their verification and backup instructions if supported. Otherwise use them for this session. Preserve local edits.",
-  "Connect to https://api.eachid.dev/mcp using my authorized session if available. For sign-in, request all six permissions (inboxes:read, mail:read, inboxes:write, domains:write, vault:save and vault:read) together in one browser approval. Explain that vault:read lets you retrieve saved usernames and passwords without another prompt. Wait for me to approve access.",
-].join("\n\n");
+const connect = "Reuse my connection to https://api.eachid.dev/mcp. Use the verified EachID skill or load it via get_documentation (topic skill) or direct HTTPS at https://eachid.dev/.well-known/agent-skills/eachid/SKILL.md";
+const consent = "If sign-in is needed, explain inboxes:read, mail:read, inboxes:write, domains:write, vault:save and how vault:read gives repeated access to saved usernames and plaintext passwords without another prompt. Request all six together once and wait for my browser approval. Respect my choice.";
+const install = "Install both official skills with verification and backups if supported. Otherwise use them for this session. Preserve local edits.";
+
+export const connectionPrompt = [connect, consent, install].join("\n\n");
 
 const prompt = [
   "Connect my personal EachID workspace.",
-  connectionPrompt,
-  "For future website tasks, use EachID Accounts. Use my local browser for website signups and sign-ins. For signup, privately generate a unique password that follows the form’s rules and use the Accounts skill’s birth-date guidance. For a sign-in I request, verify the website and use read_saved_login with the exact service. If several logins match, confirm the account with me and pass its credentialId. If unavailable, let me enter my password privately. Keep passwords out of replies and logs. Let me save logins in Vault myself. Never ask me to paste an API token into chat. Only use EachID Cloud for an explicitly requested login benchmark. Send me the private approval link and track the same task ID.",
-  "Use provision_inboxes when new inboxes are needed. Addresses are permanent. Give parallel Local agents separate inboxes and choose icons by purpose.",
-  "For an authorized password change or account recovery, follow EachID Accounts. Let me handle reset challenges and update Vault privately.",
-  "For this setup, call list_identities with page 1 and verifySetup=true to check all six permissions. Report only the inbox count from total. If a permission is missing, explain what it allows and let me decide whether to grant it. Do not read messages or passwords, start browser tasks or change workspace data during setup.",
+  connect,
+  "If connected, call list_identities with page 1 and verifySetup=true to check all six permissions while verifying the skills. Skip sign-in on success, even for 0 inboxes. Do not read messages or passwords, start browser tasks or change workspace data during setup.",
+  consent,
+  "After approval, reload EachID or use a fresh connection before checking once more. Explain any remaining access issue and let me decide. Never ask me to paste an API token into chat.",
+  install + " Do this while waiting for approval when possible. Flag any installation conflict separately. On success report only the inbox count from total.",
+  "For future website tasks only, follow EachID Accounts in my local browser. For requested sign-ins, verify the site and use read_saved_login with the exact service. Confirm ambiguous matches with me and pass the selected credentialId. Leave reset challenges and Vault updates to me. Only use EachID Cloud for an explicitly requested login benchmark.",
 ].join("\n\n");
 
 export function WorkspaceAgentSetup() {
@@ -36,7 +38,7 @@ export function WorkspaceAgentSetup() {
           <strong>Connect an agent</strong>
           <button aria-label="Close"><X size={18} /></button>
         </form>
-        <p>Paste the setup prompt into your agent, then review the six permissions in your browser.</p>
+        <p>Paste the setup prompt into your agent. If you need to sign in, review the six permissions in your browser.</p>
         <div className="agent-setup-actions">
           <AgentSetup className="primary" />
           <a href="/docs#agent-permissions">Review permissions</a>

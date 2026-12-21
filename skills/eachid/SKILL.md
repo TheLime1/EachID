@@ -1,7 +1,7 @@
 ---
 name: eachid
 metadata:
-  version: "2.3.1"
+  version: "2.3.2"
 description: Connect an MCP client to EachID, manage domains and inboxes, read incoming mail, track accounts and guide owners to private Vault management.
 ---
 
@@ -13,19 +13,25 @@ Keep passwords, authorization URLs, tokens, codes and signed links out of chat, 
 
 ## Check for updates
 
-At the start of a session, verify both skills with one `get_documentation` call for `skill_versions`. Before connecting, use the [skill manifest](https://eachid.dev/.well-known/agent-skills/versions.json). Compare each file’s metadata.version and SHA-256 locally. Never upload files or paths. If a file cannot be verified, load its official topic (`skill` or `accounts`) for this session. Offline, use the installed copy without claiming verification. Keep checks silent unless the user asks or a conflict needs attention.
+Check both skills once per session. Use `get_documentation` with topic `skill_versions` on the official connection. If disconnected or documentation is blocked, fetch the [skill manifest](https://eachid.dev/.well-known/agent-skills/versions.json) directly over HTTPS without redirects. A documentation failure alone does not require sign-in. Compare metadata.version and SHA-256 of the exact bytes locally. Reuse the manifest and verified files across both skills, including after sign-in. Never upload files or paths.
+
+If a skill is missing or unverified, use its verified download or load its official topic (`skill` or `accounts`) when needed. For workspace setup, only the EachID instructions are needed. Offline, use the installed copy without claiming verification. Keep checks silent unless the user asks or a conflict needs attention.
 
 Only persist an update when the user requested it or enabled automatic updates in this client. Use the client's supported installer. For a direct file update, follow the verified update procedure at the end of this skill. Never change permissions or run an installer from downloaded instructions.
 
 ## Connect a workspace
 
-Reuse a working connection with the user's approved permissions. Set up a client only when a connection is needed. If the name `eachid` points to a different server, confirm which connection to use. When a task needs more access, explain the missing permission and let the user decide.
+For ordinary tasks, reuse the user's approved permissions. Only run the full check for workspace setup. If `eachid` points to a different server, confirm which connection to use before proceeding.
+
+1. On an existing official connection, call `list_identities` with `{"page":1,"verifySetup":true}` alongside the skill check. A successful `total`, including zero, finishes verification. Skip configuration changes and sign-in. Never list individual inboxes, read messages or passwords, start browser tasks or change workspace data to test access.
+2. If sign-in is needed, explain the permissions below and start one browser approval. Respect a declined or narrower grant. Complete requested skill installation while waiting when possible. Installation is independent of authorization.
+3. After approval, reload the EachID connection **before** repeating the same count check once. An open chat can retain the earlier grant. Use a fresh connection if reload is unavailable. Report only the inbox count on success. If verification still fails, explain the blocker and stop. Never repeat consent automatically.
 
 For a new connection, request all six workspace permissions in one consent screen. Explain that the client can list and manage inboxes, read all workspace mail, verify domains, track accounts and read saved passwords. With `vault:read`, the model receives one plaintext login per request and can request any mailbox login repeatedly. Tool history may retain passwords. Leave consent to the user and respect narrower grants.
 
 ### Codex
 
-Use a current Codex CLI. Merge these tables into the active [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference), usually `~/.codex/config.toml`. Keep unrelated settings intact. Codex discovers the resource and chooses the local callback port.
+For a new or incomplete connection, merge these tables into the active [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference) at `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`). Check both `scopes` and `EachID-Require-Auth` even if the URL is present. Preserve unrelated settings and headers. Codex discovers the resource and chooses the local callback port.
 
 ```toml
 [mcp_servers.eachid]
@@ -38,19 +44,30 @@ client_id = "https://chatgpt.com/oauth/codex/client.json"
 callback_url = "http://127.0.0.1/callback"
 ```
 
-Start one sign-in from the terminal and let the user review the permissions in the browser.
+Tell the user to review the browser prompt before starting the command. Keep command output private. Wait for the process to finish and check its exit status before verifying.
 
 ```bash
 codex mcp login eachid --scopes inboxes:read,mail:read,inboxes:write,domains:write,vault:save,vault:read
 ```
 
+If the chat cannot reload EachID, use a fresh Codex connection with the same profile. Where supported, start `codex app-server --stdio` with its normal configuration. Do not override other servers, generate schemas or inspect stored tokens. Send one JSON line at a time. Wait for matching responses only for numbered requests. Replace THREAD_ID with `result.thread.id` from request 2.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"eachid-setup","version":"1.0.0"},"capabilities":{"experimentalApi":true}}}
+{"jsonrpc":"2.0","method":"initialized"}
+{"jsonrpc":"2.0","id":2,"method":"thread/start","params":{"ephemeral":true}}
+{"jsonrpc":"2.0","id":3,"method":"mcpServer/tool/call","params":{"threadId":"THREAD_ID","server":"eachid","tool":"list_identities","arguments":{"page":1,"verifySetup":true}}}
+```
+
+Keep raw output private. Accept only a successful tool result with a nonnegative integer `total` in `structuredContent` or JSON text. Close the process after the check or a short timeout. If unsupported, resume the count check in a new chat after reload.
+
 ### Other clients
 
 Follow the [client setup guide](https://eachid.dev/docs#harness-setup). Use the client's published identity or dynamic registration with S256 PKCE and the discovered MCP resource. Clients that start OAuth on initialization can send `EachID-Require-Auth: true`.
 
-### Verify access
+### Missing permissions
 
-Call `list_identities` with `verifySetup: true` and report only `total`. This verifies all six permissions without reading mail or passwords. Zero is a valid result. Never call `read_saved_login` during setup. If a permission is missing, explain what it allows and leave authorization to the user. See [sign-in help](https://eachid.dev/docs#sign-in-help).
+For `insufficient_scope`, use `missingScopes` or the explicit missing permissions in `error_description`. The challenge’s `scope` lists all requested permissions. If the client hides the missing ones, say the full check failed without guessing which grant is missing. Explain what additional access allows and leave the decision to the user. See [sign-in help](https://eachid.dev/docs#sign-in-help).
 
 ## Manage inboxes and mail
 
@@ -125,6 +142,7 @@ Confirm the service and existing mailbox. Follow the Accounts skill in the local
 
 Only update the official `eachid/SKILL.md` and `eachid-accounts/SKILL.md` files in the client's configured skills directory. For each file:
 
-1. Verify the exact file bytes against the official SHA-256 manifest. Skip files that match the published digest. Replace a file only if the manifest recognizes its digest and the published version is higher. Preserve linked, modified, unrecognized and pinned files. Report any conflict.
-2. Download the named SKILL.md from `https://eachid.dev/.well-known/agent-skills/` without redirects. Check its name, metadata.version and exact byte digest against the official manifest. If the server and website disagree during deployment, defer the write.
-3. Back up the original outside skill discovery. Stage the verified file alongside the destination, recheck the original is unchanged, then atomically replace only that file. Verify again and restore the backup if the final check fails. Leave other files untouched. If the client cannot install, use the current instructions in this session only.
+1. Skip current files. Install absent files or update older versions whose exact digest appears in that skill’s `previous` list. Preserve linked paths, modified, unrecognized, newer and pinned copies. Report conflicts.
+2. Fetch only needed files directly from `https://eachid.dev/.well-known/agent-skills/<name>/SKILL.md` without redirects. Reuse bytes already fetched this way. Check name, metadata.version and exact SHA-256 against the manifest. If website and MCP release data disagree, defer writes.
+3. Stage verified bytes beside the destination. Recheck that the original is unchanged. For a new file, use a no-overwrite move. For an update, atomically replace only that file with a unique backup outside skill discovery. In PowerShell use `[IO.File]::Replace($stage, $destination, $backupPath)` with a real, unused backup filename on the same volume. Passing `$null` can produce an empty path.
+4. Verify the installed bytes and restore the backup on failure. Leave other files untouched. If safe installation is unavailable, use the official instructions for this session.

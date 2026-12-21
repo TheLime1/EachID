@@ -368,10 +368,20 @@ test("clients can request OAuth on initialize without changing tool permissions"
   const challenge = await post("initialize", init);
   expect(challenge.status).toBe(401);
   expect(challenge.headers.get("WWW-Authenticate")).toBe(challengeHeader);
-  expect((await post("initialize", init, "expired")).status).toBe(401);
-  expect((await post("initialize", init, "read-only")).status).toBe(403);
   const check = { name: "list_identities", arguments: { page: 1, verifySetup: true } };
-  expect((await post("tools/call", check, "read-only")).status).toBe(403);
+  for (const [method, params] of [["initialize", init], ["tools/call", check]] as const) {
+    const expired = await post(method, params, "expired");
+    expect(expired.status).toBe(401);
+    expect(await expired.json()).not.toHaveProperty("missingScopes");
+    const partial = await post(method, params, "read-only");
+    expect(partial.status).toBe(403);
+    const missingScopes = expectedScopes.filter(s => s !== "inboxes:read");
+    expect(partial.headers.get("WWW-Authenticate")).toBe(
+      challengeHeader + `, error="insufficient_scope", error_description="Missing permissions: ${missingScopes.join(" ")}"`,
+    );
+    expect(partial.headers.get("Cache-Control")).toContain("no-store");
+    expect(await partial.json()).toEqual({ error: "insufficient_scope", missingScopes });
+  }
   const lookup = { name: "read_saved_login", arguments: { service: "private.example" } };
   expect((await post("tools/call", lookup, "read-only")).status).toBe(403);
   const invalid = await post("tools/call", { ...lookup, arguments: { ...lookup.arguments, password: "synthetic-password" } }, "full");
@@ -383,6 +393,7 @@ test("clients can request OAuth on initialize without changing tool permissions"
   expect((await post("tools/call", mail)).status).toBe(401);
   const denied = await post("tools/call", mail, "read-only");
   expect(denied.status).toBe(403);
+  expect(await denied.json()).not.toHaveProperty("missingScopes");
   expect(denied.headers.get("WWW-Authenticate")).toBe(challengeHeader + ', error="insufficient_scope"');
   expect((await post("tools/list", {})).status).toBe(200);
 });
