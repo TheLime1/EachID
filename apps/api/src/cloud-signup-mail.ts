@@ -4,23 +4,43 @@ import { parse } from "tldts";
 import { z } from "zod";
 import { site } from "./browser";
 import type { Driver } from "./cloud-drive";
+import { ProviderError } from "./cloud-provider";
 import { decryptValue } from "./crypto";
+import { record } from "./failed-traces";
 import { browserJobs as jobs, identities, inventory, messages } from "./schema";
 import { signupVerification } from "./signup-verification";
 
 const signup = /\b(?:sign[ -]?up|registration|activation|verification code|email confirmation|(?:verify|confirm|activate) (?:your |my |this )?(?:email|account))\b/i;
 const otherPurpose = /\b(?:sign[ -]?in|log[ -]?(?:in|on)|recovery|reset|recover|forgot(?:ten)?|password change|change (?:your )?password|two[ -]?(?:step|factor)|2fa|mfa|payment|purchase|transaction|withdrawal)\b/i;
 
-function challenge(subject: string, text: string) {
-  const content = subject + "\n" + text;
-  if (!signup.test(content) || otherPurpose.test(content)) return null;
-  const result = signupVerification("get_otp", { subject, text, truncated: false });
-  const token = /\bverification code:\s*([a-z]{5})\s*$/i.exec(subject)?.[1];
-  if (result.otp) return token ? null : result.otp;
-  // The shared extractor excludes all-letter words. Accept a five-letter
-  // token only when explicitly labelled in the subject and repeated in text.
-  if (result.reason !== "not_found" || !token) return null;
-  return new RegExp("\\b" + token + "\\b").test(text.replace(/https?:\/\/\S+/gi, "")) ? token : null;
+// Ignore a standalone disclaimer only for the purpose check. The model gets
+// the original email, including the footer, without markup or attachments.
+const disclaimer = /^[ \t]*if you didn['’]t just try to sign up or sign in to [\w .-]{1,80}, you can safely ignore this email\.[ \t]*$/gim;
+
+async function challenge(d: Driver, subject: string, text: string) {
+  await d.check();
+  const decision = await d.provider.verifySignup({ subject, text }, d.signal).catch(async () => {
+    d.job.meter.incomplete = true;
+    await d.saveMeter();
+    throw new ProviderError("Signup email verification unavailable");
+  });
+  d.job.meter.calls.push(decision.usage);
+  await d.saveMeter();
+  if (decision.failed) throw new ProviderError("Signup email verification unavailable");
+
+  // The model may recognize a layout the shared parser cannot. Still reject
+  // conflicts and require the exact value in the message, outside any URL.
+  const code = decision.code;
+  if (!code || !/^[a-zA-Z0-9]{4,8}$/.test(code)) return null;
+  const labelled = /\bverification code:\s*([a-z]{4,8})\s*$/i.exec(subject)?.[1];
+  if (labelled && labelled !== code) return null;
+  const check = signupVerification("get_otp", { subject, text, truncated: false });
+  if (check.otp) return check.otp === code ? code : null;
+  if (check.reason !== "not_found") return null;
+  const plain = ((/\d/.test(code) ? subject + "\n" : "") + text.replace(disclaimer, ""))
+    .replace(/https?:\/\/\S+/gi, " ");
+  const token = /^\d+$/.test(code) ? code.split("").join("[ -]?") : code;
+  return new RegExp("(?<![\\w/-])" + token + "(?![\\w/-])").test(plain) ? code : null;
 }
 
 // The caller supplies the instant immediately before clicking a matched
@@ -61,20 +81,35 @@ export async function signupCode(d: Driver, since: Date): Promise<string | null>
     }
     const [row] = rows;
     if (rows.length !== 1 || row.isSpam || row.readAt || row.truncated ||
-        !row.fromAddress || !z.email().safeParse(row.fromAddress).success) return null;
+        !row.fromAddress || !z.email().safeParse(row.fromAddress).success) break;
     const source = parse(row.fromAddress.split("@")[1], { allowPrivateDomains: true });
     if (source.isPrivate || source.domain !== target.domain) return null;
     const body = await decryptValue(d.kek, { ...row, workspaceId: job.workspaceId }, "message");
-    const code = challenge(row.subject, row.rich ? JSON.parse(body).text : body);
-    if (!code) return null;
-    await d.check();
-    // Check the live registration and ambiguity again, atomically with claiming
-    // this message. Never replay a previously consumed challenge.
+    const text: string = row.rich ? JSON.parse(body).text : body;
+    const content = row.subject + "\n" + text.replace(disclaimer, "");
+    if (!signup.test(content) || otherPurpose.test(content)) {
+      record(job, { phase: "verify", event: "Verification email declined" });
+      return null;
+    }
+    // Claim before sharing the email so competing reads cannot dispatch it twice.
     const other = db.select({ id: messages.id }).from(messages).where(and(matching, ne(messages.id, row.id)));
+    const eligible = and(eq(messages.id, row.id), exists(active), notExists(other));
     const [claimed] = await db.update(messages).set({ readAt: new Date() })
-      .where(and(eq(messages.id, row.id), isNull(messages.readAt), exists(active), notExists(other)))
+      .where(and(eligible, isNull(messages.readAt)))
       .returning({ id: messages.id });
-    return claimed ? code : null;
+    if (!claimed) break;
+    record(job, { phase: "verify", event: "Verification message matched" });
+    const code = await challenge(d, row.subject, text);
+    if (!code) {
+      record(job, { phase: "verify", event: "Verification email declined" });
+      return null;
+    }
+    // A new email, cancellation or changed registration invalidates the result.
+    await d.check();
+    const [current] = await db.select({ id: messages.id }).from(messages).where(eligible);
+    if (current) return code;
+    break;
   }
+  record(job, { phase: "verify", event: "No unique verification message" });
   return null;
 }

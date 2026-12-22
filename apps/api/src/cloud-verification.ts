@@ -81,13 +81,9 @@ export async function verifySignupEmail(d: Driver, page: Page, since: Date, sele
   const count = await inputs.count();
   if (count !== 1 && (count < 4 || count > 8)) return false;
   const code = await signupCode(d, since);
-  if (!code || (count > 1 && count !== code.length)) {
-    record(job, { phase: "verify", event: "No unique verification message" });
-    return false;
-  }
+  if (!code || (count > 1 && count !== code.length)) return false;
   await d.check();
   if (!atSite() || await inputs.count() !== count) return false;
-  record(job, { phase: "verify", event: "Verification message matched" });
   let sent = false;
   const watch = (request: Request) => {
     if (verificationRequest(request, code, origin)) sent = true;

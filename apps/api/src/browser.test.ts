@@ -1137,15 +1137,32 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     async () => {
       for (const flow of ["auto", "manual", "ambiguous", "rejected", "navigation", "unconfirmed", "split"]) {
         const domain = flow === "split" ? "example.org" : "wavedash.com";
+        const otp = flow === "auto" ? "QWERT" : "0AB4C";
+        const footer = flow === "auto" ? "\nIf you didn't just try to sign up or sign in to Wavedash, you can safely ignore this email." : "";
+        let verificationCalls = 0;
         const inbox = await allocate();
         const proposal = await post("browser", {
           identityId: inbox.id, mode: "cloud", task: "signup",
           website: "https://" + domain + "/auth/sign-up", idempotencyKey: uuid(),
         });
         await start(proposal);
-        const provider = providers(config, async (_, init) => init.method === "POST"
-          ? Response.json({ id: uuid(), cdpUrl: "wss://fixture.invalid" })
-          : Response.json({ status: "stopped", browserCost: 0, proxyCost: 0, proxyUsedMb: 0 }));
+        const provider = providers(config, async (url, init) => {
+          if (url.endsWith("/responses")) {
+            verificationCalls++;
+            const request = JSON.parse(String(init.body));
+            expect(request).toMatchObject({ model: "gpt-6-luna", store: false });
+            expect(JSON.parse(request.input)).toEqual({
+              phase: "verify", email: { subject: "Your verification code: " + otp, text: "Enter " + otp + " to verify" + footer },
+            });
+            return Response.json({
+              status: "completed", usage: { input_tokens: 45, output_tokens: 12 },
+              output: [{ type: "message", content: [{ type: "output_text",
+                text: JSON.stringify({ action: "fill code", code: otp }) }] }],
+            });
+          }
+          return init.method === "POST" ? Response.json({ id: uuid(), cdpUrl: "wss://fixture.invalid" })
+            : Response.json({ status: "stopped", browserCost: 0, proxyCost: 0, proxyUsedMb: 0 });
+        });
         let attempts = 0;
         const pool = worker(db, kek, { ...config, credentialKek }, {
           ...provider,
@@ -1162,7 +1179,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
               id, identityId: inbox.id, deliveryId: uuid(), receivedAt,
               sender: "bounce@example.test", fromAddress: "team@updates." + domain,
               subject: "Your verification code: " + code, truncated: false,
-              ...(await encryptValue(kek, d.job.workspaceId, id, "Enter " + code + " to verify", "message")),
+              ...(await encryptValue(kek, d.job.workspaceId, id, "Enter " + code + " to verify" + footer, "message")),
             });
           };
           await deliver("OLD00", new Date(0));
@@ -1170,14 +1187,17 @@ describe.skipIf(!url)("isolated browser jobs", () => {
             const request = route.request();
             const path = new URL(request.url()).pathname;
             if (path === "/auth/signup") {
-              await deliver("0AB4C");
+              if (flow === "auto") {
+                // The verification form appears before the inbox receives mail.
+                setTimeout(() => void deliver(otp), 1000);
+              } else await deliver(otp);
               if (flow === "ambiguous") await deliver("2DEF0");
               return route.fulfill({ json: {} });
             }
             if (path === "/auth/verify") {
               attempts++;
               if (flow === "navigation" || flow === "unconfirmed") return route.fulfill({ body: "" });
-              const valid = request.postData() === "code=0AB4C" && flow !== "rejected";
+              const valid = request.postData() === "code=" + otp && flow !== "rejected";
               return route.fulfill({ json: valid ? { type: "redirect", status: 303, location: "/" } :
                 { type: "failure", status: 400 } });
             }
@@ -1221,8 +1241,9 @@ describe.skipIf(!url)("isolated browser jobs", () => {
         expect(result.status).toBe(success ? "success" : "failed");
         expect(result.credentialSaved).toBe(success);
         expect(attempts).toBe(flow === "ambiguous" ? 0 : 1);
+        expect(verificationCalls).toBe(flow === "ambiguous" ? 0 : 1);
         const report = await post("admin/failed-traces?id=" + job.id);
-        expect(JSON.stringify(report)).not.toMatch(/0AB4C|2DEF0|OLD00|@eachid.email/);
+        expect(JSON.stringify(report)).not.toMatch(/0AB4C|QWERT|2DEF0|OLD00|@eachid.email|safely ignore/);
         if (!success) expect(report.items[0].phase).toBe("verify");
       }
     }, 90000,

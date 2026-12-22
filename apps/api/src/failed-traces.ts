@@ -11,7 +11,7 @@ type Event = {
   event: "Worker started" | "Browser requested" | "Browser allocated" | "Browser connected"
     | "Browser stopped" | "Shutdown pending" | "Navigation" | "Document response"
     | "Form response" | "Signup link" | "Agreement" | "Birthday" | "Verification required"
-    | "Verification message matched" | "Verification entered" | "Verification confirmed"
+    | "Verification message matched" | "Verification entered" | "Verification confirmed" | "Verification email declined"
     | "No unique verification message" | "Verification response missing" | "Verification response unconfirmed" | "Verification response"
     | "Controls" | "Model input" | "Model decision" | "Field filled" | "Signup form"
     | "Submit requested" | "Click completed" | "Worker failed" | "Browser error"
