@@ -22,7 +22,8 @@ export const Route = createRootRoute({
       { name: "agent:mcp", content: "https://api.eachid.dev/mcp" },
     ],
     links: [
-      { rel: "icon", type: "image/svg+xml", sizes: "any", href: "/favicon.svg" },
+      // Use a raster icon supported by Google Search; keep the SVG URL for older clients.
+      { rel: "icon", type: "image/png", sizes: "96x96", href: "/favicon.png" },
       { rel: "agent-skills", type: "application/json", href: "/.well-known/agent-skills/index.json" },
       { rel: "service-desc", type: "application/json", href: "/openapi.json" },
       { rel: "service-doc", type: "text/markdown", href: "/auth.md" },
