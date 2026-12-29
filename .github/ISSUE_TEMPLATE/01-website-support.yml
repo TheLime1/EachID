@@ -1,0 +1,45 @@
+name: Request website support
+description: Ask for EachID to support signup or sign-in on a specific website.
+title: "[Website] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [Verified websites](https://eachid.dev/docs/verified-websites) for successful Cloud signups and search existing issues for the domain.
+        You can also upvote a domain under **Website requests** in the workspace.
+
+        Share only public website details. Leave out account information, private links and verification codes.
+  - type: input
+    id: domain
+    attributes:
+      label: Website domain
+      description: Include the subdomain if the website uses a separate account portal.
+      placeholder: accounts.example.com
+    validations:
+      required: true
+  - type: dropdown
+    id: task
+    attributes:
+      label: What should EachID support?
+      options:
+        - Create an account
+        - Sign in to an existing account
+        - Both signup and sign-in
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where would you run this task?
+      options:
+        - Cloud
+        - Local
+        - Both
+        - Not sure yet
+  - type: textarea
+    id: details
+    attributes:
+      label: What would help us test this website?
+      description: If you tried it, describe the step where you got stuck. You can also explain what you want your agent to do.
+      placeholder: The site sends a verification link by email. After I open it, the agent still sees the signup form.

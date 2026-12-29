@@ -1,0 +1,56 @@
+name: Report a bug
+description: Describe an EachID problem and how to reproduce it.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use example data. Remove API keys, passwords, cookies, email contents and verification links from text and screenshots.
+        Keep security vulnerabilities and raw browser traces out of public issues.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did the problem happen?
+      options:
+        - Workspace or sign-in
+        - Inboxes or forwarding
+        - Custom domains
+        - Vault or saved accounts
+        - Cloud browser tasks
+        - Local browser tasks
+        - Agent integration or MCP
+        - API, SDKs or webhooks
+        - Self-hosting or setup
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with the page, command or API call you used.
+      placeholder: |
+        1. Open the workspace and select an inbox.
+        2. Mark a message as read.
+        3. Refresh the page.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include a redacted error message or screenshot if it helps.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Mention whether you use eachid.dev or a self-hosted instance. Include relevant browser, OS, agent or SDK versions and the commit if known.

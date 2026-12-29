@@ -1,0 +1,29 @@
+name: Request a feature
+description: Suggest a new capability or an improvement to EachID.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For signup or sign-in on a particular domain, choose **Request website support** instead.
+        Use fictional examples and leave out credentials and private account details.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and what gets in your way today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would you like EachID to do?
+      description: Give an example of how the feature would work for you or your agent.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: How do you handle this today?
+      description: Share any workaround and what it costs you in time or effort.
