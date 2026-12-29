@@ -1,4 +1,4 @@
-# EachID
+# ![EachID](.github/assets/eachid-banner.png)
 
 EachID gives AI agents their own email addresses and keeps the resulting website logins in an encrypted vault. You can receive verification mail, manage accounts and review browser tasks from one personal workspace.
 
