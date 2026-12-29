@@ -49,3 +49,12 @@ playwright-report/
 
 .cloudflare/
 .wrangler/
+
+# Private AI reports and security reviews
+*_report.md
+*-report.md
+*_report_*.md
+*-report-*.md
+ai-reports/
+.ai-reports/
+/reports/
