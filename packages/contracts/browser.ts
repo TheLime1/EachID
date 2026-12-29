@@ -99,17 +99,13 @@ export type CloudUsage = {
   cancelled: number;
   sessions: number;
   modelCalls: number;
-  creditsIncluded: number | null;
-  creditsUsed: number;
-  creditsRemaining: number | null;
-  daily:{date:string;credits:number}[];
-  cardLast4?: string | null;
-  periodEnd?: string | null;
-  nextPaymentAt:string|null;
-  cancelAtPeriodEnd:boolean|null;
-  manageUrl:string|null;
+  daily: { date: string; sessions: number }[];
   pending: boolean;
-  plan: "complimentary" | "active" | "inactive" | "unlinked" | "unavailable" | "unknown";
+};
+export type BrowserKeyStatus = {
+  enabled: boolean;
+  configured: boolean;
+  serverKey: boolean;
 };
 export type Preferences = {
   /** @deprecated No domain preference is stored. */
@@ -130,7 +126,6 @@ export function cost(meter: Meter) {
     pending: !!meter.incomplete || meter.sessions.some((s) => s.pending),
   };
 }
-export const monthlyCloudCredits = 200;
 // One credit covers one cent of aggregate provider spend. Normalize to
 // 10 decimal places in USD before rounding up to avoid binary float noise.
 export function credits(meter: Meter) {

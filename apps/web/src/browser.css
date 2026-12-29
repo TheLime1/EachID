@@ -341,7 +341,7 @@
   width: 36px;
   padding: 0;
 }
-.ws-bar .cloud-billing-link[aria-current="page"] {
+.ws-bar .cloud-nav-link[aria-current="page"] {
   border-color: #43532b;
   background: var(--highlight);
   color: var(--lime);
@@ -461,8 +461,8 @@ a.task-site:hover, a.task-site:focus-visible {
   background: var(--hover);
 }
 .cloud-task strong { font-weight: 550; }
-.cloud-review > svg, .cloud-credits { color: var(--muted); }
-.cloud-credits {
+.cloud-review > svg, .cloud-duration { color: var(--muted); }
+.cloud-duration {
   font: 12px var(--mono);
   text-align: right;
 }
@@ -487,25 +487,25 @@ a.task-site:hover, a.task-site:focus-visible {
   background: #ffb32a14;
 }
 .cloud-pages { margin-top: 18px; }
-.ws-shell .cloud-billing .cloud-plan { margin: 0; }
-.cloud-plan-actions { margin-top: 18px; }
-.billing-price {
-  align-items: baseline;
-  font-size: 14px;
-  color: var(--muted);
+.ws-shell .cloud-settings .cloud-key { margin: 0; max-width: 680px; }
+.cloud-key .ws-card-heading span { color: var(--muted); font-size: 13px; }
+.cloud-key p { max-width: 64ch; line-height: 1.55; }
+.cloud-key form { display: grid; gap: 10px; margin-top: 22px; }
+.cloud-key label { font-size: 14px; font-weight: 550; }
+.cloud-key small { color: var(--muted); line-height: 1.5; }
+.cloud-key input {
+  background: #111214; color: var(--ink); font: 15px var(--mono);
+  width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 12px;
 }
-.billing-price strong {
-  font: 550 34px/1.2 var(--display);
-  color: var(--ink);
-  letter-spacing: -0.05em;
-}
+.cloud-key input:focus-visible { outline: 2px solid var(--lime); }
+.cloud-key-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .cloud-month { gap: 6px; }
 .cloud-month button { padding: 8px; }
-.credit-chart {
+.session-chart {
   padding: 20px 0 28px;
   margin: 0;
 }
-.credit-chart figcaption {
+.session-chart figcaption {
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
@@ -513,17 +513,17 @@ a.task-site:hover, a.task-site:focus-visible {
   font-size: 14px;
   margin-bottom: 18px;
 }
-.credit-chart figcaption span {
+.session-chart figcaption span {
   color: var(--lime);
   font: 12px var(--mono);
 }
-.credit-bars {
+.session-bars {
   display: flex;
   height: clamp(140px, 20vw, 250px);
   background: repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 25%);
   border-top: 1px solid var(--line);
 }
-.credit-bars button {
+.session-bars button {
   position: relative;
   flex: 1;
   display: flex;
@@ -532,8 +532,8 @@ a.task-site:hover, a.task-site:focus-visible {
   min-width: 0;
   padding: 0;
 }
-.credit-bars button:is(:hover, [aria-pressed="true"]) { background: var(--highlight); }
-.credit-bars span {
+.session-bars button:is(:hover, [aria-pressed="true"]) { background: var(--highlight); }
+.session-bars span {
   display: block;
   width: 72%;
   max-width: 26px;
@@ -541,8 +541,8 @@ a.task-site:hover, a.task-site:focus-visible {
   border-radius: 4px 4px 0 0;
   background: #8dae4b;
 }
-.credit-bars [aria-pressed="true"] span { background: var(--lime); }
-.credit-bars small {
+.session-bars [aria-pressed="true"] span { background: var(--lime); }
+.session-bars small {
   position: absolute;
   top: calc(100% + 7px);
   color: var(--muted);
@@ -561,25 +561,13 @@ a.task-site:hover, a.task-site:focus-visible {
   color: var(--lime);
   font: 550 18px/1.3 var(--display);
 }
-.cloud-balance progress, .cloud-balance small {
+.cloud-balance small {
   grid-column: 1 / -1;
   width: 100%;
 }
-.cloud-balance progress {
-  appearance: none;
-  height: 7px;
-  background: var(--line);
-  color: var(--lime);
-  border: 0;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.cloud-balance progress::-webkit-progress-bar { background: var(--line); }
-.cloud-balance progress::-webkit-progress-value { background: var(--lime); }
-.cloud-balance progress::-moz-progress-bar { background: var(--lime); }
 .cloud-balance small { font-size: 12px; }
 @media (max-width: 960px) {
-  .ws-bar .cloud-billing-link span { display: none; }
+  .ws-bar .cloud-nav-link span { display: none; }
 }
 @media (max-width: 760px) {
   .ws-shell .ws-sidebar .ws-docs { margin-right: 210px; }
@@ -735,7 +723,3 @@ a.task-site:hover, a.task-site:focus-visible {
 }
 
 .cloud-alert-actions button:last-child {margin-left:auto}
-.cloud-billing .plan-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:22px;margin:22px 0 10px;padding:22px 0;border-block:1px solid var(--line)}
-.plan-details dt {color:var(--muted);font-size:13px;margin-bottom:7px}
-.plan-details dd {font-size:16px;font-weight:550;margin:0}
-.cloud-billing .plan-details + .ws-link {margin-bottom:8px}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
@@ -11,7 +11,7 @@ import {
   ChevronRight,
   CircleX,
   Clock,
-  CreditCard,
+  KeyRound,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -19,12 +19,12 @@ import { Popover } from "radix-ui";
 import { toast } from "sonner";
 import { productionApi, workspaceRequest } from "@eachid/sdk";
 import {
-  monthlyCloudCredits,
+  type BrowserKeyStatus,
   type CloudNotice,
   type CloudSummary,
   type CloudUsage,
 } from "@eachid/contracts/browser";
-import { SiteLink, creditLabel, taskName, titles } from "./task-review";
+import { SiteLink, taskName, titles } from "./task-review";
 
 const api = import.meta.env.VITE_EACHID_API_URL || productionApi;
 const dateTime = (value: string) =>
@@ -143,17 +143,17 @@ export function CloudNav() {
   return (
     <>
       <Link
-        className="secondary cloud-billing-link"
+        className="secondary cloud-nav-link"
         to="/workspace"
-        search={{ view: "Billing" }}
-        title="Billing"
-        aria-label="Billing"
+        search={{ view: "BrowserUse" }}
+        title="Cloud key"
+        aria-label="Cloud key"
       >
-        <CreditCard size={16} />
-        <span>Billing</span>
+        <KeyRound size={16} />
+        <span>Cloud key</span>
       </Link>
       <Link
-        className="secondary cloud-billing-link"
+        className="secondary cloud-nav-link"
         to="/workspace"
         search={{ view: "Usage" }}
         title="Usage"
@@ -312,8 +312,8 @@ export function CloudDashboard() {
                   Ask your agent to run a Cloud signup, sign-in or benchmark.
                   Review its request here before a browser starts.
                 </p>
-                <a className="ws-link" href="/docs#local-or-cloud">
-                  Set up Cloud <ArrowUpRight size={14} />
+                <a className="ws-link" href="/workspace?view=BrowserUse">
+                  Connect Browser Use <ArrowUpRight size={14} />
                 </a>
               </>
             ) : (
@@ -337,10 +337,10 @@ export function CloudDashboard() {
                     : (job.reason ?? dateTime(job.createdAt))}
                 </small>
               </div>
-              <div className="cloud-credits">
-                {job.startedAt ? creditLabel(job.credits) : "—"}
-                {job.pendingCredits && <small>Pending</small>}
-                {job.creditsWaived && <small>Waived</small>}
+              <div className="cloud-duration">
+                {job.startedAt && job.endedAt
+                  ? Math.max(0, Math.round((Date.parse(job.endedAt) - Date.parse(job.startedAt)) / 1000)) + "s"
+                  : "—"}
               </div>
               <ChevronRight size={17} />
             </Link>
@@ -376,147 +376,96 @@ export function CloudDashboard() {
   );
 }
 
-const planNames: Record<CloudUsage["plan"], string> = {
-  complimentary: "Cloud · Complimentary",
-  active: "Cloud · Active",
-  inactive: "Cloud · Inactive",
-  unlinked: "Local · Free",
-  unavailable: "Cloud unavailable",
-  unknown: "Couldn’t verify subscription",
-};
-
-function useCloudUsage(month = "", billing = false) {
+function useCloudUsage(month = "") {
   const { getToken } = useAuth();
   return useQuery({
-    queryKey: ["cloud", "usage", month, billing],
+    queryKey: ["cloud", "usage", month],
     queryFn: () =>
       workspaceRequest<CloudUsage>(
         api, getToken, "/v1/browser/usage", "GET", undefined,
-        month ? new URLSearchParams({ month }) : billing ? new URLSearchParams({details:"billing"}) : undefined,
+        month ? new URLSearchParams({ month }) : undefined,
       ),
   });
 }
 
-export function BillingDashboard() {
-  const { getToken } = useAuth();
-  const usage = useCloudUsage("",true);
+export function BrowserKeyDashboard() {
+  const { getToken, userId } = useAuth();
+  const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [checkout, setCheckout] = useState<string>();
-  async function check() {
+  const client = useQueryClient();
+  const queryKey = ["browser-key", userId];
+  const path = "/v1/browser/key";
+  const status = useQuery({
+    queryKey,
+    queryFn: () => workspaceRequest<BrowserKeyStatus>(api, getToken, path),
+  });
+  const data = status.data;
+  async function update(remove = false) {
+    if (busy) return;
+    const apiKey = input.current?.value.trim();
+    if (!remove && !apiKey) return setError("Enter your Browser Use API key.");
     setBusy(true);
     setError("");
-    setCheckout(undefined);
     try {
-      const status = await workspaceRequest<{
-        active: boolean;
-        checkout?: string;
-      }>(api, getToken, "/v1/browser/subscription", "POST", {});
-      setCheckout(status.checkout);
-      if (status.active) toast.success("Cloud is active");
-      await usage.refetch();
+      const next = await workspaceRequest<BrowserKeyStatus>(api, getToken, path,
+        remove ? "DELETE" : "POST", remove ? undefined : { apiKey });
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, next);
+      void client.invalidateQueries({ queryKey: ["cloud"] });
+      toast.success(remove ? "Browser Use key removed." : "Browser Use connected.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not check your subscription.");
+      setError(e instanceof Error ? e.message : "Could not update your key.");
     } finally {
+      if (input.current) input.current.value = "";
       setBusy(false);
     }
   }
-  const data = usage.data;
   return (
-    <main className="ws-panel cloud-billing" data-ph-no-capture="">
-      <div className="ws-page-heading">
-        <h1>Billing</h1>
-        <Link className="secondary" to="/workspace" search={{ view: "Usage" }}>
-          View usage <ChevronRight size={15} />
-        </Link>
-      </div>
-      {usage.error && <p role="alert">{usage.error.message}</p>}
-      {usage.isPending && <p role="status">Loading your plan…</p>}
-      {data && (
-        <section className="ws-card cloud-plan" aria-label="Cloud subscription">
-          <div className="ws-card-heading">
-            <h2>{planNames[data.plan]}</h2>
-            <CreditCard size={18} />
-          </div>
-          {data.plan === "complimentary" ? (
-            <dl className="plan-details">
-              <div><dt>Plan</dt><dd>Complimentary Cloud</dd></div>
-              <div><dt>Payment method</dt><dd>No card required</dd></div>
-              <div><dt>Renewal</dt><dd>No scheduled payments</dd></div>
-            </dl>
-          ) : data.plan === "unavailable" ? (
-            <p>Checkout is temporarily unavailable. You can still review your usage.</p>
-          ) : (
-            <>
-              <div className="billing-price">
-                <strong>$9</strong> / month
-              </div>
-              <p>EachID Cloud includes {monthlyCloudCredits} credits per UTC calendar month.</p>
-              {data.plan === "unlinked" ? (
-                <p>
-                  Use your verified EachID email at checkout. Check your
-                  subscription after checkout to activate Cloud.
-                </p>
-              ) : (
-                <>
-                  {data.plan === "active" && (
-                    <dl className="plan-details">
-                      <div>
-                        <dt>Last payment method</dt>
-                        <dd>{data.cardLast4 ? "Card ending in " + data.cardLast4 : "View in billing portal"}</dd>
-                      </div>
-                      <div>
-                        <dt>{data.cancelAtPeriodEnd ? "Access ends" : "Renews on"}</dt>
-                        <dd>{(data.cancelAtPeriodEnd ? data.periodEnd : data.nextPaymentAt)
-                          ? new Date((data.cancelAtPeriodEnd ? data.periodEnd : data.nextPaymentAt)!).toLocaleDateString(undefined, {dateStyle:"long"})
-                          : "View in billing portal"}</dd>
-                      </div>
-                      <div><dt>Automatic renewal</dt><dd>{data.cancelAtPeriodEnd == null ? "View in billing portal" : data.cancelAtPeriodEnd ? "Off" : "On"}</dd></div>
-                    </dl>
-                  )}
-                  <a
-                    className="ws-link"
-                    href={data.manageUrl ?? "https://whop.com/orders/"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Manage subscription <ArrowUpRight size={15} />
-                  </a>
-                </>
-              )}
-              {checkout && data.plan === "unlinked" && (
-                <p role="status">
-                  No active subscription found. If you just paid, check again before subscribing.
-                </p>
-              )}
-              {error && <p role="alert">{error}</p>}
-              <div className="cloud-plan-actions">
-                {checkout && data.plan === "unlinked" && !busy && (
-                  <a
-                    className="primary"
-                    href={checkout}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Subscribe to Cloud <ArrowUpRight size={15} />
-                  </a>
-                )}
-                <button
-                  className={checkout ? "secondary" : "primary"}
-                  onClick={check}
-                  disabled={busy}
-                >
-                  {busy ? "Checking…" : checkout ? "Check again" : "Check subscription"}
-                </button>
-              </div>
-            </>
-          )}
-        </section>
-      )}
+    <main className="ws-panel cloud-settings" data-ph-no-capture="" data-sentry-block="">
+      <div className="ws-page-heading"><h1>Cloud key</h1></div>
+      <section className="ws-card cloud-key" aria-label="Browser Use">
+        <div className="ws-card-heading">
+          <h2>Browser Use</h2>
+          {data && <span role="status">{!data.enabled ? "Cloud disabled" :
+            data.configured ? "Connected" : data.serverKey ? "Server key" : "Not connected"}</span>}
+        </div>
+        {status.isPending && <p role="status">Checking connection…</p>}
+        {status.error && <p role="alert">{status.error.message}</p>}
+        {data && <>
+          {data.enabled ? <>
+            <p>Connect your own Browser Use account to run Cloud tasks. Browser Use may charge for
+              browser time and proxies, even if a task fails or you cancel it.</p>
+            <a className="ws-link" href="https://cloud.browser-use.com/settings" target="_blank" rel="noreferrer">
+              Get an API key <ArrowUpRight size={14} />
+            </a>
+          </> : <p>This server has Cloud turned off. Local tasks still work.</p>}
+          {data.configured && <p>Replacing or removing the key stops queued tasks from starting with it.
+            Running tasks may finish. Revoke the key at Browser Use to disable it everywhere.</p>}
+          {data.serverKey && <p>Without a personal key, new tasks use the server key.</p>}
+          <form onSubmit={e => { e.preventDefault(); void update(); }}>
+            {data.enabled && <>
+              <label htmlFor="browser-use-key">{data.configured ? "New Browser Use API key" : "Browser Use API key"}</label>
+              <input ref={input} id="browser-use-key" type="password" autoComplete="off" spellCheck={false}
+                required minLength={8} maxLength={512} disabled={busy} placeholder="Paste your key" />
+              <small>The server encrypts your key and uses it to manage browsers. Never paste it into chat.</small>
+            </>}
+            {error && <p role="alert">{error}</p>}
+            <div className="cloud-key-actions">
+              {data.enabled && <button className="primary" disabled={busy} type="submit">
+                {busy ? "Updating…" : data.configured ? "Replace key" : "Connect key"}
+              </button>}
+              {data.configured && <button className="secondary" type="button" disabled={busy}
+                onClick={() => void update(true)}>Remove key</button>}
+            </div>
+          </form>
+        </>}
+      </section>
     </main>
   );
 }
 
+const sessionLabel = (n: number) => n.toLocaleString() + (n === 1 ? " session" : " sessions");
 const utcDay = (value: string) =>
   new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const monthKey = (date: Date) => date.toISOString().slice(0, 7);
@@ -526,26 +475,26 @@ function offsetMonth(month: string, offset: number) {
   return monthKey(date);
 }
 
-function DailyCredits({ data }: { data: CloudUsage }) {
-  const byDay = new Map(data.daily.map(({ date, credits }) => [date, credits]));
+function DailySessions({ data }: { data: CloudUsage }) {
+  const byDay = new Map(data.daily.map(({ date, sessions }) => [date, sessions]));
   const count = Math.round((Date.parse(data.until) - Date.parse(data.from)) / 86_400_000);
   const days = Array.from({ length: count }, (_, index) => {
     const date = data.from.slice(0, 8) + String(index + 1).padStart(2, "0");
-    return { date, credits: byDay.get(date) ?? 0 };
+    return { date, sessions: byDay.get(date) ?? 0 };
   });
-  const peak = Math.max(1, ...days.map((d) => d.credits));
+  const peak = Math.max(1, ...days.map((d) => d.sessions));
   const [selected, setSelected] = useState(() =>
-    days.reduce((last, d, index) => d.credits > 0 ? index : last, 0),
+    days.reduce((last, d, index) => d.sessions > 0 ? index : last, 0),
   );
   const selectedDay = days[selected];
-  const label = ({ date, credits }: (typeof days)[number]) =>
-    utcDay(date) + " · " + creditLabel(credits);
+  const label = ({ date, sessions }: (typeof days)[number]) =>
+    utcDay(date) + " · " + sessionLabel(sessions);
   return (
-    <figure className="credit-chart" aria-label="Daily credit usage">
+    <figure className="session-chart" aria-label="Daily browser sessions">
       <figcaption>
-        Daily credits <span aria-live="polite">{label(selectedDay)}</span>
+        Daily sessions <span aria-live="polite">{label(selectedDay)}</span>
       </figcaption>
-      <div className="credit-bars">
+      <div className="session-bars">
         {days.map((day, index) => (
           <button
             key={day.date}
@@ -563,7 +512,7 @@ function DailyCredits({ data }: { data: CloudUsage }) {
               event.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
             }}
           >
-            <span style={{ height: (day.credits / peak) * 100 + "%" }} />
+            <span style={{ height: (day.sessions / peak) * 100 + "%" }} />
             {(index === 0 || (index + 1) % 7 === 0) && <small>{index + 1}</small>}
           </button>
         ))}
@@ -625,26 +574,11 @@ export function UsageDashboard() {
         {data && (
           <>
             <div className="cloud-balance">
-              {!historical && data.creditsIncluded != null && data.creditsRemaining != null ? (
-                <>
-                  <strong>{creditLabel(data.creditsRemaining)} left</strong>
-                  <span>{data.creditsUsed} / {data.creditsIncluded} used</span>
-                  <progress
-                    aria-label="Monthly credits used"
-                    max={data.creditsIncluded}
-                    value={data.creditsUsed}
-                  />
-                  <small>Resets {utcDay(data.until)} at 00:00 UTC. No automatic overages.</small>
-                </>
-              ) : (
-                <>
-                  <strong>{creditLabel(data.creditsUsed)} used</strong>
-                  {!historical && data.plan === "complimentary" && <span>No monthly limit</span>}
-                </>
-              )}
-              {data.pending && <small role="status">Credits pending</small>}
+              <strong>{sessionLabel(data.sessions)}</strong>
+              <span>{data.modelCalls} model calls</span>
+              {data.pending && <small role="status">Usage pending</small>}
             </div>
-            <DailyCredits key={data.from} data={data} />
+            <DailySessions key={data.from} data={data} />
             <p>
               {data.started} tasks started · {data.succeeded} succeeded ·{" "}
               {data.failed} failed · {data.cancelled} cancelled
@@ -653,7 +587,7 @@ export function UsageDashboard() {
         )}
       </section>
       <p className="bm-note">
-        Days start at 00:00 UTC. Only successful Cloud tasks use credits. Failed and cancelled tasks are free.
+        Days start at 00:00 UTC. Check Browser Use for actual charges, including failed and cancelled runs.
       </p>
     </main>
   );

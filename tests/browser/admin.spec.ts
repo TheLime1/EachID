@@ -40,20 +40,19 @@ async function workspace(page: Page, owner?: boolean) {
         return json({ items: [], total: 0 });
       case "/v1/browser/notifications":
         return json({ items: [] });
+      case "/v1/browser/key":
+        return json({ enabled: true, configured: true, serverKey: false });
       case "/v1/browser/usage":
         return json({
-          plan: "active",
           from: "2026-12-01T00:00:00Z",
           until: "2027-01-01T00:00:00Z",
-          creditsIncluded: 200,
-          creditsUsed: 5,
-          creditsRemaining: 195,
+          sessions: 5, modelCalls: 7,
           started: 3,
           succeeded: 2,
           failed: 1,
           cancelled: 0,
           pending: false,
-          daily: [{ date: "2026-12-02", credits: 5 }],
+          daily: [{ date: "2026-12-02", sessions: 5 }],
         });
       case "/v1/admin/failed-traces": {
         expect(request.headers().authorization).toBe("Bearer fixture");
@@ -84,8 +83,6 @@ async function workspace(page: Page, owner?: boolean) {
           return json({
             ...spend,
             users: 2,
-            linked: 1,
-            paying: query.month ? 1 : null,
           });
         const first = query.page === "1";
         return json({
@@ -98,7 +95,6 @@ async function workspace(page: Page, owner?: boolean) {
               user: first ? "user_owner" : "user_other",
               email: first ? "owner@example.test" : null,
               owner: first,
-              plan: first ? "Paid" : "Unlinked",
             },
           ],
         });
@@ -119,7 +115,7 @@ async function workspace(page: Page, owner?: boolean) {
 
 test("owner can inspect, export and refresh failed traces including historical summaries", async ({ page }) => {
   const { admin, main, deny } = await workspace(page, true);
-  await page.goto("/workspace?view=Billing");
+  await page.goto("/workspace?view=BrowserUse");
   await admin.click();
   await page.getByRole("link", { name: "Failed traces" }).click();
   await expect(main.getByRole("heading", { name: "Failed traces" })).toBeVisible();
@@ -146,7 +142,7 @@ test("owner sees Accounts and Money reports, month filters and paginated totals"
   page,
 }) => {
   const { reports, admin, main } = await workspace(page, true);
-  await page.goto("/workspace?view=Billing");
+  await page.goto("/workspace?view=BrowserUse");
   for (const name of readdirSync("apps/web/dist/client/assets").filter(n => /^(styles|workspace|browser|collections)-.+\.css$/.test(n)))
     await page.addStyleTag({path: "apps/web/dist/client/assets/" + name});
   await expect(admin).toHaveAttribute("aria-expanded","false");
@@ -159,7 +155,7 @@ test("owner sees Accounts and Money reports, month filters and paginated totals"
   ).toBeVisible();
   const user = main.getByRole("article");
   await expect(user).toContainText("owner@example.test · Owner");
-  await expect(user).toContainText("Paid · 3 tasks · 1 pending");
+  await expect(user).toContainText("3 tasks · 1 pending");
   await expect(user).toContainText("Browser $1.25 · Proxy $0.05 · Model $0.25");
   await expect(user).toContainText("$1.55");
   if(process.env.EACHID_UI_PREVIEWS) await page.screenshot({path:process.env.EACHID_UI_PREVIEWS+"/admin.png"});
@@ -186,7 +182,6 @@ test("owner sees Accounts and Money reports, month filters and paginated totals"
   const metric = (label: string) =>
     main.locator(".history-line").filter({ hasText: label });
   await expect(metric("Total recorded cost")).toContainText("$1.55");
-  await expect(metric("Paying subscribers")).toContainText("1");
   await expect(metric("Pending reconciliation")).toContainText("1");
   expect(reports.at(-1)).toEqual({
     view: "money",
@@ -194,7 +189,7 @@ test("owner sees Accounts and Money reports, month filters and paginated totals"
     month: "2026-11",
   });
   await main.getByRole("button", { name: "All time" }).click();
-  await expect(metric("Paying subscribers")).toContainText("Unavailable");
+  await expect.poll(() => reports.at(-1)?.month).toBeUndefined();
   expect(reports.at(-1)).toEqual({ view: "money", page: "1" });
   await page.getByRole("link", { name: "Accounts", exact:true }).click();
   await expect(user).toContainText("owner@example.test");
@@ -203,7 +198,7 @@ test("owner sees Accounts and Money reports, month filters and paginated totals"
 
 for (const owner of [false, undefined]) {
   test(
-    "admin stays hidden and billing links work without ownership (" +
+    "admin stays hidden and Cloud links work without ownership (" +
       String(owner) +
       ")",
     async ({ page }) => {
@@ -213,9 +208,9 @@ for (const owner of [false, undefined]) {
       await expect(admin).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Accounts", exact:true })).toHaveCount(0);
       const bar = page.getByRole("banner");
-      for (const view of ["Billing", "Usage"]) {
+      for (const view of ["Cloud key", "Usage"]) {
         const link = bar.getByRole("link", { name: view, exact: true });
-        await expect(link).toHaveAttribute("href", "/workspace?view=" + view);
+        await expect(link).toHaveAttribute("href", "/workspace?view=" + (view === "Cloud key" ? "BrowserUse" : view));
         await link.click();
         await expect(
           main.getByRole("heading", { name: view, exact: true }),
@@ -224,7 +219,7 @@ for (const owner of [false, undefined]) {
           main.getByRole("heading", { name: "Overview" }),
         ).toHaveCount(0);
         await expect(main).toContainText(
-          view === "Billing" ? "Cloud · Active" : "195 credits left",
+          view === "Cloud key" ? "Connected" : "5 sessions",
         );
         await expect(admin).toHaveCount(0);
       }

@@ -36,6 +36,14 @@ test("SDK refreshes tokens, preserves retry keys and only edits labels", async (
     expect(JSON.parse(seen[1]!.body)).toEqual({ name: "New", agent: "New" });
     expect(seen[2]?.auth).toBe("Bearer test-3");
     expect(new URL(seen[2]!.url).searchParams.get("q")).toBe("a&b");
+    await api.browserKeyStatus();
+    await api.setBrowserKey("test-browser-key");
+    await api.removeBrowserKey();
+    expect(seen.slice(3).map(({ method, url, body }) => [method, new URL(url).pathname, body])).toEqual([
+      ["GET", "/v1/browser/key", ""],
+      ["POST", "/v1/browser/key", JSON.stringify({ apiKey: "test-browser-key" })],
+      ["DELETE", "/v1/browser/key", ""],
+    ]);
     expect(() => api.readMessage("../vault")).toThrow();
     expect(() => new EachID("secret", "http://example.test")).toThrow();
   } finally {

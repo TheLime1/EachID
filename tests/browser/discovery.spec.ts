@@ -266,11 +266,11 @@ test("public pages link to readable content and the workspace opts out of indexi
   );
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("get_verification_link");
-  expect(full).not.toMatch(/browser[ -]?use|cloudflare|clerk|gpt-6|luna|sentry|whop|posthog|railway|high reasoning/i);
+  expect(full).not.toMatch(/cloudflare|clerk|gpt-6|luna|sentry|posthog|railway|high reasoning/i);
   expect(full).toContain("https://eachid.dev/benchmark#try");
   const guide=await (await request.get("/developer.md")).text();
   expect(guide).toContain("wait_for_email");
-  expect(guide).toContain("200 credits");
+  expect(guide).toContain("Browser Use API key");
   expect(guide).not.toMatch(/\$[0-9]|provider costs|remember=true|view=Inventory/i);
   expect(guide.split("```").length%2).toBe(1);
   expect(full).toContain("contact@eachid.dev");

@@ -183,6 +183,13 @@
       "when": 1798059200000,
       "tag": "0025_supported_websites",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798145600000,
+      "tag": "0026_browser_keys",
+      "breakpoints": true
     }
   ]
 }

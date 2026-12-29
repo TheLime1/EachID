@@ -914,15 +914,18 @@
           "credits": {
             "type": "integer",
             "minimum": 0,
-            "description": "Credits used by this task before any monthly cap. The amount may change while pending."
+            "description": "Legacy usage metric. Does not represent charges from Browser Use.",
+            "deprecated": true
           },
           "pendingCredits": {
             "type": "boolean",
-            "description": "True while the credit total may still change."
+            "description": "Legacy usage metric. Does not represent charges from Browser Use.",
+            "deprecated": true
           },
           "creditsWaived": {
             "type": "boolean",
-            "description": "True for failed or cancelled Cloud tasks and other waived charges."
+            "description": "Legacy usage metric. Does not represent charges from Browser Use.",
+            "deprecated": true
           },
           "accountId": {
             "type": [
@@ -972,17 +975,6 @@
             "format": "date-time",
             "description": "First instant of the following month in UTC, exclusive."
           },
-          "plan": {
-            "type": "string",
-            "enum": [
-              "complimentary",
-              "active",
-              "inactive",
-              "unlinked",
-              "unavailable",
-              "unknown"
-            ]
-          },
           "started": {
             "type": "integer",
             "minimum": 0
@@ -1010,92 +1002,31 @@
           "pending": {
             "type": "boolean"
           },
-          "creditsIncluded": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0,
-            "description": "200 for active paid Cloud access. Null when no monthly allowance applies."
-          },
-          "creditsUsed": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Counted credits, capped at the paid allowance when applicable. Complimentary users see the uncapped usage equivalent."
-          },
-          "creditsRemaining": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0,
-            "description": "Unused credits in the selected month under the current plan, or null if no paid allowance applies."
-          },
           "daily": {
             "type": "array",
-            "description": "Daily credits by UTC start date. Dates without tasks are omitted.",
+            "description": "Browser sessions grouped by UTC task start date.",
             "items": {
               "type": "object",
+              "required": [
+                "date",
+                "sessions"
+              ],
               "properties": {
                 "date": {
                   "type": "string",
                   "format": "date"
                 },
-                "credits": {
+                "sessions": {
                   "type": "integer",
                   "minimum": 0
                 }
-              },
-              "required": [
-                "date",
-                "credits"
-              ]
+              }
             }
-          },
-          "nextPaymentAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "Next scheduled payment, if available."
-          },
-          "cancelAtPeriodEnd": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "True if renewal is off. Null when the renewal status is unavailable."
-          },
-          "manageUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uri",
-            "description": "Subscription management link, if available."
-          },
-          "cardLast4": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "pattern": "^[0-9]{4}$",
-            "description": "Last paid card when available with billing details."
-          },
-          "periodEnd": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "End of the current subscription period."
           }
         },
         "required": [
           "from",
           "until",
-          "plan",
           "started",
           "succeeded",
           "failed",
@@ -1103,13 +1034,7 @@
           "sessions",
           "modelCalls",
           "pending",
-          "creditsIncluded",
-          "creditsUsed",
-          "creditsRemaining",
-          "daily",
-          "nextPaymentAt",
-          "cancelAtPeriodEnd",
-          "manageUrl"
+          "daily"
         ]
       },
       "InboxPreferences": {
@@ -1322,6 +1247,28 @@
             "minLength": 1,
             "maxLength": 8192,
             "format": "password"
+          }
+        }
+      },
+      "BrowserKeyStatus": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "configured",
+          "serverKey"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Cloud is enabled on this server."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "A personal Browser Use key is saved."
+          },
+          "serverKey": {
+            "type": "boolean",
+            "description": "A server key is available to this user when no personal key is saved."
           }
         }
       }
@@ -4024,9 +3971,6 @@
           },
           "500": {
             "$ref": "#/components/responses/ServiceError"
-          },
-          "503": {
-            "description": "Could not verify subscription."
           }
         },
         "description": "Return the latest 100 Local and Cloud tasks and whether Cloud access is currently available."
@@ -4142,7 +4086,7 @@
         }
       ],
       "get": {
-        "summary": "Check task status and credits",
+        "summary": "Check task status",
         "tags": [
           "Browser"
         ],
@@ -4674,10 +4618,10 @@
       "get": {
         "operationId": "cloudUsage",
         "tags": [
-          "Billing"
+          "Cloud"
         ],
-        "summary": "Check plan and monthly Cloud usage",
-        "description": "Returns current subscription details and credits for Cloud tasks started in the selected UTC calendar month. Only successful tasks consume credits. Failed and cancelled tasks use no credits. Pending totals may change. New paid launches stop at zero remaining credits. There are no automatic overages.",
+        "summary": "Check monthly Cloud usage",
+        "description": "Task and browser session counts for the selected UTC month. Check the connected Browser Use account for charges.",
         "responses": {
           "200": {
             "description": "Success",
@@ -4711,71 +4655,8 @@
               "type": "string",
               "pattern": "^20[2-9]\\d-(0[1-9]|1[0-2])$"
             }
-          },
-          {
-            "name": "details",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "billing"
-              ]
-            },
-            "description": "Include the last paid card suffix when available."
           }
         ]
-      }
-    },
-    "/v1/browser/subscription": {
-      "post": {
-        "operationId": "checkSubscription",
-        "tags": [
-          "Billing"
-        ],
-        "summary": "Check or link a Cloud subscription",
-        "description": "Check an existing subscription or match the verified primary email to an active subscription. If eligible, the workspace is linked. A checkout URL is returned when no matching subscription is found.",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "active": {
-                      "type": "boolean"
-                    },
-                    "linked": {
-                      "type": "boolean"
-                    },
-                    "checkout": {
-                      "type": "string",
-                      "format": "uri"
-                    }
-                  },
-                  "required": [
-                    "active"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/InvalidSession"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "description": "Could not link this subscription."
-          },
-          "500": {
-            "$ref": "#/components/responses/ServiceError"
-          },
-          "503": {
-            "description": "Checkout or subscription checks are unavailable."
-          }
-        }
       }
     },
     "/v1/forwarding": {
@@ -5606,6 +5487,130 @@
           }
         }
       }
+    },
+    "/v1/browser/key": {
+      "get": {
+        "operationId": "browserKeyStatus",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "Check whether a Browser Use key is configured",
+        "security": [
+          {
+            "workspaceSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connection status only. The saved key is never returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserKeyStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in with a workspace session."
+          },
+          "403": {
+            "description": "Workspace session required."
+          }
+        }
+      },
+      "post": {
+        "operationId": "setBrowserKey",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "Verify and store a Browser Use API key",
+        "security": [
+          {
+            "workspaceSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connection status only. The saved key is never returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserKeyStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in with a workspace session."
+          },
+          "403": {
+            "description": "Workspace session required."
+          },
+          "400": {
+            "description": "Invalid API key format."
+          },
+          "422": {
+            "description": "Browser Use rejected the key."
+          },
+          "503": {
+            "description": "Cloud is disabled or Browser Use is unavailable."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "apiKey": {
+                    "type": "string",
+                    "format": "password",
+                    "minLength": 8,
+                    "maxLength": 512,
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "apiKey"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeBrowserKey",
+        "tags": [
+          "Cloud"
+        ],
+        "summary": "Remove the saved Browser Use key",
+        "security": [
+          {
+            "workspaceSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connection status only. The saved key is never returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserKeyStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in with a workspace session."
+          },
+          "403": {
+            "description": "Workspace session required."
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -5646,8 +5651,8 @@
       "description": "Get signed notifications for new mail. Use the message ID to retrieve content with a workspace session."
     },
     {
-      "name": "Billing",
-      "description": "Check your Cloud subscription and calendar-month usage. Manage renewal from Billing."
+      "name": "Cloud",
+      "description": "Connect a Browser Use API key and review browser sessions."
     }
   ],
   "webhooks": {

@@ -3,7 +3,6 @@ import { siteBot } from "./web-bot-auth";
 import { startDeliveryWorker } from "./webhooks";
 import { startJobCleanup } from "./browser";
 import { cloudConfig, worker } from "./cloud-worker";
-import { whopBilling } from "./whop";
 import { createClerkClient } from "@clerk/backend";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -46,19 +45,13 @@ if (credentialKey === required("VAULT_KEK_BASE64"))
   throw new Error("Vault and mail encryption require separate keys");
 const credentialKek = await importVaultKey(credentialKey);
 const cloud = cloudConfig(process.env);
-const billing = cloud && process.env.WHOP_API_KEY
-  ? whopBilling(process.env.WHOP_API_KEY, async (id) => {
-      const email = (await clerk.users.getUser(id)).primaryEmailAddress;
-      return email?.verification?.status === "verified" ? email.emailAddress : null;
-    })
-  : undefined;
 const app = createApp({
   ownerId: process.env.CLOUD_OWNER_CLERK_USER_ID,
   userEmails: async (ids) => {
     const users=await clerk.users.getUserList({userId:ids,limit:ids.length});
     return new Map(users.data.map(user=>[user.id,user.primaryEmailAddress?.emailAddress??null]));
   },
-  billing,
+  cloudEnabled: !!cloud,
   cloudUsers: cloud?.users,
   db,
   githubUsername: async (userId) => {
@@ -116,7 +109,7 @@ startJobCleanup(db);
 void classifyLegacyMail(db, kek).catch(() => console.error("Could not finish classifying older messages"));
 startDomainMonitor(db, siteBot(db,kek).resolveDns);
 startDeliveryWorker(db,kek);
-if (cloud) worker(db, kek, { ...cloud, billing, credentialKek }).start();
+if (cloud) worker(db, kek, { ...cloud, credentialKek }).start();
 export default {
   port: Number(process.env.PORT ?? 3100),
   hostname: "0.0.0.0",

@@ -1,4 +1,3 @@
-import { monthlyCloudCredits } from "@eachid/contracts/browser";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, Check, Globe2, Layers2, Plus, X } from "lucide-react";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
@@ -11,7 +10,7 @@ export const Route = createFileRoute("/pricing")({
     const head = publicHead(
       "/pricing",
       "Workspace Pricing · EachID",
-      "Local is free forever. Cloud is $9 per month. Compare agent inboxes, custom domains and managed browser access.",
+      "Run EachID locally or connect your Browser Use API key for Cloud tasks. EachID has no subscription fee.",
       "/pricing.md",
     );
     return {
@@ -43,17 +42,17 @@ const offerings = [
   {
     name: "Cloud",
     Icon: Globe2,
-    status: "$9",
+    status: "Your API key",
     description:
       "Run your agent in a managed cloud browser. EachID handles the challenges and proxies.",
     features: [
-      "Everuthing in Local, plus:",
-      `${monthlyCloudCredits} Cloud credits per month`,
-      "Stealth cloud browser with proxies",
+      "Everything in Local",
+      "Connect your Browser Use account",
+      "Browser and proxy costs billed by Browser Use",
       "Captcha auto solver",
     ],
-    link: "/workspace?view=Billing",
-    action: "Get Cloud",
+    link: "/workspace?view=BrowserUse",
+    action: "Connect Browser Use",
   },
 ];
 
@@ -71,12 +70,12 @@ const questions = [
     "Cloud runs one task at a time for each user. Approved tasks wait in order and start automatically when a browser is available. You can cancel while waiting.",
   ],
   [
-    "How does Cloud billing work?",
-    `Cloud costs $9 USD per month and includes ${monthlyCloudCredits} credits. Use your verified EachID email at checkout. Manage your subscription or cancel renewal from Billing. Local stays free.`,
+    "What does Cloud cost?",
+    "EachID has no subscription fee. Browser Use charges your account for browser and proxy usage. Failed and cancelled tasks can still incur charges. If you self-host, you also cover hosting and model costs.",
   ],
   [
-    "How do Cloud credits work?",
-    "Your 200 credits refresh each month. Longer tasks and tasks with more steps can use more credits. See credits per task in Cloud and daily totals in Usage.",
+    "How do I connect Browser Use?",
+    "Create an API key in Browser Use, open Cloud key in your workspace and select Connect key. You can replace or remove it there. Usage shows daily browser sessions.",
   ],
   [
     "Do I need my own domain?",
@@ -156,7 +155,7 @@ const providers = [
     name: "EachID",
     plan: "Cloud",
     icon: "/images/eachid-logo.svg",
-    price: "$9",
+    price: "$0 + usage",
   },
   {
     name: "AgentMail",
@@ -183,8 +182,7 @@ function Comparison() {
     <section className="plan-compare" aria-labelledby="compare-heading">
       <h2 id="compare-heading">How EachID compares</h2>
       <p>
-        EachID Cloud combines unlimited inboxes with a managed browser for the
-        login benchmark.
+        EachID has no monthly fee. Browser Use charges separately for Cloud sessions.
       </p>
       <div className="compare-frame">
         <table aria-labelledby="compare-heading">
@@ -262,7 +260,6 @@ function Pricing() {
                 </h2>
                 <p className="rate">
                   {status}
-                  {name === "Cloud" && <span> / month</span>}
                 </p>
                 <p className="rate-detail">{description}</p>
                 <ul>

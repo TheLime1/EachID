@@ -5,8 +5,8 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { accountService } from "@eachid/contracts";
-import { dailyCredits, validMonth, cloudScope, creditsExhausted, depleted, monthlyUsage } from "./cloud-usage";
-import { browserRequest, credits, monthlyCloudCredits, type CloudUsage, type Phase } from "@eachid/contracts/browser";
+import { dailySessions, validMonth, cloudScope, monthlyUsage } from "./cloud-usage";
+import { browserRequest, credits, type CloudUsage, type Phase } from "@eachid/contracts/browser";
 import {
   browserJobs as jobs,
   identities,
@@ -16,7 +16,7 @@ import {
   vaultEntries,
 } from "./schema";
 import type { Database, AppEnv } from "./types";
-import { linkSubscription, linkedUser, type Billing } from "./whop";
+import { browserKeyId, browserKeyRoutes, cloudDisabled, keyRequired, type CloudAccess } from "./browser-keys";
 import { accountLink } from "./directory";
 import { encryptValue } from "./crypto";
 
@@ -290,17 +290,15 @@ export function browserRoutes(
   db: Database,
   cloudUsers: string[] = [],
   origin: string,
-  billing?: Billing,
+  access: CloudAccess,
 ) {
   const api = new Hono<
     AppEnv & { Bindings: { session: { userId: string }; mcp?: boolean } }
   >();
   const allowed = new Set(cloudUsers);
+  api.route("/key", browserKeyRoutes(db, access, allowed));
   async function hasAccess(userId: string, workspace: string) {
-    if (allowed.has(userId)) return true;
-    if (!billing) return false;
-    const id = await linkedUser(db, workspace);
-    return id ? billing.active(id) : false;
+    return access.enabled && (allowed.has(userId) || !!await browserKeyId(db, workspace));
   }
   const owned = (id: string, w: string) =>
     and(eq(jobs.id, uuid(id)), eq(jobs.workspaceId, w));
@@ -311,12 +309,11 @@ export function browserRoutes(
     userId: string,
   ) {
     const { workspaceId: w, identityId, task } = job;
-    if (!allowed.has(userId) && (!billing || !(await linkedUser(tx, w))))
-      return deny("Workspace approval required");
+    if (!access.enabled) return deny(cloudDisabled);
+    const keyId = await browserKeyId(tx, w);
+    if (!keyId && !allowed.has(userId)) return deny(keyRequired);
     if (job.status !== "pending")
       return deny("Task already processed", 409);
-    if (!allowed.has(userId) && await depleted(tx, w))
-      return deny(creditsExhausted, 409);
     let vaultId = job.vaultId;
     if (task !== "benchmark") await checkBrowserLogin(tx, inbox, job);
     if (task === "signup" && !inbox.isForwarding) {
@@ -348,6 +345,7 @@ export function browserRoutes(
       .update(jobs)
       .set({
         status: "queued",
+        browserKeyId: keyId,
         queuedAt: sql`clock_timestamp()`,
         vaultId,
       })
@@ -362,24 +360,6 @@ export function browserRoutes(
       (job.mode === "local"
         ? "/benchmark?id=" + job.id
         : "/workspace?view=Overview&task=" + job.id),
-  });
-  api.post("/subscription", async (c) => {
-    if (c.env.mcp) return deny("Workspace approval required");
-    const { userId } = c.env.session,
-      w = c.get("workspaceId");
-    if (allowed.has(userId)) return c.json({ active: true });
-    if (!billing)
-      return c.json(
-        { error: "Cloud checkout is unavailable. No payment was taken." },
-        503,
-      );
-    const id = await linkedUser(db, w);
-    if (id) return c.json({ active: await billing.active(id), linked: true });
-    const match = await billing.match(userId);
-    if (!match) return c.json({ active: false, checkout: billing.checkout });
-    if (!(await linkSubscription(db, w, match)))
-      return deny("Refresh and try again", 409);
-    return c.json({ active: true, linked: true });
   });
   api.get("/cloud", async (c) => {
     const query = z.object({
@@ -413,7 +393,7 @@ export function browserRoutes(
   });
 
   api.get("/notifications", async (c) => {
-    // Keep the nav poll independent of billing checks and sensitive task details.
+    // Keep sensitive task details out of the nav poll.
     const items = await db.select({
       id: jobs.id,
       task: jobs.task,
@@ -428,36 +408,15 @@ export function browserRoutes(
   });
 
   api.get("/usage", async (c) => {
-    // Keep billing links and payment details out of ordinary usage responses.
-    const billingDetails = c.req.query("details") === "billing";
-    if (billingDetails && c.env.mcp) return deny("Workspace session required");
     const workspaceId = c.get("workspaceId");
-    const user = c.env.session.userId;
     const month=c.req.query("month");
     if(month !== undefined && !validMonth(month)) return deny("Invalid usage month",400);
-    let renewal: Awaited<ReturnType<NonNullable<Billing["renewal"]>>> = null;
-    let plan: CloudUsage["plan"];
-    if (allowed.has(user)) plan = "complimentary";
-    else if (!billing) plan = "unavailable";
-    else {
-      const id = await linkedUser(db, workspaceId);
-      if (!id) plan = "unlinked";
-      else {
-        const active = await billing.active(id).catch(() => null);
-        if(active && billing.renewal) renewal=await billing.renewal(id, billingDetails).catch(()=>null);
-        plan = active === null ? "unknown" : active ? "active" : "inactive";
-      }
-    }
     const at=month ? new Date(month+"-01T00:00:00Z") : new Date();
-    const { credits, from, until, started,succeeded,failed,cancelled,pending,sessions,modelCalls } = await monthlyUsage(db, workspaceId,at);
-    const included = plan === "active" ? monthlyCloudCredits : null;
+    const { from, until, started, succeeded, failed, cancelled, pending, sessions, modelCalls } =
+      await monthlyUsage(db, workspaceId, at);
     return c.json({
-      from,until,started,succeeded,failed,cancelled,pending,sessions,modelCalls, plan, creditsIncluded: included,
-      cardLast4: billingDetails ? renewal?.cardLast4 ?? null : null, periodEnd: renewal?.periodEnd ?? null,
-      nextPaymentAt:renewal?.nextPaymentAt??null,cancelAtPeriodEnd:renewal?.cancelAtPeriodEnd??null,manageUrl: billingDetails ? renewal?.manageUrl ?? null : null,
-      daily:await dailyCredits(db,workspaceId,new Date(from),new Date(until),included),
-      creditsUsed: included === null ? credits : Math.min(included, credits),
-      creditsRemaining: included === null ? null : Math.max(0, included - credits),
+      from, until, started, succeeded, failed, cancelled, pending, sessions, modelCalls,
+      daily: await dailySessions(db, workspaceId, new Date(from), new Date(until)),
     } satisfies CloudUsage);
   });
 
@@ -490,7 +449,7 @@ export function browserRoutes(
         422,
       );
     if (mode === "cloud" && !(await hasAccess(c.env.session.userId, w)))
-      return deny("Activate Cloud at https://eachid.dev/workspace?view=Overview&plan=cloud");
+      return deny(access.enabled ? keyRequired : cloudDisabled);
     const row = await db.transaction(async (tx) => {
       const inbox = await activeInbox(tx, w, identityId);
       // An accepted signup can already have created the inventory row.
@@ -555,24 +514,12 @@ export function browserRoutes(
       .from(jobs)
       .where(owned(c.req.param("id"), c.get("workspaceId")));
     if (!row) return deny("Job not found", 404);
-    if (
-      row.mode === "cloud" &&
-      !allowed.has(c.env.session.userId) &&
-      !(await linkedUser(db, row.workspaceId))
-    )
-      return deny("Cloud subscription required");
     return c.json(link(row));
   });
   api.post("/:id/cancel", async (c) => {
     const where = owned(c.req.param("id"), c.get("workspaceId"));
     const [job] = await db.select().from(jobs).where(where);
     if (!job) return deny("Job not found", 404);
-    if (
-      job.mode === "cloud" &&
-      !allowed.has(c.env.session.userId) &&
-      !(await linkedUser(db, job.workspaceId))
-    )
-      return deny("Cloud subscription required");
     c.set("activityIds", [job.identityId]);
     const [row] = await db
       .update(jobs)

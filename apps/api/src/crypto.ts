@@ -15,7 +15,7 @@ export async function importVaultKey(base64: string) {
   ]);
 }
 
-type RecordKind = `credential:${string}` | "message" | "registrant" | "web-bot-auth" | "webhook" | "dns-approval";
+type RecordKind = `credential:${string}` | "message" | "registrant" | "web-bot-auth" | "webhook" | "dns-approval" | "browser-use";
 function parameters(
   iv: Uint8Array<ArrayBuffer>,
   workspaceId: string,

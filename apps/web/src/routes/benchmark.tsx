@@ -189,8 +189,7 @@ function Benchmark() {
             <h2>What counts as one login?</h2>
             <p>
               Register, verify the email code, sign out and sign back in. Your
-              agent reports timings and retries. Local tests are free. Cloud
-              task reports show how many credits each run used.
+              agent reports timings and retries. Cloud runs use the connected Browser Use account.
             </p>
           </section>
         )}

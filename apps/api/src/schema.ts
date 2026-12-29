@@ -34,9 +34,14 @@ export const botSigningKeys = pgTable("bot_signing_keys", {
 
 export const workspaces = pgTable("workspaces", {
   id: uuid().primaryKey().defaultRandom(),
-  whopUserId: text("whop_user_id").unique(),
   automaticInbox: boolean("automatic_inbox").notNull().default(true),
   clerkUserId: text("clerk_user_id").notNull().unique(),
+});
+
+export const browserKeys = pgTable("browser_keys", {
+  workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
+  id: uuid().notNull().unique(),
+  ...envelopeColumns(),
 });
 
 export const websiteVotes = pgTable("website_votes", {
@@ -277,6 +282,7 @@ const date = (name: string) => timestamp(name, { withTimezone: true });
 export const browserJobs = pgTable(
   "browser_jobs",
   {
+    browserKeyId: uuid("browser_key_id"),
     id: uuid().primaryKey().defaultRandom(),
     workspaceId: uuid("workspace_id")
       .notNull()

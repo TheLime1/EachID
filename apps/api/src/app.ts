@@ -14,7 +14,6 @@ import { passwordRoutes } from "./password-changes";
 import { provision } from "@eachid/contracts/browser";
 import { hasPromotionalText } from "@eachid/contracts/verification";
 import { browserRoutes, exercise } from "./browser";
-import type { Billing } from "./whop";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { Hono, type Context, type ErrorHandler } from "hono";
@@ -49,7 +48,8 @@ type Dependencies = {
   ownerId?: string;
   userEmails?:Directory;
   cloudUsers?: string[];
-  billing?: Billing;
+  cloudEnabled?: boolean;
+  verifyBrowserKey?: (key: string) => Promise<boolean>;
   db: Database;
   authenticate: (request: Request) => Promise<Session | null>;
   githubUsername?: (userId: string) => Promise<string | null>;
@@ -128,7 +128,7 @@ export function createApp({
   db,
   authenticate,
   cloudUsers, ownerId, userEmails,
-  billing,
+  cloudEnabled, verifyBrowserKey,
   githubUsername,
   mcpAuth,
   origins,
@@ -269,7 +269,7 @@ export function createApp({
   });
   workspaceApi.route("/workspace/keys", vaultKeyManagement(db));
   workspaceApi.route("/v1/history", historyRoutes(db));
-  workspaceApi.route("/v1/admin", adminRoutes(db,ownerId,billing,userEmails));
+  workspaceApi.route("/v1/admin", adminRoutes(db,ownerId,userEmails));
   workspaceApi.route("/v1/website-votes", websiteVoteRoutes(db));
   workspaceApi.route("/v1/inventory", inventoryRoutes(db));
   workspaceApi.route("/v1/webhooks", webhookRoutes(db,kek));
@@ -334,7 +334,7 @@ export function createApp({
       db,
       cloudUsers,
       frontendOrigin ?? origins[0],
-      billing,
+      { kek: credentialKek, enabled: cloudEnabled ?? !!cloudUsers?.length, verifyBrowserKey },
     ),
   );
   workspaceApi.post("/v1/agents", async (c) => {

@@ -60,6 +60,14 @@ class ClientTests(unittest.TestCase):
         if body is not None:
             self.assertEqual(request[4]["Content-Type"], "application/json")
 
+    def test_browser_key_management(self):
+        self.client.browser_key_status()
+        self.assert_request("GET", "browser/key")
+        self.client.set_browser_key("test-browser-key")
+        self.assert_request("POST", "browser/key", {"apiKey": "test-browser-key"})
+        self.client.remove_browser_key()
+        self.assert_request("DELETE", "browser/key")
+
     def test_legacy_helper_and_paginated_identities(self):
         self.server.result = 200, [{"id": ID}]
         with patch.dict(os.environ, EACHID_TOKEN="fixture", EACHID_API_URL=self.base):

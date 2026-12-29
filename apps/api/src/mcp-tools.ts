@@ -3,7 +3,7 @@ import { accountService } from "@eachid/contracts";
 import { type BrowserRun } from "@eachid/contracts/browser";
 import { mcpTools, type ToolName } from "@eachid/contracts/mcp";
 import { z } from "zod";
-import { creditsExhausted } from "./cloud-usage";
+import { cloudDisabled, keyRequired } from "./browser-keys";
 import { signupVerification } from "./signup-verification";
 
 export type Dispatch = (userId: string, request: Request, clientId?: string, tool?: string) => Promise<Response>;
@@ -44,7 +44,6 @@ function taskProgress({ status, phase, retries, timings, credits, pendingCredits
 // Only reviewed messages may cross the workspace boundary into an agent's context.
 const operationFailed = "EachID could not complete this operation.";
 const publicErrors = new Set([
-  creditsExhausted,
   "Select a Forward account by accountId",
   "Choose a different Forward account label",
   "Original email and account label require Forward",
@@ -56,8 +55,8 @@ const publicErrors = new Set([
   "Save a login address for this website in Vault first",
   "Only the Forward inbox color can be changed",
   "Provide the original login for the Forward inbox",
-  "Activate Cloud at https://eachid.dev/workspace?view=Overview&plan=cloud",
-  "Cloud subscription required",
+  cloudDisabled,
+  keyRequired,
   "Choose an active domain",
   "Supply one name or address per inbox",
   "Invalid inbox filters",

@@ -335,8 +335,14 @@ class EachID:
     def notifications(self) -> Record:
         return self._request("browser/notifications")
 
-    def check_subscription(self) -> Record:
-        return self._request("browser/subscription", "POST", {})
+    def browser_key_status(self) -> Record:
+        return self._request("browser/key")
+
+    def set_browser_key(self, api_key: str) -> Record:
+        return self._request("browser/key", "POST", {"apiKey": api_key})
+
+    def remove_browser_key(self) -> Record:
+        return self._request("browser/key", "DELETE")
 
     def request_browser_task(self, identity_id: str, *, task: Literal["benchmark", "signup", "signin"],
                              mode: Literal["local", "cloud"], idempotency_key: str,

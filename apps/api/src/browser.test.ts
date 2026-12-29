@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app";
-import { whopBilling } from "./whop";
+import { loadBrowserKey, verifyBrowserKey } from "./browser-keys";
 import { encryptValue, importVaultKey } from "./crypto";
 import { worker, cloudConfig } from "./cloud-worker";
 import { providers, price } from "./cloud-provider";
@@ -36,37 +36,21 @@ const config = {
   concurrency: 1,
 };
 
-test("Whop only matches a verified address on the EachID Cloud plan and redacts failures", async () => {
-  let email: string | null = null;
-  let calls = 0;
-  const billing = whopBilling(
-    "fixture-key",
-    async () => email,
-    async (url, init) => {
-      calls++;
-      const params = new URL(url).searchParams;
-      expect(params.get("account_id")).toBe("biz_UdLFzGa6Wnoeyp");
-      expect(params.get("product_ids")).toBe("prod_zFr6c4F5nFLS1");
-      expect(params.get("variant_ids")).toBe("plan_FUHJ2XbWelrzk");
-      expect(params.get("membership_status")).toBe("active");
-      expect(init.redirect).toBe("error");
-      if (params.has("user_ids")) throw Error("fixture-key");
-      return Response.json({
-        data: [{ user: { id: "user_demo", email: "buyer@example.test" } }],
-      });
-    },
-  );
-  await expect(billing.match("subject")).rejects.toThrow("Verify your primary");
-  expect(calls).toBe(0);
-  email = "other@example.test";
-  await expect(billing.match("subject")).rejects.toThrow("could not confirm");
-  email = "Buyer@example.test";
-  expect(await billing.match("subject")).toBe("user_demo");
-  await expect(billing.active("user_demo")).rejects.toThrow(
-    "Could not verify Cloud access",
-  );
+test("Browser Use validation checks access without creating a session or following redirects", async () => {
+  for (const status of [200, 401, 403, 500]) {
+    const check = verifyBrowserKey("test-browser-key", (async (url, init) => {
+      expect(url).toBe("https://api.browser-use.com/api/v4/browsers");
+      expect(init?.method ?? "GET").toBe("GET");
+      expect(init?.redirect).toBe("error");
+      expect(new Headers(init?.headers).get("X-Browser-Use-API-Key")).toBe("test-browser-key");
+      return new Response("private upstream detail", { status });
+    }) as typeof fetch);
+    if (status === 500) await expect(check).rejects.toThrow("Browser Use unavailable");
+    else expect(await check).toBe(status === 200);
+  }
+  expect(cloudConfig({ CLOUD_BROWSER_ENABLED: "true", OPENAI_API_KEY: "fake" }))
+    .toMatchObject({ users: [], browserKey: "" });
 });
-
 test("credits round up once per task and waive infrastructure faults", () => {
   const meter = {
     version: "fixture",
@@ -326,14 +310,16 @@ test.skipIf(!process.env.CHROMIUM_PATH)("Cloud scrolls agreement panes and pages
   }
 }, 15000);
 
-test("the API rejects unsafe website destinations and benchmark website details before touching billing or storage", async () => {
+test("the API rejects unsafe website destinations and benchmark website details before touching key storage", async () => {
   const app = new Hono<AppEnv>();
   const db = new Proxy({} as Database, { get() { throw Error("Unexpected database access"); } });
   app.use("*", async (c, next) => {
     c.set("workspaceId", uuid());
     return next();
   });
-  app.route("/browser", browserRoutes(db, [owner], "https://eachid.dev"));
+  app.route("/browser", browserRoutes(db, [owner], "https://eachid.dev", {
+    kek: await importVaultKey(Buffer.alloc(32).toString("base64")), enabled: true,
+  }));
   for (const task of ["signup", "signin", "benchmark"]) {
     const response = await app.request("/browser", {
       method: "POST",
@@ -421,6 +407,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       db, credentialKek, ownerId: owner,
       kek,
       cloudUsers: config.users,
+      verifyBrowserKey: async key => key.startsWith("test-browser-"),
       ingestSecret: uuid(),
       origins: ["https://eachid.dev"],
       githubUsername: async (id) => (id === owner ? prefix : null),
@@ -675,7 +662,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     expect(signin.url).toBeTruthy();
     await post("browser/" + signin.id + "/cancel", {});
   });
-  test("no cross-workspace access or MCP billing authority", async () => {
+  test("no cross-workspace access or MCP key management", async () => {
     const j = await make("cloud");
     expect((await request("browser/" + j.id, undefined, other)).status).toBe(
       404,
@@ -890,11 +877,10 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       expect(JSON.stringify(first)).not.toContain("private-session");
       const usage = await post("browser/usage");
       expect(usage).toMatchObject({
-        started: 22, failed: 22, plan: "complimentary",
+        started: 22, failed: 22,
         sessions: 44, modelCalls: 22, pending: false,
-        creditsIncluded: null, creditsUsed: 0, creditsRemaining: null,
       });
-      expect(usage.daily.reduce((n:number,d:{credits:number})=>n+d.credits,0)).toBe(0);
+      expect(usage.daily.reduce((n:number,d:{sessions:number})=>n+d.sessions,0)).toBe(44);
       expect(first.items[0]).toMatchObject({ credits: 0, creditsWaived: true, pendingCredits: false });
       for(const field of ["model","browser","proxy","total","proxyMb"]) expect(usage).not.toHaveProperty(field);
       expect(first.items[0]).not.toHaveProperty("meter");
@@ -902,7 +888,7 @@ describe.skipIf(!url)("isolated browser jobs", () => {
       expect(notices.items.length).toBe(15);
       expect(Object.keys(notices.items[0]).sort()).toEqual(["endedAt", "id", "status", "target","task"]);
       expect(await post("browser/cloud", undefined, other)).toMatchObject({ items: [], total: 0 });
-      expect(await post("browser/usage", undefined, other)).toMatchObject({ started: 0, creditsUsed: 0 });
+      expect(await post("browser/usage", undefined, other)).toMatchObject({ started: 0, sessions: 0 });
       expect(await post("browser/notifications", undefined, other)).toEqual({ items: [] });
       expect((await request("browser/cloud?page=-1")).status).toBe(400);
     } finally {
@@ -1552,139 +1538,68 @@ describe.skipIf(!url)("isolated browser jobs", () => {
     expect(result.pendingCredits).toBe(false);
     expect([creates, stops]).toEqual([1, 1]);
   });
-  test("a verified subscription is unique and revocation prevents queued execution", async () => {
-    const subject = "user_" + uuid(),
-      second = "user_" + uuid();
-    const id = "user_" + uuid();
-    let active = true,
-      launched = false;
-    const billing = {
-      match: async () => id,
-      renewal: async () => ({
-        cardLast4: "1234", manageUrl: "https://whop.com/billing/manage/example",
-        periodEnd: null, nextPaymentAt: null, cancelAtPeriodEnd: null,
-      }),
-      active: async (value: string) => active && value === id,
-      checkout: "https://whop.com/checkout/fixture/",
-    };
-    const paid = createApp({
-      db,
-      credentialKek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]),
-      kek,
-      billing,
-      cloudUsers: config.users,
-      ingestSecret: uuid(),
-      origins: ["https://eachid.dev"],
-      authenticate: async (r) => ({
-        userId: r.headers.get("Authorization")!.slice(7),
-      }),
-    });
-    const link = (user: string) =>
-      paid.request("/v1/browser/subscription", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + user },
-      });
-    const where = inArray(workspaces.clerkUserId, [subject, second]);
+  test("workspace keys are encrypted, isolated, replaceable and bound to queued tasks", async () => {
+    const first = "test-browser-" + uuid(), second = "test-browser-" + uuid();
+    const path = "browser/key";
+    const remove = (user: string) => request(path, undefined, user, "DELETE");
+    expect((await app.request("/v1/browser/key")).status).toBe(401);
+    expect((await request(path, { apiKey: " " })).status).toBe(400);
+    expect((await request(path, { apiKey: "not-valid" })).status).toBe(422);
+    expect(await post(path, undefined, other)).toEqual({ enabled: true, configured: false, serverKey: false });
+    const saved = await post(path, { apiKey: first }, other);
+    expect(saved).toEqual({ enabled: true, configured: true, serverKey: false });
+    expect((await post("browser", undefined, other)).cloud).toBe(true);
+    expect((await post(path)).configured).toBe(false);
+    const [row] = await db.select().from(schema.browserKeys)
+      .innerJoin(workspaces, eq(workspaces.id, schema.browserKeys.workspaceId))
+      .where(eq(workspaces.clerkUserId, other));
+    const key = row.browser_keys;
+    expect(JSON.stringify(key)).not.toContain(first);
+    expect(await loadBrowserKey(db, credentialKek, key.workspaceId, key.id)).toBe(first);
+    expect(await loadBrowserKey(db, credentialKek, uuid(), key.id)).toBeUndefined();
+    expect((await request(path, { apiKey: "not-valid" }, other)).status).toBe(422);
+    expect(await loadBrowserKey(db, credentialKek, key.workspaceId, key.id)).toBe(first);
+    await remove(other);
+    expect((await post("browser", undefined, other)).cloud).toBe(false);
+    expect(await loadBrowserKey(db, credentialKek, key.workspaceId, key.id)).toBeUndefined();
+
+    // Even an operator with a fallback must never fund a job approved with another key.
     try {
-      expect((await request("browser/subscription", {}, subject)).status).toBe(
-        503,
-      );
-      expect(await (await link(subject)).json()).toEqual({
-        active: true,
-        linked: true,
-      });
-      expect((await link(second)).status).toBe(409);
-      const usage = async (query: string) => (await paid.request("/v1/browser/usage" + query, {
-        headers: { Authorization: "Bearer " + subject },
-      })).json();
-      expect(await usage("")).toMatchObject({ cardLast4: null, manageUrl: null });
-      expect(await usage("?details=billing")).toMatchObject({
-        cardLast4: "1234", manageUrl: "https://whop.com/billing/manage/example",
-      });
-      const [account] = await db
-        .select()
-        .from(workspaces)
-        .where(eq(workspaces.clerkUserId, subject));
-      const [row] = await db
-        .insert(jobs)
-        .values({
-          workspaceId: account.id,
-          requestKey: uuid(),
-          identityId: uuid(),
-          email: "fixture@example.test",
-          mode: "cloud",
-          task: "benchmark",
-          target: "https://eachid.dev/benchmark",
-          status: "queued",
-          phase: "signup",
-          meter: { version: "test", calls: [], sessions: [] },
-          queuedAt: new Date(),
-        })
-        .returning();
-      const queue = worker(
-        db,
-        kek,
-        { ...config, billing },
-        providers(config, async () => {
-          throw Error("Unexpected provider request");
-        }),
-        async () => {
-          launched = true;
-        },
-      );
-      const claimed = await queue.claim();
-      expect(claimed?.id).toBe(row.id);
-      active = false;
-      await queue.processJob(claimed!);
-      expect(launched).toBe(false);
-      const [finished] = await db
-        .select()
-        .from(jobs)
-        .where(eq(jobs.id, row.id));
+      await post(path, { apiKey: first });
+      const proposal = await make("cloud");
+      await start(proposal);
+      let executed = false;
+      const pool = worker(db, kek, { ...config, credentialKek }, undefined, async () => { executed = true; });
+      const claimed = await pool.claim();
+      expect(claimed?.id).toBe(proposal.id);
+      expect(claimed?.browserKeyId).toBeTruthy();
+      await post(path, { apiKey: second });
+      await pool.processJob(claimed!);
+      expect(executed).toBe(false);
+      const finished = await post("browser/" + proposal.id);
       expect(finished.status).toBe("failed");
-      expect(finished.reason).toContain("subscription");
-      // Even if an earlier request was approved before reaching the limit,
-      // exhausting this month's paid credits must prevent the next launch.
-      active = true;
-      const [queued] = await db.insert(jobs).values({
-        workspaceId: account.id,
-        requestKey: uuid(),
-        identityId: uuid(),
-        email: "fixture@example.test",
-        mode: "cloud",
-        task: "benchmark",
-        target: "https://eachid.dev/benchmark",
-        status: "queued",
-        phase: "signup",
-        meter: { version: "test", calls: [], sessions: [] },
-        queuedAt: new Date(),
-      }).returning();
-      await db.update(jobs).set({
-        status: "success",
-        meter: {
-          version: "test", calls: [],
-          sessions: [{ phase: "signup", browser: 1.801, proxy: .19, mb: 1, pending: false }],
+      expect(finished.reason).toContain("key changed");
+      expect(JSON.stringify(finished)).not.toContain(first);
+
+      const next = await make("cloud");
+      await start(next);
+      const sent: string[] = [];
+      const personal = worker(db, kek, { ...config, credentialKek, users: [], browserKey: "" },
+        async (_url, init) => {
+          sent.push(new Headers(init.headers).get("X-Browser-Use-API-Key") ?? "");
+          return Response.json({ items: [] });
         },
-      }).where(eq(jobs.id, row.id));
-      const metering = async () => (await paid.request("/v1/browser/usage", {
-        headers: { Authorization: "Bearer " + subject },
-      })).json();
-      expect(await metering()).toMatchObject({
-        plan: "active", creditsIncluded: 200, creditsUsed: 200, creditsRemaining: 0,
-      });
-      const next = (await queue.claim())!;
-      expect(next.id).toBe(queued.id);
-      await queue.processJob(next);
-      const [stopped] = await db.select().from(jobs).where(eq(jobs.id, next.id));
-      expect(stopped.status).toBe("failed");
-      expect(stopped.reason).toContain("credits used up");
-      expect(launched).toBe(false);
-      await db.update(jobs).set({ status: "cancelled" }).where(eq(jobs.id, row.id));
-      expect(await metering()).toMatchObject({creditsUsed: 0, creditsRemaining: 200, cancelled: 1});
-      await db.update(jobs).set({startedAt: new Date(0)}).where(eq(jobs.id, row.id));
-      expect(await metering()).toMatchObject({creditsUsed: 0, creditsRemaining: 200});
+        async ({ provider, job }) => {
+          await provider.find(job.id, "signup");
+          await db.update(jobs).set({ phase: "complete" }).where(eq(jobs.id, job.id));
+        });
+      const live = await personal.claim();
+      expect(live?.id).toBe(next.id);
+      await personal.processJob(live!);
+      expect(sent).toEqual([second]);
+      expect((await post("browser/" + next.id)).status).toBe("success");
     } finally {
-      await db.delete(workspaces).where(where);
+      await remove(owner);
     }
   });
   test("two replicas share ten slots, skip busy users and start the next eligible user", async () => {

@@ -70,8 +70,6 @@ export function SiteLink({ job }: { job: TaskSite }) {
   );
 }
 
-export const creditLabel = (value: number) =>
-  value.toLocaleString() + (value === 1 ? " credit" : " credits");
 
 const phases = {
   signup: "Registration",
@@ -83,7 +81,7 @@ const phases = {
 function Report({ job }: { job: BrowserRun }) {
   return (
     <details className="bm-report">
-      <summary>Timing and credits</summary>
+      <summary>Timing and retries</summary>
       <p>
         {job.retries} retries ·{" "}
         {job.startedAt
@@ -95,14 +93,6 @@ function Report({ job }: { job: BrowserRun }) {
           {phases[name as keyof typeof phases]} · {seconds(ms)}
         </p>
       ))}
-      <p>
-        {job.mode === "local"
-          ? "Local · No credits used"
-          : job.creditsWaived
-            ? "Credits waived"
-            : creditLabel(job.credits) + " used"}
-        {job.pendingCredits && " · Credits pending"}
-      </p>
     </details>
   );
 }
@@ -196,14 +186,6 @@ export function TaskReview({ id }: { id: string }) {
       const run = q.state.data;
       if (!run) return false;
       if (["queued", "running", "paused"].includes(run.status)) return 2500;
-      // Stopped browsers can take another minute or two to report final usage.
-      if (
-        run.mode === "cloud" &&
-        run.endedAt &&
-        Date.now() - Date.parse(run.endedAt) < 5 * 60_000 &&
-        run.pendingCredits
-      )
-        return 15_000;
       return false;
     },
   });
@@ -308,13 +290,12 @@ export function TaskReview({ id }: { id: string }) {
                 : "Cloud won’t read your mail. If the site requires verification or another private step, the task fails and the browser closes. Use Local for sites that need your input."}
             </p>
             <p>
-              Only successful Cloud tasks use credits. Failed and cancelled tasks cost no credits.
-              There are no automatic overages.{" "}
+              Browser Use may charge for this session even if the task fails or you cancel it.{" "}
               <a className="bm-link" href="/workspace?view=Usage">View usage</a>
             </p>
             <label>
               <input type="checkbox" required /> I authorize this site and
-              account, credit use, and{" "}
+              account, Browser Use charges, and{" "}
               {j.task === "benchmark"
                 ? "a disposable test password"
                 : j.task === "signup"
@@ -354,19 +335,6 @@ export function TaskReview({ id }: { id: string }) {
           )}
         </div>
         {j.startedAt && <Report job={j} />}
-        {!active && j.mode === "cloud" && j.pendingCredits && (
-          <div className="bm-actions">
-            <button
-              type="button"
-              className="bm-btn"
-              disabled={job.isFetching}
-              onClick={() => void job.refetch()}
-            >
-              Refresh credits
-            </button>
-            {job.isRefetchError && <p role="alert">Couldn’t refresh credits.</p>}
-          </div>
-        )}
         <a className="bm-link" href={j.mode === "cloud" ? "/workspace?view=Cloud" : "/workspace?view=Overview"}>
           Close review
         </a>

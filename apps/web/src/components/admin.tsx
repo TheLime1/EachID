@@ -10,7 +10,7 @@ type Spend = {
   pending: number;
   tasks: number;
 };
-type Summary = Spend & { users: number; paying: number | null; linked: number };
+type Summary = Spend & { users: number };
 type Users = {
   total: number;
   size: number;
@@ -18,7 +18,6 @@ type Users = {
     user: string;
     email: string | null;
     owner: boolean;
-    plan: string;
   })[];
 };
 const usd = (value: number) =>
@@ -93,9 +92,9 @@ export function Admin({ money }: { money: boolean }) {
           </div>
         </div>
         <p>
-          {month || "All time"} · UTC · Includes complimentary and waived tasks.
+          {month || "All time"} · UTC · Includes failed and cancelled tasks.
           Browser and proxy amounts come from provider sessions. Model costs use
-          metered tokens. Subscription status is current.
+          metered tokens. Browser Use charges go to the connected account.
         </p>
         {report.isPending ? (
           <p role="status">Loading report…</p>
@@ -111,8 +110,6 @@ export function Admin({ money }: { money: boolean }) {
               "Started tasks": data.tasks,
               "Pending reconciliation": data.pending,
               "Personal accounts": data.users,
-              "Connected subscriptions": data.linked,
-              "Paying subscribers": data.paying ?? "Unavailable",
             }).map(([label, value]) => (
               <div className="history-line" key={label}>
                 <strong>{label}</strong>
@@ -130,7 +127,7 @@ export function Admin({ money }: { money: boolean }) {
                     {row.owner ? " · Owner" : ""}
                   </strong>
                   <p>
-                    {row.plan} · {row.tasks} tasks · {row.pending} pending
+                    {row.tasks} tasks · {row.pending} pending
                   </p>
                   <p>
                     Browser {usd(row.browser)} · Proxy {usd(row.proxy)} · Model{" "}

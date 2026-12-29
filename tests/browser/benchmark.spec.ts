@@ -17,7 +17,7 @@ test("benchmark has accessible public content and private exercise pages", async
   await expect(chart).not.toContainText(/\$|provider costs|proxy costs/);
   await chart.locator("summary").click();
   await expect(page.getByRole("button", {name: "Run manually"})).toBeVisible();
-  await expect(page.locator(".bm-method")).toContainText("credits each run used");
+  await expect(page.locator(".bm-method")).toContainText("connected Browser Use account");
   await expect(page.locator(".bm-method")).not.toContainText(/\$|provider costs|proxy costs/);
   await expect(
     page.getByRole("button", { name: "Copy agent prompt" }),

@@ -102,7 +102,7 @@ function MailboxChoice() {
           </label>
           <p>
             Use a disposable password. You’ll get a verification code in this
-            mailbox. This test runs locally and uses no credits.
+            mailbox. This test runs in your local browser.
           </p>
           <button
             className="bm-btn primary"

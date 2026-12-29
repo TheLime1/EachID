@@ -10,10 +10,9 @@ import {
   notInArray,
 } from "drizzle-orm";
 import type { Database } from "./types";
-import type { Billing } from "./whop";
+import { browserKeyId, loadBrowserKey } from "./browser-keys";
 import { browserJobs as jobs, workspaces } from "./schema";
 import { clearSecrets, type Job } from "./browser";
-import { creditsExhausted, depleted } from "./cloud-usage";
 import { drive, TaskFailed, type Driver } from "./cloud-drive";
 import { record } from "./failed-traces";
 import {
@@ -22,6 +21,7 @@ import {
   pending,
   ProviderError,
   type CloudConfig,
+  type Fetch,
 } from "./cloud-provider";
 
 const maxBrowsers = 10;
@@ -31,22 +31,16 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
     BROWSER_USE_API_KEY: browserKey,
     CLOUD_OWNER_CLERK_USER_ID: owner,
   } = env;
-  if (
-    env.CLOUD_BROWSER_ENABLED !== "true" ||
-    !openaiKey ||
-    !browserKey ||
-    !owner?.startsWith("user_")
-  )
-    return;
+  if (env.CLOUD_BROWSER_ENABLED !== "true" || !openaiKey) return;
   const limit = Number(env.CLOUD_BROWSER_CONCURRENCY ?? maxBrowsers);
   const additional = (env.CLOUD_ADDITIONAL_CLERK_USER_IDS ?? "")
     .split(",")
     .map((id) => id.trim())
     .filter((id) => /^user_[a-zA-Z0-9_-]+$/.test(id));
   return {
-    users: [...new Set([owner, ...additional])],
+    users: browserKey && owner?.startsWith("user_") ? [...new Set([owner, ...additional])] : [],
     openaiKey,
-    browserKey,
+    browserKey: browserKey ?? "",
     // SOLVE_CAPTCHAS=0 (default) permits solving on EachID's benchmark only.
     // 1 = all websites, including third parties. An unsupported value disables solving.
     captchaSolving:
@@ -66,10 +60,27 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
 export function worker(
   db: Database,
   kek: CryptoKey,
-  config: CloudConfig & { billing?: Billing; credentialKek?: CryptoKey },
-  provider = providers(config),
+  config: CloudConfig & { credentialKek?: CryptoKey },
+  override?: ReturnType<typeof providers> | Fetch,
   execute: (d: Driver) => Promise<void> = drive,
 ) {
+  // A queued job stays bound to the key version approved for it. Never retry
+  // a removed key with another tenant's credentials or the server fallback.
+  async function forJob(job: Job) {
+    let browserKey: string | undefined;
+    if (job.browserKeyId) {
+      if (!config.credentialKek) throw new ProviderError("Browser Use key unavailable");
+      browserKey = await loadBrowserKey(db, config.credentialKek, job.workspaceId, job.browserKeyId);
+    } else if (config.users.length && config.browserKey) {
+      const [owner] = await db.select({ user: workspaces.clerkUserId })
+        .from(workspaces).where(eq(workspaces.id, job.workspaceId));
+      if (owner && config.users.includes(owner.user)) browserKey = config.browserKey;
+    }
+    if (!browserKey) throw new ProviderError("Browser Use key changed or removed. Request a new Cloud task.");
+    if (override && typeof override !== "function") return override;
+    return providers({ ...config, browserKey }, override);
+  }
+
   // Older website tasks were retired during the Vault transition. Never replay them.
   const websiteJob = sql`coalesce(${jobs.meter}->>'websiteTaskVersion', '') = '1'`;
   const running = new Set<Promise<void>>();
@@ -94,13 +105,8 @@ export function worker(
       const heads = tx
         .selectDistinctOn([jobs.workspaceId], { id: jobs.id })
         .from(jobs)
-        .innerJoin(workspaces, eq(workspaces.id, jobs.workspaceId))
         .where(
           and(
-            or(
-              inArray(workspaces.clerkUserId, config.users),
-              config.billing ? isNotNull(workspaces.whopUserId) : undefined,
-            ),
             eq(jobs.mode, "cloud"),
             eq(jobs.status, "queued"),
             or(eq(jobs.task, "benchmark"), websiteJob),
@@ -185,8 +191,11 @@ export function worker(
         .set({ meter: job.meter, sessions: job.sessions })
         .where(where);
     };
+    let provider: ReturnType<typeof providers>;
     const session: Driver["session"] = async (phase, run) => {
       await check();
+      if (job.browserKeyId && await browserKeyId(db, job.workspaceId) !== job.browserKeyId)
+        throw new ProviderError("Browser Use key changed or removed");
       if (job.meter.sessions.some((s) => !s.stopped))
         throw new ProviderError("Previous browser shutdown not confirmed");
       record(job, { phase, event: "Browser requested" });
@@ -220,20 +229,7 @@ export function worker(
     try {
       if (job.task !== "benchmark" && job.meter.websiteTaskVersion !== 1)
         throw new TaskFailed("Request a new Cloud task");
-      // Recheck after queueing, before allocating any billable resources.
-      const [owner] = await db
-        .select({ id: workspaces.clerkUserId, whop: workspaces.whopUserId })
-        .from(workspaces)
-        .where(eq(workspaces.id, job.workspaceId));
-      if (
-        !owner?.id ||
-        (!config.users.includes(owner.id) &&
-          (!owner.whop ||
-            !(await config.billing?.active(owner.whop).catch(() => false))))
-      )
-        throw new ProviderError("Cloud subscription could not be verified");
-      if (!config.users.includes(owner.id) && await depleted(db, job.workspaceId, job.startedAt ?? new Date()))
-        throw new ProviderError(creditsExhausted);
+      provider = await forJob(job);
       await execute({
         db,
         kek,
@@ -257,8 +253,8 @@ export function worker(
         result: signal.signal.aborted ? "aborted" : e instanceof TaskFailed ? "task"
           : e instanceof ProviderError ? "provider" : e instanceof Error && e.name === "TimeoutError" ? "timeout" : "unexpected",
       });
-      // Failed work never consumes the user's credits.
-      // Preserve the original costs so the operator can still reconcile usage.
+      // Preserve the legacy task metric for older clients. Actual provider
+      // charges can include failed sessions and remain in the operator report.
       job.meter.creditsWaived = true;
       reason =
         e instanceof TaskFailed || e instanceof ProviderError
@@ -299,7 +295,7 @@ export function worker(
   const recoveryOrder = (cursor?: string) =>
     cursor ? [sql`${jobs.id} <= ${cursor}::uuid`, jobs.id] : [jobs.id];
   async function recover() {
-    // Retire pre-upgrade requests without allocating sessions or credits.
+    // Retire pre-upgrade requests without allocating sessions.
     await db.update(jobs).set({
       ...clearSecrets, status: "cancelled", reason: "Request a new Cloud task", endedAt: new Date(),
     }).where(and(
@@ -370,6 +366,8 @@ export function worker(
       .limit(20);
     for (const { job } of lost) {
       lostCursor = job.id;
+      const provider = await forJob(job).catch(() => undefined);
+      if (!provider) continue;
       const found = await provider
         .find(job.id, job.phase)
         .catch(() => undefined);
@@ -400,6 +398,8 @@ export function worker(
       .limit(10);
     for (const job of rows) {
       sessionCursor = job.id;
+      const provider = await forJob(job).catch(() => undefined);
+      if (!provider) continue;
       for (const [i, s] of job.meter.sessions.entries()) {
         if (s.pending && !s.stopped)
           job.meter.sessions[i] = await provider

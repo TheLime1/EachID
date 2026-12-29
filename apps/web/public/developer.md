@@ -196,7 +196,7 @@ Let me handle the reset email and update Vault privately.
 
 Call `request_browser_task` with `mode: "cloud"`, an inbox ID and a unique request key per task. For `signup` or `signin`, include the public HTTPS website and grant all six permissions. For three accounts, request three tasks with separate inboxes. They run one at a time, each in a new browser. Retry a request with the same key.
 
-A requested MCP signup queues immediately and saves the confirmed login to Vault. For sign-ins, benchmarks and REST requests, open the private approval link. A sign-in uses the matching Vault login. Cloud website tasks stop for private challenges without reading your mail. Track each task with `get_browser_task`. Cloud includes **200 credits per month**. Only successful tasks use credits. Check [Cloud](https://eachid.dev/workspace?view=Cloud) for each task, [Usage](https://eachid.dev/workspace?view=Usage) for daily totals and [Billing](https://eachid.dev/workspace?view=Billing) for renewals.
+A requested MCP signup queues immediately and saves the confirmed login to Vault. For sign-ins, benchmarks and REST requests, open the private approval link. A sign-in uses the matching Vault login. Cloud website tasks stop for private challenges without reading your mail. Track each task with `get_browser_task`. Connect a Browser Use API key in [Cloud key](https://eachid.dev/workspace?view=BrowserUse). Browser Use may charge for browser time and proxies, including failed and cancelled tasks. [Cloud](https://eachid.dev/workspace?view=Cloud) shows task details and [Usage](https://eachid.dev/workspace?view=Usage) shows daily sessions.
 
 ```json Benchmark JSON
 {

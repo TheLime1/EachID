@@ -11,7 +11,7 @@ import * as schema from "./schema";
 const url = process.env.TEST_DATABASE_URL;
 const { workspaces, identities, vaultEntries } = schema;
 describe.skipIf(!url)("Dashboard controls", () => {
-  test("isolates mail waits, read state, private reports and credit-only usage", async () => {
+  test("isolates mail waits, read state, private reports and session usage", async () => {
     const pool = postgres(url!, { max: 3 });
     const db = drizzle(pool, { schema });
     const uuid = () => crypto.randomUUID();
@@ -226,9 +226,9 @@ describe.skipIf(!url)("Dashboard controls", () => {
         );
         if (path === "browser/usage") {
           expect(body.daily).toEqual([
-            { date: now.toISOString().slice(0, 10), credits: 2 },
+            { date: now.toISOString().slice(0, 10), sessions: 1 },
           ]);
-          expect(body.creditsUsed).toBe(2);
+          expect(body.sessions).toBe(1);
         }
       }
       expect((await api("browser/usage?month=2020-14")).status).toBe(400);
@@ -244,7 +244,7 @@ describe.skipIf(!url)("Dashboard controls", () => {
       });
       const money = await (await api("admin/report?view=money")).json();
       expect(money.browser).toBeGreaterThanOrEqual(0.012);
-      expect(money.paying).toBeNull();
+      expect(money).not.toHaveProperty("paying");
       const [second] = await db.select().from(workspaces).where(eq(workspaces.clerkUserId, other));
       const failures = await db.insert(schema.browserJobs).values([workspaceId, second.id].map(w => ({
         workspaceId: w, identityId: uuid(), email, mode: "cloud" as const, task: "signup" as const,

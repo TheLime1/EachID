@@ -27,7 +27,7 @@ test("OpenAPI advertises only supported customer operations", () => {
     "/v1/browser": "get post",
     "/v1/browser/cloud": "get",
     "/v1/browser/notifications": "get",
-    "/v1/browser/subscription": "post",
+    "/v1/browser/key": "delete get post",
     "/v1/browser/usage": "get",
     "/v1/browser/{id}": "get",
     "/v1/browser/{id}/cancel": "post",

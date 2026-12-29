@@ -37,7 +37,6 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
   let read = false;
   let reveals = 0;
   const exportsRequested: string[] = [];
-  let checked = false, linked = false;
   const msg = {
     id: "first",
     sender: "sender@example.test",
@@ -66,26 +65,8 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     if (!path.startsWith("/v1/")) return route.abort();
     const json = (value: unknown) => route.fulfill({ json: value });
     if (path === "/v1/browser/notifications") return json({ items: [] });
-    if (path === "/v1/browser/usage") return json({
-      plan: linked ? "active" : "unlinked", from: "2026-12-01T00:00:00Z", until: "2027-01-01T00:00:00Z",
-      creditsIncluded: linked ? 200 : null, creditsUsed: 1, creditsRemaining: linked ? 199 : null,
-      started: 1, succeeded: 1, failed: 0, cancelled: 0, sessions: 1, modelCalls: 2,
-      daily: [{ date: "2026-12-01", credits: 1 }], pending: false,
-      nextPaymentAt: null, cancelAtPeriodEnd: null, manageUrl: null,
-    });
-    if (path === "/v1/browser/subscription") {
-      expect(req.method()).toBe("POST");
-      expect(req.postDataJSON()).toEqual({});
-      if (checked) {
-        linked = true;
-        return json({ active: true, linked: true });
-      }
-      checked = true;
-      return json({
-        active: false,
-        checkout: "https://whop.com/checkout/fixture/",
-      });
-    }
+    if (path === "/v1/browser/key")
+      return json({ enabled: true, configured: false, serverKey: false });
     if (path === "/v1/inbox-prefix") return json({ prefix: "demo" });
     if (path === "/v1/domains")
       return json(
@@ -503,13 +484,5 @@ test("large workspace pages, icons, unread sidebar and mailbox search", async ({
     ).toBe(true);
   }
   await page.goto("/workspace?view=Overview&plan=cloud");
-  await page.getByRole("button", { name: "Check subscription" }).click();
-  await expect(
-    page.getByRole("link", { name: "Subscribe to Cloud" }),
-  ).toHaveAttribute("href", "https://whop.com/checkout/fixture/");
-  await page.getByRole("button", { name: "Check again" }).click();
-  await expect(page.locator(".cloud-plan")).toContainText("Cloud · Active");
-  await expect(
-    page.getByRole("link", { name: "Subscribe to Cloud" }),
-  ).toHaveCount(0);
+  await expect(page.getByLabel("Browser Use API key")).toBeVisible();
 });

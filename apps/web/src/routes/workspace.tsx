@@ -1,6 +1,6 @@
 import { FreshSessionProvider } from "../components/fresh-session";
 import {useCollectionLayout} from "../components/collections";
-import { CloudNav, CloudDashboard, BillingDashboard, UsageDashboard } from "../components/cloud-dashboard";
+import { CloudNav, CloudDashboard, BrowserKeyDashboard, UsageDashboard } from "../components/cloud-dashboard";
 import { ActivityHistory, RenameInbox } from "../components/history";
 import { Integrations } from "../components/integrations";
 import { AccountInventory } from "../components/inventory";
@@ -84,9 +84,10 @@ const sections = {
   History,
   API: Webhook,
 };
-type Section = keyof typeof sections | "Billing" | "Usage" | "Admin" | "Websites";
+type Section = keyof typeof sections | "BrowserUse" | "Usage" | "Admin" | "Websites";
 function sectionTitle(view: Section) {
   if (view === "Websites") return "Verified websites";
+  if (view === "BrowserUse") return "Cloud key";
   return view === "API" ? "API & Webhooks" : view === "Messages" ? "Inbox" : view === "Agents" ? "Mailboxes" : view;
 }
 type WorkspaceSearch = {
@@ -100,7 +101,7 @@ type WorkspaceSearch = {
   forwarding?: "setup";
 };
 function isSection(value: unknown): value is Section {
-  return typeof value === "string" && (Object.hasOwn(sections, value) || ["Billing","Usage","Admin","Websites"].includes(value));
+  return typeof value === "string" && (Object.hasOwn(sections, value) || ["BrowserUse","Usage","Admin","Websites"].includes(value));
 }
 const sectionNames = Object.keys(sections) as Array<keyof typeof sections>;
 export const Route = createFileRoute("/workspace")({
@@ -136,7 +137,7 @@ export const Route = createFileRoute("/workspace")({
       search.forwarding = "setup";
       delete search.domain;
     } else if (search.view === "Agents" && s.create === "new") search.create = "new";
-    if (s.view === "Overview" && s.plan === "cloud") search.view = "Billing";
+    if (s.view === "Billing" || (s.view === "Overview" && s.plan === "cloud")) search.view = "BrowserUse";
     if (s.view==="Admin") search.tab=s.tab==="Money" || s.tab==="Failed traces" ? s.tab : "Accounts";
     if (
       s.view === "Overview" &&
@@ -393,7 +394,7 @@ function WorkspaceLayout() {
           />
         </header>
         {task && <TaskReview key={task} id={task} />}
-        {view === "Billing" ? <BillingDashboard/> : view === "Usage" ? <UsageDashboard/> : view === "Admin" ? (prefix.data?.owner ? (tab==="Failed traces" ? <FailedTraces/> : <Admin money={tab==="Money"}/>) : <main className="ws-panel">{prefix.isPending ? "Loading…" : "Access unavailable."}</main>) : view === "Vault" ? (
+        {view === "BrowserUse" ? <BrowserKeyDashboard/> : view === "Usage" ? <UsageDashboard/> : view === "Admin" ? (prefix.data?.owner ? (tab==="Failed traces" ? <FailedTraces/> : <Admin money={tab==="Money"}/>) : <main className="ws-panel">{prefix.isPending ? "Loading…" : "Access unavailable."}</main>) : view === "Vault" ? (
           <AccountInventory />
         ) : view === "Websites" ? (
           <main className="ws-panel" data-ph-no-capture>

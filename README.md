@@ -1,15 +1,83 @@
 # EachID
 
-Each Clerk user has a personal developer workspace. Connect GitHub and choose a mailbox in **Agents**, or use a verified custom domain. New agents require a full email address in both REST and MCP. The developer can open each inbox, read incoming messages, manage custom domains and access their encrypted vault.
+EachID gives AI agents their own email addresses and keeps the resulting website logins in an encrypted vault. You can receive verification mail, manage accounts and review browser tasks from one personal workspace.
 
-| Service | Address |
+[Workspace](https://eachid.dev/workspace) · [Developer guide](https://eachid.dev/docs) · [Run locally](#develop-locally) · [Connect Browser Use](#connect-browser-use) · [MIT license](LICENSE)
+
+| Run mode | Where work happens | What you need |
+| --- | --- | --- |
+| Local | Your agent drives your browser. | A local agent and browser. No Cloud keys required. |
+| Cloud | EachID queues work and starts an isolated browser for each task. | A Browser Use API key in the workspace and a server with Cloud enabled. |
+
+EachID has no subscription fee or monthly credit limit. Hosting, model calls, domains and browser usage can incur separate charges.
+
+## Connect Browser Use
+
+1. Create an API key in [Browser Use settings](https://cloud.browser-use.com/settings) with permission to list, create, connect to and stop browsers. See the [Browser Use key permissions](https://docs.browser-use.com/cloud/guides/credentials).
+2. Sign in to the EachID deployment you trust. Open **Cloud key** in the workspace, paste the key and select **Connect key**. The server checks access without starting a browser.
+3. Open **Cloud** to review tasks and **Usage** for daily browser sessions. Browser Use is the source of truth for charges, including failed and cancelled sessions.
+
+EachID encrypts the key with the server’s credential wrapping key before storing it in PostgreSQL. The worker can decrypt it to manage browsers. The dashboard never displays the saved value. Replacing or removing a personal key prevents queued tasks tied to the old key from starting. Already running work can still incur charges. Revoke the key at Browser Use to disable it everywhere.
+
+**Before enabling Cloud**, review which agents have access. An authorized MCP signup can start immediately. Cloud sign-ins, benchmarks and REST requests require approval in the workspace.
+
+## Repository map
+
+| Directory | Purpose |
 | --- | --- |
-| Workspace | [eachid.dev/workspace](https://eachid.dev/workspace) |
-| Cloudflare frontend | [Worker URL](https://eachid.eachid.workers.dev) |
-| Developer guide | [Documentation and OpenAPI explorer](https://eachid.dev/docs) |
-| Railway API | [Database readiness check](https://web-production-54430a4d.up.railway.app/health) · [Custom hostname](https://api.eachid.dev/health) |
+| [apps/web](apps/web) | React and TanStack Start dashboard, docs and public site |
+| [apps/api](apps/api) | Bun and Hono API, PostgreSQL schema, migrations and Cloud worker |
+| [apps/email](apps/email) | Cloudflare Worker for inbound mail |
+| [packages/contracts](packages/contracts) | Shared validation and API types |
+| [packages/sdk](packages/sdk) · [packages/python](packages/python) | TypeScript and Python clients |
 
-The frontend uses TanStack Start and React, with prerendered pages at `/`, `/workspace` and `/docs`. The Hono API runs on Bun and stores workspace data in Railway PostgreSQL through Drizzle. Clerk manages developer sign-in and session tokens.
+## Develop locally
+
+Install Node 24 and Bun 1.4.5. Create an empty PostgreSQL database and a development Clerk application with personal accounts. From the repository root, install dependencies and copy the examples if you do not already have local settings.
+
+```sh
+bun install --frozen-lockfile
+cp -n apps/api/.env.example apps/api/.env.local
+cp -n apps/web/.env.example apps/web/.env.local
+```
+
+On PowerShell, use `Copy-Item` for each missing file. Fill in the Clerk keys and database URL. Generate each server secret separately with `node -p "require('node:crypto').randomBytes(32).toString('base64')"`. Keep the two encryption keys stable and back them up separately from the database. Never expose a secret through a `VITE_` variable.
+
+Set the following in the ignored `.env.local` files or supply them through the process environment.
+
+| Target | Variables |
+| --- | --- |
+| `apps/web` | `VITE_CLERK_PUBLISHABLE_KEY` from the development Clerk instance and `VITE_EACHID_API_URL=http://127.0.0.1:3100`. Both are public build settings. |
+| `apps/web` and `apps/api` | For dashboard key management, set the same server-only `DASHBOARD_SECRET` in both apps. Generate a separate random value of at least 32 bytes. The local Vite proxy only forwards it to a loopback API. In production set it on the Railway API and as the GitHub Actions secret of the same name before deploying the frontend Worker. Never prefix this secret with `VITE_`. |
+| `apps/api` | `DATABASE_URL` for the development database, `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from the same instance, and `CLERK_AUTHORIZED_PARTIES=http://localhost:3000`. The authorized parties are a comma-separated list of exact frontend origins. |
+| `apps/api` | `VAULT_KEK_BASE64` and `CREDENTIAL_KEK_V1_BASE64`, each containing 32 cryptographically random bytes encoded as standard base64 and `EMAIL_INGEST_SECRET` containing a separate random bearer credential of at least 32 characters. |
+| `apps/api` (optional) | `PORT` defaults to 3100. Set `FRONTEND_ORIGIN` to an origin in `CLERK_AUTHORIZED_PARTIES` to redirect requests for the three frontend paths. |
+| `apps/email` on Cloudflare | Bind `EMAIL_API_ORIGIN` to the trusted HTTPS API origin and `EMAIL_INGEST_SECRET` to the same delivery credential configured on the API. |
+
+**Database safety.** Use an empty PostgreSQL database for setup. Check the target and back up any data before applying schema changes. Steps `0022` and `0023` delete Vault credentials, standalone secrets and API keys. Stop the API and Cloud workers before running those steps. Migration `0026` removes the old subscription IDs. Back up any records you need before upgrading.
+
+From the repository root, initialize the database. Start the API and frontend in separate terminals.
+
+```sh
+bun run --cwd apps/api migrate
+bun run --cwd apps/api dev
+```
+
+```sh
+bun run dev
+```
+
+Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` on port 3100 verifies database connectivity.
+
+### Optional Cloud worker
+
+In `apps/api/.env.local`, set `CLOUD_BROWSER_ENABLED=true` and supply `OPENAI_API_KEY`. Restart the API, then [connect Browser Use](#connect-browser-use). No server-wide Browser Use key or owner ID is required. The operator pays for model calls from **every workspace** that uses Cloud. Restrict signups or set provider spending controls before enabling it on a public server.
+
+### Contributing
+
+Use synthetic data and a disposable database. Run `bun run check` and the [relevant tests](#deployment-and-tests) before opening a pull request. Keep credentials, inbox contents, browser traces and database exports out of issues and commits.
+
+The source is available under the [MIT license](LICENSE). Third-party assets retain their own [license notices](licenses).
 
 ## Shared inboxes on eachid.email
 
@@ -34,35 +102,6 @@ For Outlook and Hotmail use the provider’s forwarding settings in the local br
 
 Forward Email uses a public DNS substitution rule to carry the domain route key and recipient in the envelope. Enable Cloudflare Email Routing subaddressing and route the base recipient `agent@inbox.eachid.dev` to the `eachid-email` Worker. No mailbox-specific provider records are required.
 
-## Develop locally
-
-Use Node 24, Bun 1.4.5, a development PostgreSQL database and a Clerk application that allows personal accounts. Install from the repository root with `bun install --frozen-lockfile`.
-
-Set the following in ignored `.env.local` files in the respective app directories, or supply them through the process environment.
-
-| Target | Variables |
-| --- | --- |
-| `apps/web` | `VITE_CLERK_PUBLISHABLE_KEY` from the development Clerk instance and `VITE_EACHID_API_URL=http://127.0.0.1:3100`. Both are public build settings. |
-| `apps/web` and `apps/api` | For dashboard key management, set the same server-only `DASHBOARD_SECRET` in both apps. Generate a separate random value of at least 32 bytes. The local Vite proxy only forwards it to a loopback API. In production set it on the Railway API and as the GitHub Actions secret of the same name before deploying the frontend Worker. Never prefix this secret with `VITE_`. |
-| `apps/api` | `DATABASE_URL` for the development database, `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from the same instance, and `CLERK_AUTHORIZED_PARTIES=http://localhost:3000`. The authorized parties are a comma-separated list of exact frontend origins. |
-| `apps/api` | `VAULT_KEK_BASE64` and `CREDENTIAL_KEK_V1_BASE64`, each containing 32 cryptographically random bytes encoded as standard base64 and `EMAIL_INGEST_SECRET` containing a separate random bearer credential of at least 32 characters. |
-| `apps/api` (optional) | `PORT` defaults to 3100. Set `FRONTEND_ORIGIN` to an origin in `CLERK_AUTHORIZED_PARTIES` to redirect requests for the three frontend paths. |
-| `apps/email` on Cloudflare | Bind `EMAIL_API_ORIGIN` to the trusted HTTPS API origin and `EMAIL_INGEST_SECRET` to the same delivery credential configured on the API. |
-
-**Database safety.** Use an empty PostgreSQL database for setup. Check the target and back up any data before applying schema changes. Steps `0022` and `0023` delete Vault credentials, standalone secrets and API keys. Stop the API and Cloud workers before running those steps.
-
-From the repository root, initialize the database. Start the API and frontend in separate terminals.
-
-```sh
-bun run --cwd apps/api migrate
-bun run --cwd apps/api dev
-```
-
-```sh
-bun run dev
-```
-
-Open `http://localhost:3000/workspace` and sign in. A successful `GET /health` on port 3100 verifies database connectivity.
 
 ## Developer clients
 
@@ -124,15 +163,13 @@ The client verifies both files locally against the published manifest. It preser
 
 ## Browser tasks and login benchmark
 
-`/benchmark` is public. Its form stays locked until an EachID agent requests an exercise. Use the returned exercise URL and ask the agent for results. Set inbox defaults under Agents. The default Local plan needs no provider keys. `provision_inboxes` returns one result per requested mailbox, with a maximum of 25 per API call. A swarm can make independent requests. Preserve the UUID across retries. Automatic naming is on by default.
+`/benchmark` is public. Its form stays locked until an EachID agent requests an exercise. Use the returned exercise URL and ask the agent for results. Set inbox defaults under Agents. Local mode needs no Cloud provider keys. `provision_inboxes` returns one result per requested mailbox, with a maximum of 25 per API call. A swarm can make independent requests. Preserve the UUID across retries. Automatic naming is on by default.
 
 An exercise grant covers one test account for up to 15 minutes. Signup delivers a five-minute code directly into the encrypted inbox. Sign-out invalidates the grant. Local sign-in opens a fresh exercise authorization without terminating the user's Clerk session. Cloud opens a second disposable browser. Test passwords are hashed and excluded from Vault. Use a unique disposable password.
 
-Cloud is off unless the API has both sealed `OPENAI_API_KEY` and `BROWSER_USE_API_KEY`, a verified `CLOUD_OWNER_CLERK_USER_ID`, and `CLOUD_BROWSER_ENABLED=true`. Keep this switch off in development and CI. Configure `FRONTEND_ORIGIN=https://eachid.dev` for production. Never put provider keys in public build variables. The OpenAI project key needs Responses write access only. Browser Use receives its own key. Set `CLOUD_BROWSER_CONCURRENCY` from 1 to 10 (default 10 across all workers) and `BROWSER_PROXY_COUNTRY` to a supported two-letter country (default us). Website tasks use fresh browsers without saved profiles. Cloud stops on challenges that require private input. Use Local for those sites.
+Cloud is off unless the API has `OPENAI_API_KEY` and `CLOUD_BROWSER_ENABLED=true`. Keep this switch off in development and CI. Configure `FRONTEND_ORIGIN=https://eachid.dev` for production. Never put provider keys in public build variables. The OpenAI project key needs Responses write access only. Browser Use receives its own key. Set `CLOUD_BROWSER_CONCURRENCY` from 1 to 10 (default 10 across all workers) and `BROWSER_PROXY_COUNTRY` to a supported two-letter country (default us). Website tasks use fresh browsers without saved profiles. Cloud stops on challenges that require private input. Use Local for those sites.
 
-Cloud includes the owner and any explicitly authorized `CLOUD_ADDITIONAL_CLERK_USER_IDS` (comma-separated). These accounts bypass billing. Leave the list empty unless granting complimentary access.
-
-For the $9 monthly Cloud plan, seal `WHOP_API_KEY` on the API service. Subscription checks use `member:basic:read` and `member:email:read`. The optional `payment:basic:read` permission lets Billing show the last four digits of the card used on the latest paid invoice. Without it, members can open the billing portal. The company, product and monthly variant are pinned in `apps/api/src/whop.ts`. In the personal workspace, Check subscription looks up the verified primary Clerk email on Whop. An exact match on the active plan links the Whop user to one workspace. Recheck after checkout. EachID verifies access again before browser execution. Missing credentials disable checkout and paid access. Local and complimentary access remain independent.
+For a private deployment, an operator can optionally supply `BROWSER_USE_API_KEY` for `CLOUD_OWNER_CLERK_USER_ID` and explicitly listed `CLOUD_ADDITIONAL_CLERK_USER_IDS` (comma-separated). A personal key takes precedence. Removing it restores the server key for newly approved work by those users only.
 
 Each personal account gets one active Cloud task across all agents and inboxes. The next eligible task starts when a slot opens. If browser shutdown is uncertain, the slot stays reserved until shutdown is confirmed or the provider timeout passes. Queued tasks have no browser charges or execution timer. Local sub-agents do not use the Cloud queue.
 
@@ -140,7 +177,7 @@ MCP setup checks all six scopes with `list_identities({ verifySetup: true })`. C
 
 The API clears expired Local exercise hashes at startup and every minute, even with Cloud disabled. Mailbox addresses are permanent.
 
-Cloud includes 200 credits per UTC month. Only successful tasks use credits. Failed and cancelled work remains in owner spend reports. Billing shows subscription details and Usage displays credits by day. Owner reporting is restricted to the configured CLOUD_OWNER_CLERK_USER_ID.
+Usage counts sessions by the UTC date on which a task started. The owner report is restricted to `CLOUD_OWNER_CLERK_USER_ID` and includes estimated provider costs across workspaces.
 
 The notification bell shows the latest 15 terminal Cloud outcomes. In-app alerts poll every 30 seconds. Opt-in desktop notifications require an open workspace and browser support. The read timestamp and desktop preference are local to the user and device.
 

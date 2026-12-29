@@ -157,22 +157,16 @@ type Run = Pick<Task, "identityId" | "mode" | "task"> & {
 type Usage = {
   from: string;
   until: string;
-  plan: string;
   started: number;
   succeeded: number;
   failed: number;
   cancelled: number;
   sessions: number;
   modelCalls: number;
-  creditsUsed: number;
-  creditsIncluded: number | null;
-  creditsRemaining: number | null;
   pending: boolean;
-  daily: { date: string; credits: number }[];
-  nextPaymentAt: string | null;
-  cancelAtPeriodEnd: boolean | null;
-  manageUrl: string | null;
+  daily: { date: string; sessions: number }[];
 };
+type BrowserKeyStatus = { enabled: boolean; configured: boolean; serverKey: boolean };
 type Query = Record<string, string | number | boolean | undefined>;
 const key = (id: string) => {
   if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))
@@ -566,11 +560,14 @@ export class EachID {
       items: Pick<Run, "id" | "task" | "endedAt" | "status" | "target">[];
     }>("browser/notifications");
   }
-  checkSubscription() {
-    return this.call<{ active: boolean; linked?: boolean; checkout?: string }>(
-      "browser/subscription",
-      "POST",
-    );
+  browserKeyStatus() {
+    return this.call<BrowserKeyStatus>("browser/key");
+  }
+  setBrowserKey(apiKey: string) {
+    return this.call<BrowserKeyStatus>("browser/key", "POST", { apiKey });
+  }
+  removeBrowserKey() {
+    return this.call<BrowserKeyStatus>("browser/key", "DELETE");
   }
   requestBrowserTask(task: Task) {
     if (task.mode === "local" && task.task !== "benchmark")

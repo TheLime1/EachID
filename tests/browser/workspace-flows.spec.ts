@@ -435,51 +435,6 @@ test("Cloud approval describes the hosted browser and the task's verification fl
   }
 });
 
-test("Cloud credits refresh until settled or timed out, with a manual retry", async ({
-  page,
-}) => {
-  const now = new Date("2026-01-01T12:00:00Z");
-  await page.clock.install({ time: now });
-  let pending = true,
-    reads = 0;
-  await page.route(origin + "/v1/browser/" + id, (route) => {
-    reads++;
-    return route.fulfill({
-      json: {
-        ...job,
-        status: "success",
-        phase: "complete",
-        email: "",
-        target: "",
-        startedAt: now.toISOString(),
-        endedAt: now.toISOString(),
-        credits: pending ? 1 : 3,
-        pendingCredits: pending,
-      },
-    });
-  });
-  await page.goto(review);
-  await expect(page.getByText(/Deleted mailbox/)).toBeVisible();
-  const refresh = page.getByRole("button", { name: "Refresh credits" });
-  await page.getByText("Timing and credits").click();
-  await expect(page.getByText(/Credits pending/)).toBeVisible();
-  pending = false;
-  await page.clock.fastForward(60_000);
-  await expect(page.getByText("3 credits used")).toBeVisible();
-  await expect(page.locator(".bm-report")).not.toContainText("$");
-  await expect(refresh).toHaveCount(0);
-  await page.clock.fastForward(300_000);
-  expect(reads).toBe(2);
-  pending = true;
-  await page.reload();
-  await expect(refresh).toBeVisible();
-  await page.clock.fastForward(60_000);
-  expect(reads).toBe(3);
-  pending = false;
-  await refresh.click();
-  await expect(refresh).toHaveCount(0);
-  expect(reads).toBe(4);
-});
 
 test("completed Local exercise links to the report without starting a second run", async ({
   page,
@@ -523,7 +478,7 @@ test("completed Local exercise links to the report without starting a second run
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("link", { name: "View phase timings" }).click();
   await expect(page).toHaveURL(review);
-  await page.getByText("Timing and credits").click();
+  await page.getByText("Timing and retries").click();
   await expect(page.getByText("Fresh sign-in · 2.50s")).toBeVisible();
   expect(starts).toBe(1);
 });
@@ -557,64 +512,72 @@ test("Cloud lists tasks and opens approvals from the sidebar", async ({ page }) 
   await expect(page.getByRole("checkbox")).not.toBeChecked();
 });
 
-test("Billing links Cloud, Usage charts current and historical credits without provider costs", async ({page}) => {
+test("Cloud key setup and monthly browser session history", async ({page}) => {
   await page.clock.setFixedTime(new Date("2026-12-15T00:00:00Z"));
   let linked = false;
   await page.route(origin + "/v1/browser/usage**", route => {
     const month = new URL(route.request().url()).searchParams.get("month");
     expect([null, "2026-11"]).toContain(month);
     return route.fulfill({ json: {
-      plan: linked ? "active" : "unlinked",
       from: month ? "2026-11-01T00:00:00Z" : "2026-12-01T00:00:00Z",
       until: month ? "2026-12-01T00:00:00Z" : "2027-01-01T00:00:00Z",
-      started: 2, succeeded: 1, failed: 1, cancelled: 0, sessions: 2, modelCalls: 4,
-      creditsIncluded: linked ? 200 : null, creditsUsed: month ? 6 : 4,
-      creditsRemaining: linked && !month ? 196 : null, pending: !month,
-      daily: [{ date: month ? "2026-11-02" : "2026-12-01", credits: month ? 6 : 4 }],
-      cardLast4: linked ? "0175" : null, cancelAtPeriodEnd: false, nextPaymentAt: linked ? "2027-01-08T12:00:00Z" : null,
-      manageUrl: linked ? "https://whop.com/orders/fixture/" : null,
+      started: 2, succeeded: 1, failed: 1, cancelled: 0, sessions: month ? 6 : 4, modelCalls: 4,
+      pending: !month,
+      daily: [{ date: month ? "2026-11-02" : "2026-12-01", sessions: month ? 6 : 4 }],
     }});
   });
-  await page.route(origin + "/v1/browser/subscription", route => {
-    linked = true;
-    return route.fulfill({json: {active: true, linked: true}});
+  await page.route(origin + "/v1/browser/key", route => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      if (request.postDataJSON().apiKey === "invalid-key")
+        return route.fulfill({ status: 422, json: { error: "Browser Use rejected the key." } });
+      expect(request.postDataJSON()).toEqual({ apiKey: "test-browser-key" });
+      linked = true;
+    } else if (request.method() === "DELETE") linked = false;
+    return route.fulfill({json: {enabled: true, configured: linked, serverKey: false}});
   });
   await page.goto("/workspace?view=Overview");
-  await page.getByRole("link", {name: "Billing", exact: true}).click();
-  await expect(page.getByRole("heading", {name: "Billing", exact: true})).toBeVisible();
-  await expect(page.getByRole("heading", {name: "Overview", exact: true})).toHaveCount(0);
-  await expect(page.getByText("$9", {exact: true})).toBeVisible();
-  await page.getByRole("button", {name: "Check subscription"}).click();
-  await expect(page.getByText("Cloud · Active")).toBeVisible();
-  await expect(page.getByText("Renews on")).toBeVisible();
-  await expect(page.locator(".plan-details")).toContainText("2027");
+  await page.getByRole("link", {name: "Cloud key", exact: true}).click();
+  const key = page.getByLabel("Browser Use API key");
+  await expect(key).toHaveAttribute("type", "password");
   for (const name of readdirSync("apps/web/dist/client/assets").filter(n => /^(styles|workspace|browser|collections)-.+\.css$/.test(n)))
     await page.addStyleTag({path: "apps/web/dist/client/assets/" + name});
-  await expect(page.getByText("Card ending in 0175")).toBeVisible();
-  if(process.env.EACHID_UI_PREVIEWS) await page.screenshot({path:process.env.EACHID_UI_PREVIEWS+"/billing.png"});
-  await expect(page.getByRole("link", {name: "Manage subscription"}))
-    .toHaveAttribute("href", "https://whop.com/orders/fixture/");
+  if (process.env.EACHID_UI_PREVIEWS) await page.screenshot({path: process.env.EACHID_UI_PREVIEWS + "/cloud-key.png"});
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (process.env.EACHID_UI_PREVIEWS) await page.screenshot({path: process.env.EACHID_UI_PREVIEWS + "/cloud-key-mobile.png"});
+  await key.fill("invalid-key");
+  await page.getByRole("button", {name: "Connect key"}).click();
+  await expect(page.getByText("Browser Use rejected the key.")).toBeVisible();
+  await expect(key).toHaveValue("");
+  await key.fill("test-browser-key");
+  await page.getByRole("button", {name: "Connect key"}).click();
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  await expect(key).toHaveValue("");
+  await page.reload();
+  await expect(key).toHaveValue("");
+  await page.getByRole("button", {name: "Remove key"}).click();
+  await expect(page.getByText("Not connected", { exact: true })).toBeVisible();
   await page.getByRole("link", {name: "Usage", exact: true}).click();
   await expect(page.getByRole("heading", {name: "Usage", exact: true})).toBeVisible();
   await expect(page.getByRole("heading", {name: "Overview", exact: true})).toHaveCount(0);
-  await expect(page.getByText("196 credits left")).toBeVisible();
-  await expect(page.getByText("Credits pending", {exact: true})).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "4");
+  await expect(page.getByText("4 sessions", { exact: true })).toBeVisible();
+  await expect(page.getByText("Usage pending", {exact: true})).toBeVisible();
   const usage = page.getByRole("region", { name: "Monthly Cloud usage" });
   await expect(usage).not.toContainText("$");
   const bars = usage.getByRole("figure").getByRole("button");
   await expect(bars).toHaveCount(31);
-  await expect(bars.first()).toHaveAccessibleName(/4 credits/);
+  await expect(bars.first()).toHaveAccessibleName(/4 sessions/);
   await bars.first().press("ArrowRight");
   await expect(bars.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await expect(bars.nth(1)).toHaveAccessibleName(/0 credits/);
+  await expect(bars.nth(1)).toHaveAccessibleName(/0 sessions/);
   await page.getByRole("button", {name: "Previous month"}).click();
   await expect(bars).toHaveCount(30);
-  await expect(bars.nth(1)).toHaveAccessibleName(/6 credits/);
-  await expect(usage).toContainText("6 credits used");
+  await expect(bars.nth(1)).toHaveAccessibleName(/6 sessions/);
+  await expect(usage).toContainText("6 sessions");
   await expect(usage).not.toContainText("Resets");
   await page.getByRole("button", {name: "Next month"}).click();
-  await expect(page.getByText("196 credits left")).toBeVisible();
+  await expect(page.getByText("4 sessions", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", {name: "Next month"})).toBeDisabled();
 });
 

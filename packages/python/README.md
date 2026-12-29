@@ -20,4 +20,6 @@ Use `delete_account` to remove a saved login from Vault. The website account and
 
 ## Browser tasks
 
+Connect Browser Use from **Cloud key** in your workspace or call `set_browser_key(api_key)` with a workspace session. Use `browser_key_status()` to check the connection and `remove_browser_key()` to disconnect. Status responses never include the key. Browser Use may charge for failed and cancelled sessions.
+
 EachID Cloud supports website signups, sign-ins and login benchmarks. Each request through this SDK requires workspace approval.

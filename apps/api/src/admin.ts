@@ -4,7 +4,6 @@ import { z } from "zod";
 import { browserJobs as jobs, workspaces as w } from "./schema";
 import { amounts, validMonth } from "./cloud-usage";
 import type { Database, AppEnv } from "./types";
-import type { Billing } from "./whop";
 import { failedTraces } from "./failed-traces";
 
 export type Directory = (
@@ -13,7 +12,6 @@ export type Directory = (
 export function adminRoutes(
   db: Database,
   owner: string | undefined,
-  billing?: Billing,
   directory?: Directory,
 ) {
   const api = new Hono<
@@ -68,23 +66,17 @@ export function adminRoutes(
       pending: sql<number>`count(${jobs.id}) filter(where ${jobs.endedAt} is null or ${jobs.meter}->>'incomplete'='true'
        or ${jobs.meter}->'sessions' @> '[{"pending":true}]'::jsonb)::int`,
     };
-    const paid = await billing?.subscribers?.().catch(() => null);
-    const [count] = await db
-      .select({
-        users: sql<number>`count(*)::int`,
-        linked: sql<number>`count(${w.whopUserId})::int`,
-      })
-      .from(w);
+    const [count] = await db.select({ users: sql<number>`count(*)::int` }).from(w);
     if (view === "money") {
       const [amount] = await db
         .select(fields)
         .from(w)
         .leftJoin(jobs, runs);
-      return c.json({ ...count, ...amount, paying: paid?.size ?? null });
+      return c.json({ ...count, ...amount });
     }
     const size = 25;
     const rows = await db
-      .select({ ...fields, user: w.clerkUserId, buyer: w.whopUserId })
+      .select({ ...fields, user: w.clerkUserId })
       .from(w)
       .leftJoin(jobs, runs)
       .groupBy(w.id)
@@ -103,18 +95,11 @@ export function adminRoutes(
       total: count.users,
       page,
       size,
-      items: rows.map(({ buyer, user, ...usage }) => ({
+      items: rows.map(({ user, ...usage }) => ({
         ...usage,
         user,
         email: emails?.get(user) ?? null,
         owner: user === owner,
-        plan: !buyer
-          ? "Unlinked"
-          : !paid
-            ? "Unknown"
-            : paid.has(buyer)
-              ? "Paid"
-              : "Inactive",
       })),
     });
   });
