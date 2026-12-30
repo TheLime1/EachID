@@ -16,6 +16,7 @@ import {
 import { DomainPreview } from "../components/domain-preview";
 import { AgentSetup } from "../components/agent-setup";
 import { HeroFingerprint } from "../components/hero-fingerprint";
+import { HowItWorks } from "../components/how-it-works";
 import { SignupDemo } from "../components/signup-demo";
 import { withIntegrationMarks } from "../components/integration-name";
 import { SiteFooter, SiteHeader } from "../components/site-chrome";
@@ -150,6 +151,7 @@ function Home() {
 
         <section className="platform-section" id="platform">
           <SignupDemo />
+          <HowItWorks />
           <h2>Inside the workspace</h2>
           <p>Manage your agents’ mail, domains, and secrets in one place.{" "}
             <a href="/blog/agent-email-alternatives">Compare email services</a>
