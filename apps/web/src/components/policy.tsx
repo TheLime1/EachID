@@ -9,7 +9,7 @@ const policies = {
     sections: [
       [
         "Your workspace",
-        "EachID uses your sign-in identifier to keep workspaces separate. We use a verified username to reserve your shared email prefix and a verified primary email to match a paid subscription when you request a check. We store the domains you connect, their verification records, mailbox addresses and display names. Vault stores the service, mailbox, sign-in method, status and timestamps. Account labels, usernames entered as inventory metadata and forwarded login email addresses are readable for account management and routing. Removing a password leaves the account record until you remove it separately.",
+        "EachID uses your sign-in identifier to keep workspaces separate. We use a verified username to reserve your shared email prefix. We store the domains you connect, their verification records, mailbox addresses and display names. Vault stores the service, mailbox, sign-in method, status and timestamps. Account labels, usernames entered as inventory metadata and forwarded login email addresses are readable for account management and routing. Removing a password leaves the account record until you remove it separately.",
       ],
       [
         "Messages and saved logins",
@@ -25,7 +25,7 @@ const policies = {
       ],
       [
         "How we process your data",
-        "We use outside services for authentication, hosting, storage, mail routing, DNS setup and subscription payments. During a Cloud benchmark, the hosted browser processes practice pages and disposable test credentials. The AI service receives the current step and available action labels. For Local tasks, you choose the browser and AI tools.",
+        "We use outside services for authentication, hosting, storage, mail routing, DNS setup and hosted browser sessions. If you connect a Browser Use API key, EachID encrypts it in storage and uses it to manage your Cloud browser sessions. Browser Use processes and bills its own browser and proxy usage under its own terms and privacy policy. During a Cloud benchmark, the hosted browser processes practice pages and disposable test credentials. The AI service receives the current step and available action labels. For Local tasks, you choose the browser and AI tools.",
       ],
       [
         "Why we use data",
@@ -33,7 +33,7 @@ const policies = {
       ],
       [
         "Retention and removal",
-        "Mail and saved logins remain available until removed or otherwise erased. Mailbox addresses are permanent in the dashboard. Disconnecting a domain stops new delivery and preserves existing mail. Task history, billing records and activity logs may remain after a task ends. Removing a saved login does not close the account on its original website. Copies shared with agents, websites and webhook receivers are outside your workspace.",
+        "Mail and saved logins remain available until removed or otherwise erased. Mailbox addresses are permanent in the dashboard. Disconnecting a domain stops new delivery and preserves existing mail. Task history, any existing billing records and activity logs may remain after a task ends. Removing a saved login does not close the account on its original website. Copies shared with agents, websites and webhook receivers are outside your workspace.",
       ],
       [
         "Your choices",
@@ -59,12 +59,12 @@ const policies = {
         "Check the site, inbox and Vault permissions before approving a task. Websites can reject actions or change their forms. A failed task may have submitted a form before stopping. Check the website and Vault before retrying. Updating a Vault entry does not change a website password. Use the website’s own recovery process when necessary.",
       ],
       [
-        "Plans and cancellation",
-        "Local is free. You supply your own browser, device and agent services. Cloud costs $9 USD per month and renews automatically until cancelled. Check the price and taxes shown at checkout. Open Billing in your workspace to manage or cancel renewal. Cloud includes 200 credits per UTC calendar month and runs one task per user at a time. Credits vary with the work each task requires. When your balance is exhausted, you can start new paid tasks after the monthly reset. There are no automatic overage charges. Failed and cancelled tasks do not use credits. Applicable consumer rights remain in effect.",
+        "Free access and third-party costs",
+        "EachID is free and open source. EachID does not charge a subscription fee or impose a monthly credit limit. For Local tasks, you supply your own browser, device and agent services. Cloud requires a Browser Use API key and a Cloud-enabled deployment. You can connect your own key in your workspace. Browser Use bills the key holder directly for browser and proxy usage, and charges may apply even when a task fails or is cancelled. Hosting, model calls and domains can incur separate costs. Cloud runs one task per user at a time. Applicable consumer rights remain in effect.",
       ],
       [
         "Availability and changes",
-        "Mail delivery, DNS checks and browser sessions can be interrupted. We cannot guarantee delivery or successful signup. We may update the service or these terms and will identify the current version on this page. Stop using the service if you disagree with an update. Cancel any paid renewal separately.",
+        "Mail delivery, DNS checks and browser sessions can be interrupted. We cannot guarantee delivery or successful signup. We may update the service or these terms and will identify the current version on this page. Stop using the service if you disagree with an update.",
       ],
     ],
   },
@@ -85,7 +85,7 @@ export function PolicyPage({ page }: { page: Policy }) {
     <div className="public-site">
       <SiteHeader />
       <main className="policy">
-        <p className="policy-date">Updated {page === "privacy" ? "December 21, 2026" : "December 15, 2026"}</p>
+        <p className="policy-date">Updated January 1, 2027</p>
         <h1>{title}</h1>
         <p>{intro}</p>
         {sections.map(([heading, text]) => (

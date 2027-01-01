@@ -143,9 +143,22 @@ function Home() {
           </div>
           <div className="hero-actions">
             <AgentSetup className="landing-button" />
-            <a className="website-directory-button" href="/docs/verified-websites">
-              <BadgeCheck size={17} aria-hidden /> Verified websites <ChevronRight size={14} aria-hidden />
-            </a>
+            <div className="hero-secondary-actions">
+              <a
+                className="website-directory-button"
+                href="/docs/verified-websites"
+              >
+                <BadgeCheck size={17} aria-hidden /> Verified websites{" "}
+                <ChevronRight size={14} aria-hidden />
+              </a>
+              <a
+                className="source-code-button"
+                href="https://github.com/TheLime1/EachID"
+              >
+                <CodeXml size={17} aria-hidden /> Free &amp; open source on GitHub{" "}
+                <ArrowUpRight size={14} aria-hidden />
+              </a>
+            </div>
           </div>
         </section>
 
