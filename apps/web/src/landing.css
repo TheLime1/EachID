@@ -114,11 +114,22 @@
   flex-direction: column;
   align-items: center;
 }
-.hero-actions .website-directory-button {
+.hero-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 12px;
+  max-width: 100%;
+}
+.hero-actions .website-directory-button,
+.hero-actions .source-code-button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-top: 12px;
+  min-height: 40px;
+  max-width: 100%;
   padding: 9px 12px;
   border: 1px solid transparent;
   border-radius: 9px;
@@ -127,8 +138,16 @@
   font: 500 14px/1.25 var(--display);
   letter-spacing: -.02em;
 }
-.hero-actions .website-directory-button svg:first-child {color:var(--lime)}
-.hero-actions .website-directory-button:hover {color:white; border-color:#ffffff33}
+.hero-actions .website-directory-button svg,
+.hero-actions .source-code-button svg { flex-shrink: 0 }
+.hero-actions .website-directory-button svg:first-child,
+.hero-actions .source-code-button svg:first-child {color:var(--lime)}
+.hero-actions .website-directory-button:hover,
+.hero-actions .source-code-button:hover {color:white; border-color:#ffffff33}
+.hero-actions .source-code-button:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
 .hero-clients {
   display: grid;
   gap: 7px;
